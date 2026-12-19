@@ -1,0 +1,1 @@
+Show the protocol and actual configuration name separately when adding, choosing, or viewing profiles.

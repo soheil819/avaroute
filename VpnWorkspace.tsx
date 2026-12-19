@@ -120,17 +120,27 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {
   const link=row.profile?.trim();
   if(!link)return undefined;
   const clean=(value:string)=>value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g,'').trim().slice(0,100);
-  const isGeneric=(value:string)=>!value||value.toLocaleLowerCase()==='subscription profile'||value.toLocaleLowerCase()===row.kind.toLocaleLowerCase()||new RegExp(`^${row.kind.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\s+\\d+$`,'i').test(value);
   const decode=(value:string)=>{try{return decodeURIComponent(value.replace(/\+/g,'%2B'));}catch{return value;}};
+  const nameKeys=['remarks','remark','ps','name','title','tag','config-name'];
+  const jsonName=(record:Record<string,unknown>)=>{
+    for(const key of nameKeys){
+      const value=record?.[key];
+      if(typeof value==='string'&&clean(value)&&clean(value).toLowerCase()!=='subscription profile')return clean(value);
+    }
+    return undefined;
+  };
+  if(link.startsWith('ava-outbound:')){
+    try{return jsonName(JSON.parse(link.slice('ava-outbound:'.length)));}catch{return undefined;}
+  }
   const fragment=link.includes('#')?clean(decode(link.slice(link.indexOf('#')+1))):'';
-  if(fragment&&!isGeneric(fragment))return fragment;
+  if(fragment&&fragment.toLowerCase()!=='subscription profile')return fragment;
   const query=link.split('#',1)[0].split('?').slice(1).join('?');
   const params=new Map<string,string>();
   for(const pair of query.split('&')){
@@ -139,18 +149,17 @@ function subscriptionLinkName(row:SubscriptionRow):string|undefined {
     const key=decode(rawKey).toLocaleLowerCase();
     if(!params.has(key))params.set(key,clean(decode(rawValue.join('='))));
   }
-  for(const key of ['remarks','remark','ps','name','title','tag','config-name']){
-    const value=params.get(key);if(value&&!isGeneric(value))return value;
+  for(const key of nameKeys){
+    const value=params.get(key);if(value&&value.toLowerCase()!=='subscription profile')return value;
   }
   if(row.kind==='VMESS'){
     try{
       const encoded=link.slice(link.indexOf('://')+3).split(/[?#]/,1)[0];
       const normalized=encoded.replace(/-/g,'+').replace(/_/g,'/');
       const padded=normalized+'='.repeat((4-normalized.length%4)%4);
-      const json=JSON.parse(globalThis.atob(padded)) as Record<string,unknown>;
-      for(const key of ['remarks','remark','ps','name','title','tag','config-name']){
-        if(typeof json[key]==='string'&&clean(json[key])&&!isGeneric(clean(json[key])))return clean(json[key]);
-      }
+      const raw=globalThis.atob(padded);
+      const utf8=decodeURIComponent(Array.from(raw,ch=>'%'+ch.charCodeAt(0).toString(16).padStart(2,'0')).join(''));
+      return jsonName(JSON.parse(utf8));
     }catch{}
   }
   return undefined;
@@ -158,12 +167,23 @@ function subscriptionLinkName(row:SubscriptionRow):string|undefined {
 function subscriptionConfigLabel(row:SubscriptionRow):string|undefined {
   const name=row.name.trim();
   const generic=(candidate:string)=>!candidate||candidate.toLocaleLowerCase()==='subscription profile'||candidate.toLocaleLowerCase()===row.kind.toLocaleLowerCase()||new RegExp(`^${row.kind.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\s+\\d+$`,'i').test(candidate);
-  const preferred=subscriptionLinkName(row);
-  if(preferred&&!generic(preferred))return preferred;
-  if(generic(name))return undefined;
+  // For embedded outbounds, the panel's outer profile name can differ from the inner tag.
   const endpoint=subscriptionEndpointLabel(row);
-  if(endpoint&&name===`${row.kind} · ${endpoint}`)return undefined;
-  return name;
+  const providedName=!generic(name)&&(!endpoint||name!==`${row.kind} · ${endpoint}`)?name:undefined;
+  if(!row.profile&&row.nativeConfig&&name&&name!==row.kind)return name;
+  if(row.profile?.startsWith('ava-outbound:')&&providedName)return providedName;
+  return subscriptionLinkName(row)||providedName;
+}
+function singleProfileLabelRow(value:string):SubscriptionRow|undefined {
+  const scheme=/^([a-z][a-z0-9+.-]*):\/\//i.exec(value)?.[1];
+  if(scheme)return {kind:scheme.toUpperCase(),name:'',profile:value};
+  if(value.startsWith('ava-outbound:')){
+    try{
+      const protocol=JSON.parse(value.slice('ava-outbound:'.length))?.protocol;
+      if(typeof protocol==='string')return {kind:protocol.toUpperCase(),name:'',profile:value};
+    }catch{}
+  }
+  return undefined;
 }
 type ExtraBridge = {
   capability(): Promise<boolean>; connect(...args:string[]): Promise<string>; rates?(): Promise<Rate|null>; connectSaved?(profile:string, username:string): Promise<string>;
@@ -1093,6 +1113,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const inFlight = checking || pending || loadingSub || testing || probeBulk.running || savedBusy || qrBusy;
   const liveConnection = dnsLive || !!activeEngine || !!recentlySubmitted.current;
   const quickKind=classifyQuickImport(quickInput);
+  const profileSubtitle=(row:SubscriptionRow)=>subscriptionConfigLabel(row)||tx('کانفیگ بدون نام','Unnamed configuration');
+  const quickProfile=quickKind?.kind==='profile'?singleProfileLabelRow(quickKind.value):undefined;
   const subscriptions=saved.filter(item=>item.kind==='subscription');
   const [panelNames,setPanelNames]=useState<Record<string,string>>({});
   const [subscriptionNameRefresh,setSubscriptionNameRefresh]=useState(0);
@@ -1165,7 +1187,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     lock.current=true;
     setSavedBusy(true);setError('');Keyboard.dismiss();
     try{
-      const label=candidate.kind==='profile'?tx('کانفیگ تکی','Single profile'):
+      const label=candidate.kind==='profile'?(quickProfile&&subscriptionConfigLabel(quickProfile))||tx('کانفیگ تکی','Single profile'):
         nextSubscriptionLabel();
       const item=await native.xray.saveSource(null,candidate.kind,label,candidate.value);
       setSaved(await native.xray.listSaved());
@@ -1212,8 +1234,15 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     activeEngine === 'mmdssh' ? readMmdSshRates : activeEngine === 'xray' ? readXrayRates :
     activeEngine === 'anyconnect' ? readAnyConnectRates : activeEngine === 'openvpn' ? readOpenVpnRates :
     activeEngine === 'sstp' ? readSstpRates : activeEngine === 'amneziawg' ? readAmneziaRates : undefined);
-  const configName = nativeChoice?.row.name ?? (engine === 'xray' && source === 'subscription' ? (selected !== null ? rows[selected]?.name : savedSubscription ? saved.find(item=>item.id===activeSaved)?.label || tr("ساب ذخیره‌شده") : null)
-    : engine === 'xray' && profile.trim() ? saved.find(item=>item.id===activeSaved)?.label || tr("کانفیگ تکی Xray")
+  const dashboardProfile = dnsLive ? undefined : mmdConnected?.target===currentEngine ? mmdConnected.row :
+    nativeChoice?.row ?? (currentEngine==='xray'&&source==='subscription' ? rows[connectedEntry??selected??-1] : undefined);
+  const singleProfile = currentEngine==='xray'&&source==='single'&&profile.trim()
+    ? singleProfileLabelRow(profile.trim()) : undefined;
+  const dashboardProtocol = dashboardProfile ? subscriptionProtocolLabel(dashboardProfile.kind)
+    : singleProfile && !dnsLive ? subscriptionProtocolLabel(singleProfile.kind) : activeLabel;
+  const configName = dashboardProfile ? profileSubtitle(dashboardProfile) :
+    (engine === 'xray' && source === 'subscription' ? (savedSubscription ? saved.find(item=>item.id===activeSaved)?.label || tr("ساب ذخیره‌شده") : null)
+    : engine === 'xray' && profile.trim() ? (singleProfile&&subscriptionConfigLabel(singleProfile)) || saved.find(item=>item.id===activeSaved)?.label || tr("کانفیگ تکی Xray")
     : engine === 'anyconnect' && canUseSavedOc ? tr("اتصال ذخیره‌شدهٔ AnyConnect")
     : engine === 'openvpn' && savedOvpn ? componentText(language,"پروفایل ذخیره‌شدهٔ OpenVPN") : null);
   const changeEngine = (id: Engine, destination: 'home' | 'setup' = 'setup', origin: SetupOrigin = 'add') => {
@@ -1318,7 +1347,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       : entryDelay!==undefined ? latencyToneForMs(entryDelay)
       : delays[i]===null||bulk?.status==='failure' ? 'bad'
       : undefined;
-    const subtitle=subscriptionConfigLabel(row)||tx('کانفیگ از ساب','Subscription profile');
+    const subtitle=profileSubtitle(row);
     return {
       index:i,
       id:native==='mmdssh'?'ssh':native??(row.profile?'xray':'profile'),
@@ -1339,7 +1368,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       selected: selected===i||selectedNative===i,
       disabled: inFlight||liveConnection,
       available: selectable,
-      accessibilityName:tx('انتخاب کانفیگ','Choose profile')+'، '+tech,
+      accessibilityName:tx('انتخاب کانفیگ','Choose profile')+'، '+tech+'، '+subtitle,
       testID:'ava-pick-profile-'+i,
     };
   }):[];
@@ -1382,7 +1411,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     dashboardFailed?tx('برای تلاش دوباره، گوی را لمس کن','Tap the orb to try again'):
     tx('برای اتصال، گوی را لمس کن','Tap the orb to connect');
   const dashboardServer=dnsLive?dns.resolver||'Just DNS':
-    (currentEngine===mmdConnected?.target?mmdConnected?.name:null)||configName||
+    configName||
     (liveConnection?activeLabel||'':tx('کانفیگ انتخاب نشده','No profile selected'));
   const dashboardChoose=!inFlight&&(!liveConnection||activeEngine==='xray'&&states.xray==='connected'&&rows.length>0)?
     (liveConnection?openLibrary:source==='subscription'&&rows.length?openProfilePicker:engine==='xray'&&cap.xray?(configName?openProfilePicker:openAdd):
@@ -1441,9 +1470,12 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             <Path d={quickKind?'M5 13l4 4L19 7':'M12 8v5m0 3.5h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z'}
               fill="none" stroke={quickKind?palette.accent:palette.danger} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"/>
           </Svg>
-          <Text style={[styles.detectText,quickKind?styles.detectValidText:styles.error]}>
+          {quickProfile ? <View style={{flex:1,minWidth:0}}>
+            <Text style={[styles.detectText,styles.detectValidText,{flex:0}]}>{subscriptionProtocolLabel(quickProfile.kind)}</Text>
+            <Text style={[styles.note,{textAlign:rtl?'right':'left',writingDirection:'auto'}]} numberOfLines={2}>{profileSubtitle(quickProfile)}</Text>
+          </View> : <Text style={[styles.detectText,quickKind?styles.detectValidText:styles.error]}>
             {quickKind?.kind==='subscription'?providerLabel(quickKind.provider):quickKind?.kind==='profile'?tx('کانفیگ تکی','Single profile'):tx('لینک یا کانفیگ معتبر نیست.','This link or profile is not valid.')}
-          </Text>
+          </Text>}
         </View>}
         {liveConnection&&<Text style={styles.note}>{tx('اتصال فعلی بدون تغییر می‌مونه. مورد جدید فقط ذخیره می‌شه.','Your current connection stays unchanged. New items are saved without switching.')}</Text>}
         <Action label={quickKind?.kind==='subscription'&&!liveConnection?tx('افزودن و دریافت کانفیگ‌ها','Add and download profiles'):tr("ذخیره")}
@@ -1544,7 +1576,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         </View>
         <AvaNeonDashboard palette={palette} rtl={rtl} status={dashboardStatus} meta={dashboardMeta} metaCountry={dashboardCountry?country:null}
           viewportHeight={dashboardViewport} topInset={dashboardPreludeHeight} opaqueFallback={!mapBackground}
-          serverLabel={tx('سرور','Server')} serverName={dashboardServer} protocolLabel={activeLabel}
+          serverLabel={tx('سرور','Server')} serverName={dashboardServer} protocolLabel={dashboardProtocol}
           connected={isConnected} connecting={dashboardConnecting} failed={dashboardFailed}
           latencyPending={activeLatency==='loading'} located={!!dashboardCountry&&!flagBased} blocked={liveConnection?pending:inFlight}
           powerLabel={powerLabel} pickLabel={tx('انتخاب کانفیگ','Choose profile')} onPower={powerAction}
@@ -1720,14 +1752,18 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                           canUseImported ? '' : tx('موتور اتصال روی این دستگاه در دسترس نیست.','The connection engine is unavailable on this device.')) :
                         tx('در این نسخه پشتیبانی نمی‌شود یا تنظیمات کافی ندارد.','Not supported or missing required settings.')
                       ) : '';
+                      const protocolTitle = subscriptionProtocolLabel(row.kind);
+                      const configSubtitle = profileSubtitle(row);
+                      const endpoint = subscriptionEndpointLabel(row);
+                      const connectionLabel = tx('اتصال به ','Connect to ') + [protocolTitle, configSubtitle].join(' · ');
                       const a11yStatus = [entryIsConnected ? tx('متصل','Connected') : '', delayText || unavailableReason].filter(Boolean).join(' · ');
                       const details = <View style={styles.librarySquareDetails}>
                         {(entryIsConnected || isSelected) && <SelectedCheckBadge accent={entryIsConnected ? palette.success : palette.accent} actionInk={palette.actionInk} rtl={rtl} />}
                         <ProtocolCardIcon id={cardIcon} palette={palette} selected={isSelected} connected={entryIsConnected} size={32} />
                         <View style={styles.librarySquareCopy}>
-                          <Text style={styles.librarySquareName} numberOfLines={2}>{subscriptionProtocolLabel(row.kind)}</Text>
-                          <Text style={styles.librarySquareSub} numberOfLines={1}>{tx('کانفیگ از ساب','Subscription profile')}</Text>
-                          {!!subscriptionEndpointLabel(row) && <Text style={[styles.librarySquareSub,{writingDirection:'ltr'}]} numberOfLines={1}>{subscriptionEndpointLabel(row)}</Text>}
+                          <Text style={styles.librarySquareName} numberOfLines={2}>{protocolTitle}</Text>
+                          <Text style={[styles.librarySquareSub,{writingDirection:'auto'}]} numberOfLines={1}>{configSubtitle}</Text>
+                          {!!endpoint && <Text style={[styles.librarySquareSub,{writingDirection:'ltr'}]} numberOfLines={1}>{endpoint}</Text>}
                           {!!unavailableReason && <Text style={styles.librarySquareSub} numberOfLines={2} accessibilityLiveRegion="polite">
                             {unavailableReason}
                           </Text>}
@@ -1766,7 +1802,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                             compact={!singleColumnLibrary}
                             selected={isSelected} revealed={revealed} disabled={inFlight}
                             surface={cardSurface} radius={palette.surfaceRadius}
-                            label={tx('اتصال به ','Connect to ')+subscriptionProtocolLabel(row.kind)+(a11yStatus ? ', '+a11yStatus : '')}
+                            label={connectionLabel+(a11yStatus ? ', '+a11yStatus : '')}
                             hint={tx('لمس: اتصال؛ سوایپ راست: تأخیر؛ سوایپ چپ: اشتراک‌گذاری','Tap to connect; swipe right for latency or left to share')}
                             probeLabel={tx('تست تأخیر','Latency test')} shareLabel={tx('اشتراک‌گذاری','Share')}
                             onConnect={() => {setSwipeRow(null);setProbeFeedback(null);void connect(undefined,undefined,i);}}
@@ -1784,7 +1820,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                             {details}
                           </XraySubscriptionGesture> :
                           canUseImported ?
-                          <Pressable accessibilityRole="button" accessibilityLabel={tx('اتصال به ','Connect to ')+subscriptionProtocolLabel(row.kind)} accessibilityHint={tx('برای اتصال لمس کن','Tap to connect')}
+                          <Pressable accessibilityRole="button" accessibilityLabel={connectionLabel} accessibilityHint={tx('برای اتصال لمس کن','Tap to connect')}
                             accessibilityState={{disabled:inFlight||liveConnection}}
                             disabled={inFlight||liveConnection} onPress={()=>void connectMmd(row)}
                             style={[styles.librarySquareCard,!singleColumnLibrary&&styles.librarySquareAspect,{backgroundColor:cardSurface,borderColor:cardBorder,borderRadius:palette.surfaceRadius}]}>
@@ -1813,7 +1849,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             {mmdRowsFor(engine).map((row,i)=>{
               const target=mmdEngine(row)!;
               return <View key={row.kind+':'+i} style={styles.rowGroup}>
-                <Text style={styles.libraryName}>{row.name}</Text>
+                <Text style={styles.libraryName}>{subscriptionProtocolLabel(row.kind)}</Text>
+                <Text style={[styles.note,{writingDirection:'auto'}]}>{profileSubtitle(row)}</Text>
                 {row.nativeConfig&&cap[target]?
                   <Action secondary label={tx('اتصال','Connect')} disabled={inFlight||liveConnection} onPress={()=>void connectMmd(row)} />:
                   <Text style={styles.note}>{tx('این پروفایل در این دستگاه قابل اتصال نیست.','This profile is not connectable on this device.')}</Text>}

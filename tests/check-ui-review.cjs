@@ -108,7 +108,7 @@ assert.match(ws, /referenceMode=\{dashboardHome\}/);
 assert.ok(ws.indexOf('ava-dashboard-top-account') < ws.indexOf('<AvaNeonDashboard'));
 assert.match(ws, /topInset=\{dashboardPreludeHeight\}/);
 assert.match(ws, /failed=\{dashboardFailed\}/);
-assert.match(ws, /protocolLabel=\{activeLabel\}/);
+assert.match(ws, /protocolLabel=\{dashboardProtocol\}/);
 assert.match(ws, /ava-home-map-toggle/);
 assert.match(ws, /ava-vpn-exit-location-toggle[\s\S]*value=\{exitLocation\} onValueChange=\{changeExitLocation\}/);
 assert.match(ws, /styles\.detectBadge/);
