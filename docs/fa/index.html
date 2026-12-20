@@ -3,63 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>آواروت (AvaRoute): دانلود کلاینت وی‌پی‌ان و پروکسی اندروید</title>
-  <meta name="description" content="دانلود رسمی آواروت (AvaRoute)، کلاینت متن‌باز وی‌پی‌ان و پروکسی اندروید با مسیریابی جداگانهٔ برنامه‌ها و پشتیبانی از کانفیگ‌های WireGuard، Xray و OpenVPN.">
+  <title>آواروت (AvaRoute) | دانلود و راهنمای کلاینت VPN و پروکسی اندروید</title>
+  <meta name="description" content="راهنمای آواروت: نصب APK رسمی اندروید، ورود کانفیگ، مسیریابی جداگانهٔ برنامه‌ها، پروکسی محلی و رفع مشکل اتصال؛ همراه با تصویر و نمودار.">
   <link rel="canonical" href="https://soheil819.github.io/avaroute/fa/">
   <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
   <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
   <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fa_IR">
-  <meta property="og:title" content="آواروت (AvaRoute): کلاینت وی‌پی‌ان و پروکسی اندروید">
-  <meta property="og:description" content="آواروت برای اندروید: کانفیگ خودت را وارد کن، مسیر هر برنامه را جدا انتخاب کن و APK رسمی را از گیت‌هاب بگیر.">
+  <meta property="og:title" content="آواروت (AvaRoute) | دانلود و راهنمای کلاینت VPN و پروکسی اندروید">
+  <meta property="og:description" content="راهنمای آواروت: نصب APK رسمی اندروید، ورود کانفیگ، مسیریابی جداگانهٔ برنامه‌ها، پروکسی محلی و رفع مشکل اتصال؛ همراه با تصویر و نمودار.">
   <meta property="og:url" content="https://soheil819.github.io/avaroute/fa/">
   <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
-  <meta property="og:image:alt" content="لوگوی آواروت">
+  <meta property="og:image:alt" content="AvaRoute">
   <link rel="icon" href="../logo.png">
   <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="../guide.css">
 </head>
 <body>
   <a class="skip" href="#main">رفتن به محتوای اصلی</a>
-  <header><nav class="wrap" aria-label="وب‌سایت">
+  <header><nav class="wrap topnav" aria-label="زبان و کد منبع">
     <a class="brand" href="./"><img src="../logo.png" width="38" height="38" alt="">آواروت</a>
-    <a href="../" lang="en" hreflang="en" dir="ltr">English</a>
+    <div><a href="https://github.com/soheil819/avaroute">گیت‌هاب</a><a href="../" lang="en" hreflang="en">English</a></div>
   </nav></header>
   <main class="wrap" id="main">
     <section class="hero" aria-labelledby="heading">
-      <p class="eyebrow">متن‌باز · اندروید</p>
-      <h1 id="heading">آواروت: کلاینت وی‌پی‌ان و پروکسی اندروید</h1>
-      <p class="lead">با <bdi lang="en">AvaRoute</bdi> انتخاب کن کدام برنامه‌ها از وی‌پی‌ان عبور کنند و کدام‌ به اینترنت عادی وصل بمانند. کانفیگ خودت را وارد کن یا از پروکسی محلی <bdi>SOCKS5</bdi> و <bdi>HTTP</bdi> برای برنامه‌های سازگار استفاده کن.</p>
-      <div class="actions">
-        <a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">دانلود APK رسمی آواروت</a>
-        <a class="cta secondary" href="https://github.com/soheil819/avaroute">مشاهدهٔ سورس در گیت‌هاب</a>
+      <div>
+        <p class="eyebrow">متن‌باز · اندروید · کانفیگ خودت</p>
+        <h1 id="heading">VPN فقط برای برنامه‌هایی که انتخاب می‌کنی</h1>
+        <p class="lead">آواروت یک کلاینت VPN و پروکسی برای اندروید است. کانفیگ خودت را وارد کن و در اتصال‌های سازگار تعیین کن کدام برنامه‌ها از VPN عبور کنند و کدام‌ها مستقیم به اینترنت وصل بمانند.</p>
+        <div class="actions"><a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">دانلود APK رسمی</a><a class="cta secondary" href="#install">راهنمای نصب</a></div>
+        <p class="hint">اندروید ۷ به بالا. آواروت سرور، اکانت یا اشتراک VPN نمی‌فروشد.</p>
       </div>
-      <p class="hint">اندروید ۷ به بالا. بعضی پروتکل‌ها ممکن است پیش‌نیازهای دیگری داشته باشند.</p>
+      <figure class="frame"><a href="../media/route-diagram-fa.svg"><img src="../media/route-diagram-fa.svg" width="1200" height="560" alt="نمودار نمونه: پیام‌رسان از VPN عبور می‌کند و برنامهٔ بانکی به اینترنت مستقیم وصل می‌شود"></a><figcaption>یک نمونه از مسیریابی جداگانه؛ مسیر واقعی را تنظیمات خودت تعیین می‌کند.</figcaption></figure>
     </section>
-    <section aria-labelledby="features">
-      <h2 id="features">آواروت چه کار می‌کند؟</h2>
-      <div class="grid">
-        <article class="card"><h3>مسیریابی جداگانهٔ برنامه‌ها</h3><p>در پروتکل‌های سازگار، وی‌پی‌ان را برای همهٔ برنامه‌ها، فقط برنامه‌های انتخابی یا همه به‌جز برنامه‌های انتخابی فعال کن.</p></article>
-        <article class="card"><h3>وارد کردن کانفیگ‌های خودت</h3><p>لینک کانفیگ، لینک اشتراک یا کد QR سازگار را وارد کن. موتورهای پشتیبانی‌شده شامل <bdi>WireGuard</bdi>، <bdi>AmneziaWG</bdi>، <bdi>OpenVPN</bdi>، <bdi>AnyConnect</bdi> از طریق <bdi>OpenConnect</bdi> و <bdi>Xray</bdi> برای پروفایل‌هایی مثل <bdi>VLESS</bdi> و <bdi>VMess</bdi> هستند.</p></article>
-        <article class="card"><h3>پروکسی محلی و مدیریت اختیاری</h3><p>روی خود گوشی پروکسی بساز، یا پنل <a href="https://github.com/soheil819/avameshsystem">آوامش‌سیستم</a> را که مدیریت می‌کنی از داخل برنامه باز کن. برای اتصال وی‌پی‌ان به پنل نیازی نیست.</p></article>
+    <nav class="section-nav" aria-label="در این صفحه"><a href="#features">امکانات</a><a href="#routing">مسیر هر برنامه</a><a href="#screenshots">تصاویر برنامه</a><a href="#install">نصب و اتصال</a><a href="#troubleshooting">عیب‌یابی</a><a href="#faq">سؤال‌های رایج</a></nav>
+    <section class="guide-section" aria-labelledby="features">
+      <p class="eyebrow">01</p><h2 id="features">امکانات</h2>
+      <div class="grid"><article class="card"><h3>مسیریابی جداگانهٔ برنامه‌ها</h3><p>در موتورهای سازگار، همهٔ برنامه‌ها، فقط برنامه‌های انتخابی یا همه به‌جز برنامه‌های انتخابی را از VPN عبور بده.</p></article><article class="card"><h3>ورود کانفیگ و اشتراک</h3><p>لینک مستقیم، اشتراک HTTPS یا QR سازگار را وارد کن. کانفیگ‌های سازگار WireGuard، AmneziaWG و OpenVPN هم قابل استفاده‌اند.</p></article><article class="card"><h3>پروکسی محلی</h3><p>برای برنامه‌هایی که تنظیم پراکسی دارند، SOCKS5 یا HTTP را روی همین گوشی فعال کن. شنونده فقط برای همین دستگاه است، نه اشتراک‌گذاری روی شبکهٔ محلی.</p></article><article class="card"><h3>تست اتصال</h3><p>تأخیر HTTP پروفایل‌های سازگار و آمار ترافیک را بررسی کن. تأخیر کمتر لزوماً سرعت دانلود بیشتر یا اتصال پایدارتر نیست.</p></article><article class="card"><h3>مدیریت اختیاری آوامش‌سیستم</h3><p>از بخش Manager به پنلی که خودت مدیریت می‌کنی وصل شو. دسترسی‌ها به نقش و نسخهٔ پنل بستگی دارند؛ برای استفاده از VPN نیازی به پنل نیست.</p></article><article class="card"><h3>پروتکل‌ها و حالت‌های مختلف</h3><p>علاوه بر WireGuard و OpenVPN، پروفایل‌های سازگار VLESS، VMess، Trojan، Shadowsocks و Hysteria2 هم پشتیبانی می‌شوند. IKEv2، SSTP و AnyConnect پیش‌نیازهای خودشان را دارند.</p></article></div>
+    </section>
+    <section class="guide-section" aria-labelledby="routing">
+      <p class="eyebrow">02</p><h2 id="routing">مسیر هر برنامه</h2>
+      <p class="intro">اگر فقط پیام‌رسان باید از VPN عبور کند، در مسیریابی جداگانه حالت «فقط برنامه‌های انتخابی» را بزن و پیام‌رسان را اضافه کن. برنامهٔ بانکی را انتخاب نکن تا آواروت ترافیک آن را وارد VPN نکند.</p>
+      <div class="grid"><article class="card"><h3>همهٔ برنامه‌ها</h3><p>ترافیک برنامه‌ها از VPN عبور می‌کند.</p></article><article class="card"><h3>فقط انتخابی‌ها</h3><p>فقط برنامه‌هایی که اضافه می‌کنی از VPN عبور می‌کنند.</p></article><article class="card"><h3>همه به‌جز انتخابی‌ها</h3><p>برنامه‌هایی که انتخاب می‌کنی از VPN عبور نمی‌کنند.</p></article></div>
+      <aside class="callout">این قابلیت به موتور اتصال بستگی دارد. اگر Android گزینهٔ «Block connections without VPN» را فعال کرده باشد، ممکن است برنامه‌های خارج از VPN به‌جای اتصال مستقیم اصلاً وصل نشوند. تنظیم امنیتی گوشی را بدون توجه به اثرش تغییر نده.</aside>
+    </section>
+    <section class="guide-section" aria-labelledby="screenshots">
+      <p class="eyebrow">03</p><h2 id="screenshots">تصاویر برنامه</h2>
+      <p class="intro">نمای شماتیک برای توضیح جریان کار است. تصویر واقعی تنظیمات با رابط انگلیسی نمایش داده می‌شود. هیچ کانفیگ شخصی یا لینک اشتراکی در تصاویر نیست.</p>
+      <div class="gallery">
+        <figure class="frame"><a href="../media/app-screen-fa.svg"><img src="../media/app-screen-fa.svg" width="760" height="790" alt="طرح شماتیک صفحهٔ اصلی آواروت و انتخاب برنامه‌ها برای VPN" loading="lazy" decoding="async"></a><figcaption>طرح شماتیک: انتخاب پروفایل و برنامه‌هایی که از VPN عبور می‌کنند.</figcaption></figure>
+        <figure class="frame"><a href="../media/app-settings-en.jpg"><img src="../media/app-settings-en.jpg" width="270" height="552" alt="تصویر واقعی از صفحهٔ تنظیمات آواروت، با رابط انگلیسی" loading="lazy" decoding="async"></a><figcaption>تصویر واقعی تنظیمات با رابط انگلیسی؛ ظاهر می‌تواند با نسخه فرق کند.</figcaption></figure>
       </div>
     </section>
-    <section aria-labelledby="install">
-      <h2 id="install">نصب روی اندروید</h2>
-      <ol class="steps">
-        <li>به <a href="https://github.com/soheil819/avaroute/releases/latest">صفحهٔ آخرین نسخه در گیت‌هاب</a> برو. برای گوشی‌های <bdi>ARM64</bdi> فایل همین معماری را بگیر؛ اگر مطمئن نیستی، <bdi>Universal</bdi> را دانلود کن.</li>
-        <li>فایل <bdi>APK</bdi> را باز کن و مراحل نصب اندروید را ادامه بده. اگر نسخهٔ رسمی را نصب داری، برای آپدیت نیازی به پاک‌کردن برنامه نیست.</li>
-        <li>آواروت را باز کن و لینک یا پروفایل سازگار را از منبعی که به آن اعتماد داری وارد کن.</li>
-      </ol>
+    <section class="guide-section" aria-labelledby="install">
+      <p class="eyebrow">04</p><h2 id="install">نصب و اتصال</h2>
+      <ol class="steps"><li><h3>فایل مناسب را بگیر</h3><p>از صفحهٔ رسمی Releases در GitHub دانلود کن. اگر معماری دستگاه را نمی‌دانی، نسخهٔ Universal را انتخاب کن.</p></li><li><h3>نصب یا به‌روزرسانی کن</h3><p>APK را باز کن و درخواست نصب اندروید را بررسی کن. اگر نسخهٔ رسمی را داری، آپدیت را روی همان نصب کن؛ پاک‌کردن برنامه می‌تواند تنظیمات و پروفایل‌ها را پاک کند.</p></li><li><h3>کانفیگ را وارد کن</h3><p>در برنامه علامت + را بزن و لینک، اشتراک یا پروفایل سازگار را از منبع مورداعتماد وارد کن. لینک اشتراک، QR و کلیدها را عمومی نکن.</p></li><li><h3>وصل شو و مسیر را امتحان کن</h3><p>پروفایل را انتخاب کن و درخواست اتصال VPN اندروید را بررسی کن. بعد از تنظیم مسیر جداگانه، یک برنامهٔ داخل VPN و یک برنامهٔ خارج از آن را جداگانه تست کن.</p></li></ol>
+      <div class="actions"><a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">دانلود آخرین نسخه</a><a class="cta secondary" href="https://github.com/soheil819/avaroute/releases">همهٔ نسخه‌ها</a></div>
     </section>
-    <section aria-labelledby="faq">
-      <h2 id="faq">سؤال‌های رایج</h2>
-      <dl>
-        <dt>آواروت خودش اشتراک وی‌پی‌ان می‌دهد؟</dt><dd>نه. آواروت فقط کلاینت است و اکانت، اشتراک یا سرور ارائه نمی‌دهد.</dd>
-        <dt>می‌شود فقط یک برنامه از وی‌پی‌ان استفاده کند؟</dt><dd>بله. در پروتکل‌های سازگار، همان برنامه را در تنظیمات مسیریابی جداگانه انتخاب کن.</dd>
-      </dl>
+    <section class="guide-section" aria-labelledby="troubleshooting">
+      <p class="eyebrow">05</p><h2 id="troubleshooting">عیب‌یابی</h2>
+      <dl class="diagnostics"><div><dt>APK نصب نمی‌شود</dt><dd>معماری و حداقل نسخهٔ اندروید را چک کن. اگر نمی‌دانی، Universal را امتحان کن. در تعارض با بیلد آزمایشی، بدون پشتیبان‌گرفتن برنامه را حذف نکن.</dd></div><div><dt>کانفیگ وارد نمی‌شود</dt><dd>درستی لینک، اعتبار اشتراک و سازگاری پروتکل را بررسی کن. OpenVPN از کانفیگ‌های سازگار TUN پشتیبانی می‌کند، نه TAP.</dd></div><div><dt>پروفایل هست ولی اتصال برقرار نمی‌شود</dt><dd>اول اینترنت بدون VPN را تست کن، سپس روی همان پروفایل تست بگیر و مطمئن شو سرور و کانفیگ هنوز فعال‌اند.</dd></div><div><dt>برنامهٔ مستثنی وصل نیست</dt><dd>حالت مسیریابی و گزینه‌های Always-on VPN و مسدودکردن اتصال بدون VPN در اندروید را بررسی کن.</dd></div></dl>
+    </section>
+    <section class="guide-section" aria-labelledby="faq">
+      <p class="eyebrow">06</p><h2 id="faq">سؤال‌های رایج</h2>
+      <details><summary>آواروت خودش اشتراک VPN ارائه می‌کند؟</summary><p>نه. کانفیگ یا اشتراک سازگار را باید از منبعی که به آن اعتماد داری تهیه کنی.</p></details><details><summary>برای VPN به پنل آوامش‌سیستم نیاز دارم؟</summary><p>نه. Manager برای مدیریت سرورهای خودت است و مستقل از اتصال عادی کار می‌کند.</p></details><details><summary>حالت Just DNS یک VPN کامل است؟</summary><p>نه. این حالت فقط برای DNS است و ترافیک عادی برنامه‌ها را مثل VPN به سرور واسط نمی‌فرستد.</p></details><details><summary>اگر اسم نسخهٔ قدیمی AvaClient است چطور؟</summary><p>AvaClient نام قبلی آواروت است. برای نصب روی نسخهٔ رسمی قبلی از APK رسمی استفاده کن؛ اول برنامه را پاک نکن.</p></details><details><summary>اشکال را چطور گزارش کنم؟</summary><p>مدل دستگاه، نسخهٔ اندروید، نسخهٔ آواروت و نوع پروتکل را بنویس. نشانی خصوصی، لینک اشتراک و اطلاعات ورود را حذف کن.</p></details>
+      <p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.fa.md">راهنمای رسمی پروژه</a> · <a href="https://github.com/soheil819/avaroute/issues">گزارش مشکل</a></p>
     </section>
   </main>
-  <footer><div class="wrap">آواروت · <a href="https://github.com/soheil819/avaroute">سورس پروژه</a> · <a href="https://github.com/soheil819/avaroute/issues">گزارش مشکل</a> · <a href="https://soheil819.github.io/avameshsystem/fa/">پروژهٔ مرتبط: آوامش‌سیستم</a></div></footer>
+  <footer><div class="wrap"><a href="https://github.com/soheil819/avaroute">کد منبع</a> · <a href="https://soheil819.github.io/avameshsystem/fa/">پروژهٔ مرتبط: آوامش‌سیستم</a></div></footer>
 </body>
 </html>
