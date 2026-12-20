@@ -96,8 +96,8 @@ android {
         applicationId (findProperty('avaLab') == 'true' ? 'com.avatun.mobile.lab' : 'com.avatun.mobile')
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 38
-        versionName "1.6.19"
+        versionCode 39
+        versionName "1.6.20"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }

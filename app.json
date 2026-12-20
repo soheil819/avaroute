@@ -2,7 +2,7 @@
   "expo": {
     "name": "AvaRoute",
     "slug": "avaroute",
-    "version": "1.6.19",
+    "version": "1.6.20",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
