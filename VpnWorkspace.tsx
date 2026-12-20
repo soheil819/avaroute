@@ -18,7 +18,7 @@ import AvaAccountStrip from './AvaAccountStrip';
 import {useOrdinaryUsageRefresh} from './useOrdinaryUsageRefresh';
 import {AvaAppUpdateBanner,AvaAppUpdateSettings,useAvaAppUpdates} from './AvaAppUpdates';
 import {isAvaIssuedLink,isAvaServiceLink,queryAvaSubscriptionUsername,type AvaImportResult} from './AvaServiceAccount';
-import {awaitingVpn,type Attempt} from './VpnSubmissionState';
+import {awaitingVpn,phaseAfterSelection,type Attempt} from './VpnSubmissionState';
 import {XraySettingsPanel, XrayAppTrafficPanel, useXraySettings} from './XraySettings';
 import { useXrayBulkProbe } from './useXrayBulkProbe';
 import AndroidVpnSetup from './AndroidVpnSetup';
@@ -410,6 +410,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>('home');
   const [mmdOpenVpnDraft,setMmdOpenVpnDraft]=useState<{config:string;username:string;tryId:number}|null>(null);
   const draftSequence=useRef(0);
+  const [selectedBeforeAttempt,setSelectedBeforeAttempt]=useState<RuntimeEngine|null>(null);
   const [mmdConnected,setMmdConnected]=useState<{target:RuntimeEngine;name:string;row:SubscriptionRow}|null>(null);
   const go = (next: Screen) => {
     Keyboard.dismiss();
@@ -939,6 +940,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     if (isExtraEngine(engine) && !extensionArgs?.length && !(engine==='openvpn' && openVpnStored && savedOvpn?.canConnect)) { setError(tr("اطلاعات لازم برای اتصال رو وارد کن.")); return; }
     lock.current = true;
     setPending(true); setError(''); Keyboard.dismiss();
+    setSelectedBeforeAttempt(null);
     let ocSavedForQuick=false;
     try {
       await flushAppTraffic();
@@ -1047,6 +1049,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       setSetupOrigin(screen==='library'?'library':setupOrigin);setEngine('openvpn');go('setup');return;
     }
     lock.current=true;
+    setSelectedBeforeAttempt(null);
     setPending(true);setError('');Keyboard.dismiss();
     try{
       if(target==='mmdssh'){
@@ -1219,7 +1222,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     selectSubscriptionDefault([rows[selectedNative]],cap):null;
   const nativeChoice=stagedNative&&stagedNative.engine!=='xray'&&engine===selectableUiEngine(stagedNative.engine)?stagedNative:null;
   const currentEngine = activeEngine || recentlySubmitted.current?.target || mmdConnected?.target || nativeChoice?.engine || engine;
-  const currentPhase = states[currentEngine];
+  const currentPhase = phaseAfterSelection(currentEngine, states[currentEngine], selectedBeforeAttempt);
   const savedSubscription = source === 'subscription' && !!activeSaved && !!refetchUrl;
   const ready = !!nativeChoice || !!cap[engine] && (engine === 'xray' ? !!(source === 'subscription' ? selectedProfile : profile.trim())
     : engine === 'anyconnect' ? canUseSavedOc : engine === 'openvpn' && !!savedOvpn?.canConnect);
@@ -1285,6 +1288,13 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     const candidate=selectSubscriptionDefault([rows[i]],cap);
     if(!candidate)return;
     const xray=candidate.engine==='xray';
+    // The failed native attempt is not the selected profile. Retire its
+    // display and retry state together before returning to the dashboard.
+    setMmdConnected(null);
+    setConnectedEntry(null);
+    setMmdOpenVpnDraft(null);
+    setExitSession(null);
+    setSelectedBeforeAttempt(candidate.engine);
     setSelected(xray?i:null);setSelectedNative(xray?null:i);
     setEngine(selectableUiEngine(candidate.engine));
     setProbeFeedback(null);setError('');go('home');
