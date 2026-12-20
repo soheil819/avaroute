@@ -170,7 +170,7 @@ function subscriptionConfigLabel(row:SubscriptionRow):string|undefined {
   // For embedded outbounds, the panel's outer profile name can differ from the inner tag.
   const endpoint=subscriptionEndpointLabel(row);
   const providedName=!generic(name)&&(!endpoint||name!==`${row.kind} · ${endpoint}`)?name:undefined;
-  if(!row.profile&&row.nativeConfig&&name&&name!==row.kind)return name;
+  if(!row.profile&&name&&name!==row.kind)return name;
   if(row.profile?.startsWith('ava-outbound:')&&providedName)return providedName;
   return subscriptionLinkName(row)||providedName;
 }

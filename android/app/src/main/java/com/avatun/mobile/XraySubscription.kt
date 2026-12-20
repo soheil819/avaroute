@@ -596,10 +596,36 @@ internal object XraySubscription {
         Regex("(?im)^\\s*Endpoint\\s*=\\s*([^\\s#;]+)").find(config)?.groupValues?.get(1)
     }
 
+    private fun rebeccaImport(link: HttpUrl, raw: String): List<Row>? {
+        val infoUrl = RebeccaSubscription.infoUrl(link) ?: return null
+        val info = readMmd(infoUrl, "application/json", MAX_BODY, 4000L) ?: return null
+        val stop = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
+        val native = RebeccaSubscription.profiles(link, info) { url ->
+            val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
+            if (remaining < 100) null else readMmd(url, "application/octet-stream, text/plain", 131072, remaining.coerceAtMost(4000L))
+        } ?: return null
+        val base = try { parse(raw) } catch (e: ImportError) {
+            if (e.code != "E_SUB_EMPTY" && e.code != "E_SUB_FORMAT") throw e
+            emptyList()
+        }
+        // The panel publishes WireGuard in both feeds. Match full configuration
+        // rather than endpoint/name alone, since a server can host multiple peers.
+        val seen = base.mapNotNull { row ->
+            row.nativeConfig?.let { row.kind to it }
+        }.toMutableSet()
+        val additions = native.map(::nativeRow).filter { row ->
+            row.nativeConfig?.let { seen.add(row.kind to it) } ?: true
+        }
+        if (base.size + additions.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
+        return (base + additions).ifEmpty { null }
+    }
+
     fun fetch(value: String): Subscription {
         val link = checkedUrl(value, allowHttp = true)
         val downloaded = if (isAvaWrapper(link)) Downloaded(downloadAva(link), null) else download(value)
-        return Subscription(panelSubscriptionImport(link,downloaded.body) ?: wgMateImport(link,downloaded.body) ?: mmdImport(link, downloaded.body) ?: parse(downloaded.body), downloaded.usage)
+        val body = downloaded.body
+        return Subscription(panelSubscriptionImport(link, body) ?: rebeccaImport(link, body)
+            ?: wgMateImport(link, body) ?: mmdImport(link, body) ?: parse(body), downloaded.usage)
     }
 
 

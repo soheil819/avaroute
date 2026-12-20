@@ -14,6 +14,15 @@ d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
 classes="$PWD/android/app/build/tmp/kotlin-classes/release"
 cp="$d:$classes:$(IFS=:;echo "${arr[*]}"):${ANDROID_HOME:?}/platforms/android-36/android.jar"
+wireguard=$(find "$PWD/android/vendor-maven/com/wireguard" -name 'tunnel-*.aar' -print | head -1)
+if [ -n "$wireguard" ]; then
+  unzip -p "$wireguard" classes.jar > "$d/wireguard.jar"
+  cp="$cp:$d/wireguard.jar"
+else
+  wgJar=$(find "${GRADLE_USER_HOME:-"$HOME/.gradle"}/caches" -name 'tunnel-1.0.20260102-runtime.jar' -print | sed -n '1p')
+  test -n "$wgJar"
+  cp="$cp:$wgJar"
+fi
 mkdir -p "$d/android/net" "$d/android/util"
 cat > "$d/android/net/Uri.java" <<'JAVA'
 package android.net;
@@ -55,6 +64,8 @@ import com.avatun.mobile.XraySubscription;
 
 public class MixedCheck {
   static String path="/sub/synthetic";
+  static final String rebecca="/sub/rebecca-test-00001";
+  static final String wgUri="wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@vpn.example.test:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.77.0.2%2F32&allowedips=0.0.0.0%2F0#Rebecca%20WG";
   static final String host="vpn.example.test";
   static final String open="ovpn.synthetic";
   static final String wg="[Interface]\nPrivateKey = PRIVATE\nAddress = 10.77.0.2/32\nDNS = 192.0.2.1\n";
@@ -80,6 +91,26 @@ public class MixedCheck {
       e.getResponseHeaders().set("Location",route.equals("/cross-host")
         ? base.replace("127.0.0.1","localhost")+path : base.replace("https:","http:")+path);
       send(e,302,"");
+    }else if(route.equals(rebecca)){
+      e.getResponseHeaders().set("Subscription-Userinfo","total=100");
+      send(e,200,data64(String.join("\n",wgUri,"vless://fixture@server.example.test:443#VPN","masque://fixture@server.example.test:443#MAS")));
+    }else if(route.equals(rebecca+"/info")){
+      var doc=new org.json.JSONObject("""
+        {"user":{},"openvpn":{"profiles":[{"host_tag":"OV-4","remark":"Rebecca OpenVPN"},
+          {"host_tag":"bad","remark":"Rejected foreign URL"}]},
+          "wireguard":{"profiles":[{"remark":"Rebecca WG"}]},
+          "ikev2":[{"protocol":"ikev2","auth_mode":"password","server":"vpn.example.test","port":500,"username":"fixture","password":"testing","remark":"Rebecca IKE"}],
+          "l2tp":[{"remark":"Rebecca L2TP","password":"no-store"}],
+          "anyconnect":[{"protocol":"anyconnect","auth_mode":"password","server":"vpn.example.test","port":444,"username":"fixture","password":"testing","remark":"Rebecca Cisco"}]}
+        """);
+      doc.getJSONObject("wireguard").getJSONArray("profiles").getJSONObject(0).put("link",wgUri);
+      var ov=doc.getJSONObject("openvpn").getJSONArray("profiles");
+      ov.getJSONObject(0).put("download_url",base+rebecca+"/ov/OV-4.ovpn");
+      ov.getJSONObject(1).put("download_url",base.replace("127.0.0.1","localhost")+rebecca+"/ov/unsafe.ovpn");
+      send(e,200,doc.toString());
+    }else if(route.equals(rebecca+"/ov/OV-4.ovpn")){
+      send(e,200,"client\ndev tun\nproto udp\nremote vpn.example.test 443\nremote-cert-tls server\n"+
+        "block-outside-dns\nfast-io\npull-filter ignore \"ping\"\n<auth-user-pass>\nfixture\ntesting\n</auth-user-pass>\n<ca>\nSYNTHETIC\n</ca>\n");
     }else if(route.equals("/usage-only")){
       e.getResponseHeaders().set("Subscription-Userinfo","upload="+used+";download=20;total=100;expire=1900000000");
       send(e,200,"intentionally not a subscription profile list");
@@ -116,6 +147,18 @@ public class MixedCheck {
     SSLContext tls=SSLContext.getInstance("TLS");tls.init(k.getKeyManagers(),null,new SecureRandom());
     HttpsServer s=HttpsServer.create(new InetSocketAddress("127.0.0.1",0),0);
     s.setHttpsConfigurator(new HttpsConfigurator(tls));s.createContext("/",MixedCheck::handler);s.start();
+    String live=System.getenv("AVA_TEST_REBECCA_URL");
+    if(live!=null){
+      try{
+        var output=XraySubscription.INSTANCE.fetch(live);
+        for(var row:output.getRows())
+          if(row.getKind().matches("WireGuard|SS|VLESS|HYSTERIA2|MASQUE|IKEv2|OpenConnect|L2TP/IPsec|OpenVPN(?: UDP| TCP)?"))
+            System.out.println(row.getKind()+": "+(row.getNativeConfig()!=null||row.getProfile()!=null?"importable":"metadata only"));
+        return;
+      }catch(Throwable failure){
+        throw new AssertionError("Live Rebecca import failed: "+(failure instanceof XraySubscription.ImportError err ? err.getCode() : failure.getClass().getSimpleName()));
+      }finally{s.stop(0);}
+    }
     String link="https://127.0.0.1:"+s.getAddress().getPort()+path;
     try{
       if(args.length>1){
@@ -146,6 +189,17 @@ public class MixedCheck {
         try{XraySubscription.INSTANCE.fetch(link.replace(path,"/"+route));throw new AssertionError("Unexpected redirect accepted");}
         catch(Throwable e){need(e instanceof XraySubscription.ImportError err&&err.getCode().equals("E_SUB_REDIRECT"),"Import redirect rejected: "+route);}
       }
+      var rb=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca));
+      var rbRows=rb.getRows();
+      need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
+      need(rbRows.stream().map(XraySubscription.Row::getKind).toList().equals(
+        List.of("WireGuard","VLESS","MASQUE","IKEv2","OpenConnect","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both feeds and no duplicate WG");
+      need(rbRows.get(2).getProfile()==null&&rbRows.get(5).getNativeConfig()==null,"Unavailable protocols are metadata only");
+      need(rbRows.get(3).getNativeConfig().contains("vpn.example.test"),"IKEv2 keeps verified identity");
+      need(rbRows.get(4).getNativeConfig().contains("vpn.example.test:444"),"AnyConnect port honored");
+      need(rbRows.get(6).getNativeConfig().contains("testing")&&!rbRows.get(6).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
+      need(rbRows.get(7).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
+      System.out.println("Rebecca both feeds, WireGuard dedupe, unsupported protocol metadata and HTTPS host guards passed");
       var direct=XraySubscription.INSTANCE.fetch(link);
       var rows=direct.getRows();
       need("upload=10;download=20;total=100;expire=0".equals(direct.getUsage()),"Only valid numeric account usage survives");
@@ -179,6 +233,10 @@ JAVA
 "$j/keytool" -genkeypair -alias fixture -keyalg RSA -keysize 2048 -validity 1 -storetype PKCS12 \
   -keystore "$d/fixture.p12" -storepass fixturepass -keypass fixturepass -dname CN=fixture.invalid -ext SAN=ip:127.0.0.1 >/dev/null 2>&1
 "$j/javac" --add-modules jdk.httpserver -d "$d" -cp "$cp" "$d/android/net/Uri.java" "$d/android/util/Base64.java" "$d/android/util/Log.java" "$d/MixedCheck.java"
+if [ -n "${AVA_TEST_REBECCA_URL:-}" ]; then
+  "$j/java" --add-modules jdk.httpserver -cp "$cp" MixedCheck "$d/fixture.p12"
+  exit
+fi
 "$j/java" --add-modules jdk.httpserver -Djavax.net.ssl.trustStore="$d/fixture.p12" -Djavax.net.ssl.trustStorePassword=fixturepass -cp "$cp" MixedCheck "$d/fixture.p12"
 
 "$j/java" --add-modules jdk.httpserver -cp "$cp" MixedCheck "$d/fixture.p12" untrusted

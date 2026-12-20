@@ -121,3 +121,14 @@ to a different route; the tile asks the user to open the app instead. After an
 upgrade, Xray needs one successful manual connection to record its exact options.
 Verified on Android API 35: real Quick Settings click connected and disconnected
 Just DNS without foregrounding AvaRoute; a long-press opened it without changing VPN state.
+
+### Rebecca subscription links
+
+An HTTPS Rebecca subscription combines its standard configuration list with
+the documented companion `/info` route. OpenVPN files are retrieved only
+from the same subscription path and HTTPS origin. WireGuard entries already
+present in the standard feed aren't duplicated. Supported native profiles are
+validated using the existing clients. Unsupported protocols such as MASQUE
+and L2TP/IPsec remain visible in the library but cannot be selected as active
+profiles. Certificate checks stay enabled; a Hysteria 2 export that requests
+insecure verification is not made connectable.
