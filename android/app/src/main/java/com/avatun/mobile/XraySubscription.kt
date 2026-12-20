@@ -679,13 +679,14 @@ internal object XraySubscription {
     }
 
     private val shareKinds = setOf("vless", "vmess", "trojan", "ss", "socks", "socks5", "hy2", "hysteria2")
-    private val protocols = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "hysteria")
+    private val protocols = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "hysteria", "masque")
     private val transportFields = setOf("xhttpSettings", "splithttpSettings", "rawSettings", "tcpSettings",
         "wsSettings", "grpcSettings", "httpupgradeSettings", "httpSettings", "kcpSettings", "hysteriaSettings")
     private val transports = setOf("xhttp", "splithttp", "raw", "tcp", "ws", "grpc", "httpupgrade", "http", "h2", "kcp", "hysteria")
 
     fun isShareLink(text: String): Boolean {
         if (text.length !in 10..XrayIpc.MAX_CONFIG || text.any(Char::isWhitespace)) return false
+        if (MasqueProfile.isLink(text)) return MasqueProfile.fromLink(text) != null
         if (Hysteria2Profile.normalizeLink(text) != null) return Hysteria2Profile.safeLink(text)
         return scheme.find(text)?.value?.removeSuffix("://") in shareKinds
     }
@@ -738,6 +739,8 @@ internal object XraySubscription {
         val uri = Uri.parse(link)
         val name = shareLinkName(link,uri,kind) ?: "$kind $number"
         if (isQuotaBanner(name)) return Row(name, "INFO", null)
+        if (MasqueProfile.isLink(link)) return Row(name, "MASQUE", MasqueProfile.fromLink(link)
+            ?.let { JSON_PREFIX + it.toString() }?.takeIf { it.length <= XrayIpc.MAX_CONFIG })
         val allowed = isShareLink(link) && runCatching {
             listOf("allowInsecure", "insecure", "skip-cert-verify").none {
                 uri.getQueryParameter(it)?.lowercase() in setOf("1", "true", "yes")
@@ -772,6 +775,7 @@ internal object XraySubscription {
     fun checkedOutbound(primary: JSONObject): JSONObject {
         val protocol = primary.optString("protocol")
         require(protocol in protocols && !primary.has("proxySettings") && !primary.has("sendThrough"))
+        if (protocol == "masque") return MasqueProfile.project(primary)
         val settings = primary.optJSONObject("settings") ?: error("missing outbound settings")
         val src = primary.optJSONObject("streamSettings")
         val safe = JSONObject().put("protocol", protocol).put("settings", settings)

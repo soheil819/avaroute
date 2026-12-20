@@ -222,6 +222,29 @@ public class MixedCheck {
       need(XraySubscription.INSTANCE.parse(vlessMask).get(0).getProfile()==null,
          "Hysteria2 UDP mask permission does not apply to other protocols");
       System.out.println("Hysteria2 share, TLS, restricted transport masks and pinned converter projection passed");
+      String mas="masque://fixture:p%3Aa%2Bss@node.example.test:8443?security=tls&path=%2F.well-known%2Fmasque%2Fip%2F%2A%2F%2A%2F&sni=front.example.test&alpn=h3%2Ch2";
+      String pin="ab".repeat(32);
+      var masRows=XraySubscription.INSTANCE.parse(data64(String.join("\n",mas+"#Regular",
+        mas+"&insecure=1&pcs="+pin+"#Pinned",mas+"&insecure=1#Unsafe",
+        mas+"&insecure=1&pcs=bad#InvalidPin","masque://fixture@node.example.test:8443#NoPass",
+        mas+"&security=none#DuplicateSecurity",mas+"&path=%2F%2Felsewhere.example#Authority")));
+      need(masRows.size()==7,"All MASQUE rows remain visible");
+      need(masRows.get(0).getProfile()!=null&&masRows.get(1).getProfile()!=null,"Verified trust modes import");
+      need(masRows.subList(2,7).stream().allMatch(row->row.getProfile()==null),
+         "Trust-all, invalid pin, incomplete credentials and ambiguous URL rejected");
+      String nativeMas=masRows.get(1).getProfile().substring("ava-outbound:".length());
+      var projectedMas=XraySubscription.INSTANCE.checkedOutbound(new org.json.JSONObject(nativeMas));
+      var streamMas=projectedMas.getJSONObject("streamSettings");
+      var tlsMas=streamMas.getJSONObject("tlsSettings");
+      need(!tlsMas.getBoolean("allowInsecure")&&pin.equals(tlsMas.getString("pinnedPeerCertSha256")),
+         "Legacy export uses certificate pin, never disables verification");
+      need("front.example.test".equals(tlsMas.getString("serverName")) &&
+         "h3".equals(tlsMas.getJSONArray("alpn").getString(0)), "SNI and ALPN preserved");
+      need("p:a+ss".equals(streamMas.getJSONObject("masqueSettings").getString("pass")), "Exactly one credential decode");
+      var unsafeJson = new org.json.JSONObject(nativeMas);
+      unsafeJson.getJSONObject("streamSettings").getJSONObject("masqueSettings").put("headers",new org.json.JSONObject());
+      need(XraySubscription.INSTANCE.parse(unsafeJson.toString()).get(0).getProfile()==null,"Untrusted HTTP headers are not imported");
+      System.out.println("MASQUE subscription, direct link projection, certificate pin and guard tests passed");
       var rb=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca));
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");

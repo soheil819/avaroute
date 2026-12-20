@@ -92,6 +92,18 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
   }
   const link=row.profile?.trim();
   if(!link)return undefined;
+  if(row.kind==='MASQUE' && link.startsWith('ava-outbound:')){
+    try{
+      const data=JSON.parse(link.slice('ava-outbound:'.length));
+      const host=data?.settings?.address;
+      const port=data?.settings?.port;
+      if(data?.protocol==='masque' && typeof host==='string' && /^[A-Za-z0-9.:-]+$/.test(host)
+        && Number.isInteger(port) && port>=1 && port<=65535){
+        return authorityLabel(`${host.includes(':')?`[${host}]`:host}:${port}`);
+      }
+    }catch{}
+    return undefined;
+  }
   // Shadowsocks legacy links encode method, password, host and port together.
   if(row.kind==='SS'){
     const encoded=link.slice('ss://'.length).split(/[?#]/,1)[0];

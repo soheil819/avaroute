@@ -2,11 +2,11 @@ export type XrayQrKind = 'profile' | 'subscription';
 export type XrayQrPayload = {kind: XrayQrKind; value: string};
 
 const Link = /^(vless|vmess|trojan|ss|socks|socks5|hy2|hysteria2):\/\//;
-const Hysteria2Link = /^(hy2|hysteria2):\/\//i;
+const NormalizedLink = /^(hy2|hysteria2|masque):\/\//i;
 const Subscription = /^(https?):\/\/(\[[a-fA-F0-9:.]+\]|[a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?(?:[/?][^#\s\\]*)?$/i;
 const BadChars = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 const Prefix = 'ava-outbound:';
-const protocols = new Set(['vless','vmess','trojan','shadowsocks','socks','hysteria']);
+const protocols = new Set(['vless','vmess','trojan','shadowsocks','socks','hysteria','masque']);
 
 // A scan only stages a value for review. Existing native validation still runs before network or storage.
 export function classifyXrayQr(raw: unknown): XrayQrPayload | null {
@@ -19,8 +19,8 @@ export function classifyXrayQr(raw: unknown): XrayQrPayload | null {
     return {kind:'subscription', value};
   }
   if (value.length >= 10 && !/\s/.test(value)) {
-    const hy = value.match(Hysteria2Link);
-    if (hy) return {kind:'profile', value:hy[1].toLowerCase()+value.slice(hy[1].length)};
+    const scheme = value.match(NormalizedLink);
+    if (scheme) return {kind:'profile', value:scheme[1].toLowerCase()+value.slice(scheme[1].length)};
     if (Link.test(value)) return {kind:'profile', value};
   }
   const prefixed = value.startsWith(Prefix);
