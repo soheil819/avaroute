@@ -604,7 +604,18 @@ internal object XraySubscription {
             val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
             if (remaining < 100) null else readMmd(url, "application/octet-stream, text/plain", 131072, remaining.coerceAtMost(4000L))
         } ?: return null
-        val base = try { parse(raw) } catch (e: ImportError) {
+        val hasPinnedHysteria = mmdLines(raw).any { Hysteria2Profile.pinnedRebeccaLink(it) != null }
+        val xrayExport = if (hasPinnedHysteria) {
+            val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
+            if (remaining < 100) null else {
+                val url = infoUrl.newBuilder().encodedPath(link.encodedPath.trimEnd('/') + "/v2ray-json").build()
+                readMmd(url, "application/json", MAX_BODY, remaining.coerceAtMost(3500L))
+            }
+        } else null
+        val pinned = xrayExport?.let(::rebeccaPinnedProfiles).orEmpty()
+        val base = try {
+            parseWith(raw) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.let(pinned::get) }
+        } catch (e: ImportError) {
             if (e.code != "E_SUB_EMPTY" && e.code != "E_SUB_FORMAT") throw e
             emptyList()
         }
@@ -618,6 +629,27 @@ internal object XraySubscription {
         }
         if (base.size + additions.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
         return (base + additions).ifEmpty { null }
+    }
+
+    private fun rebeccaPinnedProfiles(json: String): Map<Hysteria2Profile.PinnedIdentity, String> {
+        val root = runCatching { JSONArray(json) }.getOrNull() ?: return emptyMap()
+        if (root.length() > MAX_ROWS) return emptyMap()
+        val seen = hashSetOf<Hysteria2Profile.PinnedIdentity>()
+        val matched = hashMapOf<Hysteria2Profile.PinnedIdentity, String>()
+        for (i in 0 until root.length()) {
+            val outbounds = root.optJSONObject(i)?.optJSONArray("outbounds") ?: continue
+            if (outbounds.length() != 1) continue
+            val outbound = outbounds.optJSONObject(0) ?: continue
+            val identity = Hysteria2Profile.pinnedRebeccaOutbound(outbound) ?: continue
+            if (!seen.add(identity)) {
+                matched.remove(identity)
+                continue
+            }
+            val safe = runCatching { checkedOutbound(outbound) }.getOrNull() ?: continue
+            val profile = JSON_PREFIX + safe.toString()
+            if (profile.length <= XrayIpc.MAX_CONFIG) matched[identity] = profile
+        }
+        return matched
     }
 
     fun fetch(value: String): Subscription {
@@ -636,7 +668,14 @@ internal object XraySubscription {
 
     private fun clean(value: String): String = value.replace(controls, "").trim().take(100)
 
-    fun parse(body: String): List<Row> {
+    fun parse(body: String): List<Row> = parseWith(body) { null }
+
+    private fun parseWith(body: String, substitute: (String) -> String?): List<Row> {
+        fun projected(line: String, i: Int): Row? = linkRow(line, i)?.let { row ->
+            if (row.profile == null && row.kind in setOf("HYSTERIA2", "HY2"))
+                substitute(line)?.let { row.copy(profile = it) } ?: row
+            else row
+        }
         val text = body.trim().trimStart('\uFEFF').trim()
         if (text.isEmpty()) throw ImportError("E_SUB_EMPTY")
         if (text.length > MAX_BODY) throw ImportError("E_SUB_SIZE")
@@ -657,7 +696,7 @@ internal object XraySubscription {
                         if (json.length() > MAX_ROWS) throw ImportError("E_SUB_SIZE")
                         (0 until json.length()).mapNotNull { i -> when(val entry = json.opt(i)) {
                             is JSONObject -> jsonRow(entry, i + 1)
-                            is String -> linkRow(entry.trim(), i + 1)
+                            is String -> projected(entry.trim(), i + 1)
                             else -> Row("کانفیگ ${i + 1}", "JSON", null)
                         } }
                     }
@@ -672,7 +711,7 @@ internal object XraySubscription {
                 .filter { scheme.containsMatchIn(it) && !it.startsWith("http://") && !it.startsWith("https://") }
                 .take(MAX_ROWS + 1).toList()
             if (candidates.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
-            candidates.mapIndexedNotNull { i, link -> linkRow(link, i + 1) }
+            candidates.mapIndexedNotNull { i, link -> projected(link, i + 1) }
         }
         if (rows.isEmpty()) throw ImportError("E_SUB_EMPTY")
         return rows
@@ -816,6 +855,10 @@ internal object XraySubscription {
         if (security == "tls") {
             val tls = JSONObject(stream.optJSONObject("tlsSettings")?.toString() ?: "{}")
             require(!tls.optBoolean("allowInsecure"))
+            if (hysteria2 && tls.has("show")) {
+                require(tls.opt("show") == false)
+                tls.remove("show")
+            }
             require(tls.keys().asSequence().all { it in setOf("serverName", "alpn", "fingerprint", "minVersion",
                 "maxVersion", "allowInsecure", "echConfigList", "pinnedPeerCertificateChainSha256",
                 "pinnedPeerCertSha256", "verifyPeerCertInNames") || (hysteria2 && it == "verifyPeerCertByName") })

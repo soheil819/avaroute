@@ -41,6 +41,70 @@ internal object Hysteria2Profile {
         true
     }.getOrDefault(false)
 
+    /** Match the panel's native export, without translating a Hysteria leaf pin ourselves. */
+    data class PinnedIdentity(
+        val address: String, val port: Int, val auth: String, val sni: String,
+        val certificate: String, val salamander: String,
+    )
+
+    private fun decoded(value: String) = URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
+    private fun digest(value: String): String {
+        require(pin.matches(value))
+        return value.replace(":", "").lowercase(Locale.ROOT)
+    }
+    private fun address(value: String): String {
+        require(host.matches(value))
+        return okhttp3.HttpUrl.Builder().scheme("https").host(value).build().host
+    }
+
+    fun pinnedRebeccaLink(link: String): PinnedIdentity? = runCatching {
+        require(normalizeLink(link) != null && link.length in 10..8192 && !controls.containsMatchIn(link))
+        val uri = java.net.URI(link)
+        require(uri.rawPath.orEmpty() in setOf("", "/"))
+        val addr = address(requireNotNull(uri.host))
+        val port = (if (uri.port == -1) 443 else uri.port).also { require(it in 1..65535) }
+        val auth = decoded(uri.rawUserInfo.orEmpty())
+        require(auth.length <= secretMax && !controls.containsMatchIn(auth))
+        val query = mutableMapOf<String, String>()
+        for (pair in uri.rawQuery.orEmpty().split('&').filter(String::isNotEmpty)) {
+            val parts = pair.split('=', limit = 2)
+            require(parts.size == 2)
+            val key = decoded(parts[0]).lowercase(Locale.ROOT)
+            val value = decoded(parts[1])
+            require(query.put(key, value) == null && !controls.containsMatchIn(value))
+        }
+        require(query["security"] in setOf(null, "tls"))
+        // Do not match port-hopping or ECH links with a plain export.
+        require(listOf("ports", "mport", "hop-interval", "ech").all { it !in query })
+        val obfs = when (query["obfs"]) {
+            null, "", "none" -> "".also { require(query["obfs-password"].isNullOrEmpty()) }
+            "salamander" -> requireNotNull(query["obfs-password"]).also { require(it.length in 4..secretMax) }
+            else -> error("Unsupported obfuscation")
+        }
+        PinnedIdentity(addr, port, auth, address(query["sni"]?.takeIf(String::isNotBlank) ?: addr),
+            digest(requireNotNull(query["pinsha256"])), obfs)
+    }.getOrNull()
+
+    fun pinnedRebeccaOutbound(outbound: JSONObject): PinnedIdentity? = runCatching {
+        require(outbound.getString("protocol") == "hysteria")
+        val settings = outbound.getJSONObject("settings")
+        val stream = outbound.getJSONObject("streamSettings")
+        checkTransport(settings, stream)
+        val peer = address(settings.getString("address"))
+        val tls = stream.getJSONObject("tlsSettings")
+        val hy = stream.getJSONObject("hysteriaSettings")
+        val udp = stream.optJSONObject("finalmask")?.optJSONArray("udp")
+        require(udp == null || udp.length() <= 1)
+        val obfs = if (udp != null && udp.length() == 1) {
+            val mask = udp.getJSONObject(0)
+            require(mask.getString("type") == "salamander")
+            mask.getJSONObject("settings").getString("password")
+        } else ""
+        PinnedIdentity(peer, settings.getInt("port"), hy.optString("auth", ""),
+            address(tls.optString("serverName").ifBlank { peer }),
+            digest(tls.getString("pinnedPeerCertSha256")), obfs)
+    }.getOrNull()
+
     fun checkTransport(settings: JSONObject, stream: JSONObject) {
         keys(settings, "version", "address", "port")
         require(settings.getInt("version") == 2 && host.matches(settings.getString("address")))

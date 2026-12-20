@@ -131,7 +131,9 @@ present in the standard feed aren't duplicated. Supported native profiles are
 validated using the existing clients. Unsupported protocols such as legacy
 L2TP/IPsec remain visible in the library but cannot be selected as active
 profiles. Certificate checks stay enabled; a Hysteria 2 export that requests
-insecure verification is not made connectable.
+insecure verification is not made connectable by itself. When Rebecca
+publishes an equivalent Xray JSON outbound with an explicit certificate pin,
+AvaRoute can use that authenticated exporter output without enabling trust-all.
 
 ### Hysteria 2 configuration compatibility
 

@@ -65,6 +65,8 @@ import com.avatun.mobile.XraySubscription;
 public class MixedCheck {
   static String path="/sub/synthetic";
   static final String rebecca="/sub/rebecca-test-00001";
+  static final String rebeccaPin="ab".repeat(32);
+  static final String rebeccaHy="hysteria2://fixture@server.example.test:8443/?sni=front.example.test&obfs=salamander&obfs-password=synthetic&insecure=1&pinSHA256="+rebeccaPin+"#Pinned";
   static final String wgUri="wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@vpn.example.test:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.77.0.2%2F32&allowedips=0.0.0.0%2F0#Rebecca%20WG";
   static final String host="vpn.example.test";
   static final String open="ovpn.synthetic";
@@ -93,7 +95,15 @@ public class MixedCheck {
       send(e,302,"");
     }else if(route.equals(rebecca)){
       e.getResponseHeaders().set("Subscription-Userinfo","total=100");
-      send(e,200,data64(String.join("\n",wgUri,"vless://fixture@server.example.test:443#VPN","masque://fixture@server.example.test:443#MAS")));
+      send(e,200,data64(String.join("\n",wgUri,"vless://fixture@server.example.test:443#VPN","masque://fixture@server.example.test:443#MAS",
+        rebeccaHy,rebeccaHy.replace(rebeccaPin,"bc".repeat(32)).replace("#Pinned","#Wrong%20pin"))));
+    }else if(route.equals(rebecca+"/v2ray-json")){
+      send(e,200,"""
+        [{"outbounds":[{"protocol":"hysteria","settings":{"version":2,"address":"server.example.test","port":8443},
+        "streamSettings":{"network":"hysteria","security":"tls","hysteriaSettings":{"version":2,"auth":"fixture"},
+        "tlsSettings":{"serverName":"front.example.test","alpn":["h3"],"show":false,"pinnedPeerCertSha256":"PIN"},
+        "finalmask":{"udp":[{"type":"salamander","settings":{"password":"synthetic"}}]}}}]}]
+        """.replace("PIN",rebeccaPin));
     }else if(route.equals(rebecca+"/info")){
       var doc=new org.json.JSONObject("""
         {"user":{},"openvpn":{"profiles":[{"host_tag":"OV-4","remark":"Rebecca OpenVPN"},
@@ -249,12 +259,17 @@ public class MixedCheck {
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
       need(rbRows.stream().map(XraySubscription.Row::getKind).toList().equals(
-        List.of("WireGuard","VLESS","MASQUE","IKEv2","OpenConnect","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both feeds and no duplicate WG");
-      need(rbRows.get(2).getProfile()==null&&rbRows.get(5).getNativeConfig()==null,"Unavailable protocols are metadata only");
-      need(rbRows.get(3).getNativeConfig().contains("vpn.example.test"),"IKEv2 keeps verified identity");
-      need(rbRows.get(4).getNativeConfig().contains("vpn.example.test:444"),"AnyConnect port honored");
-      need(rbRows.get(6).getNativeConfig().contains("testing")&&!rbRows.get(6).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
-      need(rbRows.get(7).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
+        List.of("WireGuard","VLESS","MASQUE","HYSTERIA2","HYSTERIA2","IKEv2","OpenConnect","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both feeds and no duplicate WG");
+      need(rbRows.get(2).getProfile()==null&&rbRows.get(7).getNativeConfig()==null,"Unavailable protocols are metadata only");
+      need(rbRows.get(3).getProfile()!=null&&rbRows.get(3).getProfile().contains(rebeccaPin)&&
+        rbRows.get(3).getProfile().contains("\"allowInsecure\":false"),"Panel Xray export supplies matched certificate pin");
+      need(rbRows.get(4).getProfile()==null,"Different raw pin is not matched");
+      need(XraySubscription.INSTANCE.parse(rebeccaHy).get(0).getProfile()==null,
+        "An ordinary raw link does not translate Hysteria pin to Xray pin");
+      need(rbRows.get(5).getNativeConfig().contains("vpn.example.test"),"IKEv2 keeps verified identity");
+      need(rbRows.get(6).getNativeConfig().contains("vpn.example.test:444"),"AnyConnect port honored");
+      need(rbRows.get(8).getNativeConfig().contains("testing")&&!rbRows.get(8).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
+      need(rbRows.get(9).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
       System.out.println("Rebecca both feeds, WireGuard dedupe, unsupported protocol metadata and HTTPS host guards passed");
       var direct=XraySubscription.INSTANCE.fetch(link);
       var rows=direct.getRows();
