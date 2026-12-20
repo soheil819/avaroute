@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>آواروت (AvaRoute) | دانلود و راهنمای کلاینت VPN و پروکسی اندروید</title>
-  <meta name="description" content="راهنمای آواروت: نصب APK رسمی اندروید، ورود کانفیگ، مسیریابی جداگانهٔ برنامه‌ها، پروکسی محلی و رفع مشکل اتصال؛ همراه با تصویر و نمودار.">
+  <title>آواروت | دانلود کلاینت Xray اندروید برای VLESS، VMess و Trojan</title>
+  <meta name="description" content="آواروت، کلاینت متن‌باز Xray برای اندروید: وارد کردن کانفیگ VLESS، VMess و Trojan، انتخاب مسیر هر برنامه و دانلود APK رسمی از GitHub.">
   <link rel="canonical" href="https://soheil819.github.io/avaroute/fa/">
   <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
   <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
   <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fa_IR">
-  <meta property="og:title" content="آواروت (AvaRoute) | دانلود و راهنمای کلاینت VPN و پروکسی اندروید">
-  <meta property="og:description" content="راهنمای آواروت: نصب APK رسمی اندروید، ورود کانفیگ، مسیریابی جداگانهٔ برنامه‌ها، پروکسی محلی و رفع مشکل اتصال؛ همراه با تصویر و نمودار.">
+  <meta property="og:title" content="آواروت | دانلود کلاینت Xray اندروید برای VLESS، VMess و Trojan">
+  <meta property="og:description" content="آواروت، کلاینت متن‌باز Xray برای اندروید: وارد کردن کانفیگ VLESS، VMess و Trojan، انتخاب مسیر هر برنامه و دانلود APK رسمی از GitHub.">
   <meta property="og:url" content="https://soheil819.github.io/avaroute/fa/">
   <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
   <meta property="og:image:alt" content="AvaRoute">
@@ -30,17 +30,27 @@
     <section class="hero" aria-labelledby="heading">
       <div>
         <p class="eyebrow">متن‌باز · اندروید · کانفیگ خودت</p>
-        <h1 id="heading">VPN فقط برای برنامه‌هایی که انتخاب می‌کنی</h1>
-        <p class="lead">آواروت یک کلاینت VPN و پروکسی برای اندروید است. کانفیگ خودت را وارد کن و در اتصال‌های سازگار تعیین کن کدام برنامه‌ها از VPN عبور کنند و کدام‌ها مستقیم به اینترنت وصل بمانند.</p>
+        <h1 id="heading">کلاینت Xray و VPN برای اندروید</h1>
+        <p class="lead">آواروت یک کلاینت متن‌باز Xray، VPN و پروکسی برای اندروید است. کانفیگ سازگار خودت را وارد کن و تعیین کن کدام برنامه‌ها از VPN عبور کنند و کدام‌ها مستقیم به اینترنت وصل بمانند.</p>
         <div class="actions"><a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">دانلود APK رسمی</a><a class="cta secondary" href="#install">راهنمای نصب</a></div>
         <p class="hint">اندروید ۷ به بالا. آواروت سرور، اکانت یا اشتراک VPN نمی‌فروشد.</p>
       </div>
       <figure class="frame"><a href="../media/route-diagram-fa.svg"><img src="../media/route-diagram-fa.svg" width="1200" height="560" alt="نمودار نمونه: پیام‌رسان از VPN عبور می‌کند و برنامهٔ بانکی به اینترنت مستقیم وصل می‌شود"></a><figcaption>یک نمونه از مسیریابی جداگانه؛ مسیر واقعی را تنظیمات خودت تعیین می‌کند.</figcaption></figure>
     </section>
-    <nav class="section-nav" aria-label="در این صفحه"><a href="#features">امکانات</a><a href="#routing">مسیر هر برنامه</a><a href="#screenshots">تصاویر برنامه</a><a href="#install">نصب و اتصال</a><a href="#troubleshooting">عیب‌یابی</a><a href="#faq">سؤال‌های رایج</a></nav>
+    <nav class="section-nav" aria-label="در این صفحه"><a href="#features">امکانات</a><a href="#xray">راهنمای Xray</a><a href="#routing">مسیر هر برنامه</a><a href="#screenshots">تصاویر برنامه</a><a href="#install">نصب و اتصال</a><a href="#troubleshooting">عیب‌یابی</a><a href="#faq">سؤال‌های رایج</a></nav>
     <section class="guide-section" aria-labelledby="features">
       <p class="eyebrow">01</p><h2 id="features">امکانات</h2>
       <div class="grid"><article class="card"><h3>مسیریابی جداگانهٔ برنامه‌ها</h3><p>در موتورهای سازگار، همهٔ برنامه‌ها، فقط برنامه‌های انتخابی یا همه به‌جز برنامه‌های انتخابی را از VPN عبور بده.</p></article><article class="card"><h3>ورود کانفیگ و اشتراک</h3><p>لینک مستقیم، اشتراک HTTPS یا QR سازگار را وارد کن. کانفیگ‌های سازگار WireGuard، AmneziaWG و OpenVPN هم قابل استفاده‌اند.</p></article><article class="card"><h3>پروکسی محلی</h3><p>برای برنامه‌هایی که تنظیم پراکسی دارند، SOCKS5 یا HTTP را روی همین گوشی فعال کن. شنونده فقط برای همین دستگاه است، نه اشتراک‌گذاری روی شبکهٔ محلی.</p></article><article class="card"><h3>تست اتصال</h3><p>تأخیر HTTP پروفایل‌های سازگار و آمار ترافیک را بررسی کن. تأخیر کمتر لزوماً سرعت دانلود بیشتر یا اتصال پایدارتر نیست.</p></article><article class="card"><h3>مدیریت اختیاری آوامش‌سیستم</h3><p>از بخش Manager به پنلی که خودت مدیریت می‌کنی وصل شو. دسترسی‌ها به نقش و نسخهٔ پنل بستگی دارند؛ برای استفاده از VPN نیازی به پنل نیست.</p></article><article class="card"><h3>پروتکل‌ها و حالت‌های مختلف</h3><p>علاوه بر WireGuard و OpenVPN، پروفایل‌های سازگار VLESS، VMess، Trojan، Shadowsocks و Hysteria2 هم پشتیبانی می‌شوند. IKEv2، SSTP و AnyConnect پیش‌نیازهای خودشان را دارند.</p></article></div>
+    </section>
+    <section class="guide-section" aria-labelledby="xray">
+      <p class="eyebrow">Xray</p><h2 id="xray">چطور با Xray در اندروید وصل شویم؟</h2>
+      <p class="intro">آواروت از موتور Xray برای اتصال به سروری که از قبل داری استفاده می‌کند. <bdi>Xray</bdi> موتور اتصال است؛ <bdi>VLESS</bdi>، <bdi>VMess</bdi> و <bdi>Trojan</bdi> نوع پروفایل‌اند. برای اتصال، تنظیمات پروفایل باید با سرور هم‌خوان باشد.</p>
+      <div class="grid">
+        <article class="card"><h3>پروفایل‌های سازگار با Xray</h3><p>VLESS، VMess، Trojan، Shadowsocks و Hysteria2 از گزینه‌های سازگارند. امکان استفاده از REALITY، TLS، WebSocket، gRPC یا XHTTP به ترکیب دقیق پروتکل و تنظیمات سرور بستگی دارد.</p></article>
+        <article class="card"><h3>وارد کردن کانفیگ Xray</h3><p>علامت + را بزن و لینک کانفیگ، لینک اشتراک HTTPS یا QR سازگار را وارد کن. آواروت خروجی JSON سازگار Xray را هم می‌پذیرد. قبل از اتصال، نام کانفیگ و نوع پروتکل را بررسی کن.</p></article>
+        <article class="card"><h3>انتخاب مسیر ترافیک</h3><p>در اتصال سازگار Xray، مشخص کن کدام برنامه‌ها از VPN عبور کنند. برای مسیریابی دقیق‌تر می‌توان برای دامنه یا IP هم مسیر مستقیم، پروکسی یا مسدود تعیین کرد.</p></article>
+      </div>
+      <p class="hint">آواروت یک کلاینت مستقل است، نه نسخهٔ رسمی پروژهٔ Xray و نه ارائه‌دهندهٔ سرور یا اشتراک.</p>
     </section>
     <section class="guide-section" aria-labelledby="routing">
       <p class="eyebrow">02</p><h2 id="routing">مسیر هر برنامه</h2>
@@ -68,6 +78,7 @@
     <section class="guide-section" aria-labelledby="faq">
       <p class="eyebrow">06</p><h2 id="faq">سؤال‌های رایج</h2>
       <details><summary>آواروت خودش اشتراک VPN ارائه می‌کند؟</summary><p>نه. کانفیگ یا اشتراک سازگار را باید از منبعی که به آن اعتماد داری تهیه کنی.</p></details><details><summary>برای VPN به پنل آوامش‌سیستم نیاز دارم؟</summary><p>نه. Manager برای مدیریت سرورهای خودت است و مستقل از اتصال عادی کار می‌کند.</p></details><details><summary>حالت Just DNS یک VPN کامل است؟</summary><p>نه. این حالت فقط برای DNS است و ترافیک عادی برنامه‌ها را مثل VPN به سرور واسط نمی‌فرستد.</p></details><details><summary>اگر اسم نسخهٔ قدیمی AvaClient است چطور؟</summary><p>AvaClient نام قبلی آواروت است. برای نصب روی نسخهٔ رسمی قبلی از APK رسمی استفاده کن؛ اول برنامه را پاک نکن.</p></details><details><summary>اشکال را چطور گزارش کنم؟</summary><p>مدل دستگاه، نسخهٔ اندروید، نسخهٔ آواروت و نوع پروتکل را بنویس. نشانی خصوصی، لینک اشتراک و اطلاعات ورود را حذف کن.</p></details>
+      <details><summary>آیا هر کانفیگ Xray یا V2Ray روی آواروت کار می‌کند؟</summary><p>نه. آواروت پروفایل‌های سازگار را می‌پذیرد؛ پروتکل، روش انتقال و تنظیمات TLS یا REALITY باید با سرور و نسخهٔ برنامه هم‌خوان باشند.</p></details>
       <p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.fa.md">راهنمای رسمی پروژه</a> · <a href="https://github.com/soheil819/avaroute/issues">گزارش مشکل</a></p>
     </section>
   </main>

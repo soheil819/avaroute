@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AvaRoute | Download and Guide for the Android VPN and Proxy Client</title>
-  <meta name="description" content="AvaRoute for Android: official APK, profile import, per-app split tunneling, local proxy, connection troubleshooting, screenshots and a routing diagram.">
+  <title>AvaRoute | Xray Android Client for VLESS, VMess and Trojan</title>
+  <meta name="description" content="AvaRoute is an open-source Xray client for Android. Import VLESS, VMess or Trojan profiles, choose which apps use the VPN, and download the official APK.">
   <link rel="canonical" href="https://soheil819.github.io/avaroute/">
   <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
   <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
   <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="AvaRoute | Download and Guide for the Android VPN and Proxy Client">
-  <meta property="og:description" content="AvaRoute for Android: official APK, profile import, per-app split tunneling, local proxy, connection troubleshooting, screenshots and a routing diagram.">
+  <meta property="og:title" content="AvaRoute | Xray Android Client for VLESS, VMess and Trojan">
+  <meta property="og:description" content="AvaRoute is an open-source Xray client for Android. Import VLESS, VMess or Trojan profiles, choose which apps use the VPN, and download the official APK.">
   <meta property="og:url" content="https://soheil819.github.io/avaroute/">
   <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
   <meta property="og:image:alt" content="AvaRoute">
@@ -30,17 +30,27 @@
     <section class="hero" aria-labelledby="heading">
       <div>
         <p class="eyebrow">Open source · Android · Bring your own profile</p>
-        <h1 id="heading">Use the VPN only for the apps you choose</h1>
-        <p class="lead">AvaRoute is a VPN and proxy client for Android. Import your own profile, then choose which apps use the VPN and which connect directly, on compatible engines.</p>
+        <h1 id="heading">Xray and VPN client for Android</h1>
+        <p class="lead">AvaRoute is an open-source Xray, VPN and proxy client for Android. Bring a compatible profile and choose which apps use the VPN and which connect directly.</p>
         <div class="actions"><a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">Download the official APK</a><a class="cta secondary" href="#install">Installation guide</a></div>
         <p class="hint">Android 7 or later. AvaRoute does not sell VPN accounts, subscriptions or servers.</p>
       </div>
       <figure class="frame"><a href="media/route-diagram-en.svg"><img src="media/route-diagram-en.svg" width="1200" height="560" alt="Example routing diagram: a messaging app uses the VPN while a banking app connects directly"></a><figcaption>An example of per-app routing. Your settings determine the actual paths.</figcaption></figure>
     </section>
-    <nav class="section-nav" aria-label="On this page"><a href="#features">Features</a><a href="#routing">Per-app routing</a><a href="#screenshots">Screenshots</a><a href="#install">Install and connect</a><a href="#troubleshooting">Troubleshooting</a><a href="#faq">FAQ</a></nav>
+    <nav class="section-nav" aria-label="On this page"><a href="#features">Features</a><a href="#xray">Xray guide</a><a href="#routing">Per-app routing</a><a href="#screenshots">Screenshots</a><a href="#install">Install and connect</a><a href="#troubleshooting">Troubleshooting</a><a href="#faq">FAQ</a></nav>
     <section class="guide-section" aria-labelledby="features">
       <p class="eyebrow">01</p><h2 id="features">Features</h2>
       <div class="grid"><article class="card"><h3>Per-app split tunneling</h3><p>With compatible engines, send all apps, only selected apps, or all apps except the ones you select through the VPN.</p></article><article class="card"><h3>Profile and subscription import</h3><p>Import a compatible share link, HTTPS subscription or QR code. Compatible WireGuard, AmneziaWG and OpenVPN profiles are supported too.</p></article><article class="card"><h3>Local proxy</h3><p>Run a SOCKS5 or HTTP proxy for apps that accept proxy settings. It listens on this device only, not for sharing over the local network.</p></article><article class="card"><h3>Connection checks</h3><p>Check HTTP latency for compatible profiles and see traffic statistics. Lower latency does not guarantee faster downloads or a more reliable connection.</p></article><article class="card"><h3>Optional AvaMeshSystem management</h3><p>Open Manager to connect to a panel you operate. Access depends on your role and panel version. Regular VPN connections do not need a panel.</p></article><article class="card"><h3>Multiple protocols and modes</h3><p>In addition to WireGuard and OpenVPN, AvaRoute supports compatible VLESS, VMess, Trojan, Shadowsocks and Hysteria2 profiles. IKEv2, SSTP and AnyConnect have their own requirements.</p></article></div>
+    </section>
+    <section class="guide-section" aria-labelledby="xray">
+      <p class="eyebrow">Xray</p><h2 id="xray">How to use Xray on Android</h2>
+      <p class="intro">AvaRoute uses the Xray engine to connect to a server you already have. Xray is the connection engine; VLESS, VMess and Trojan are profile protocols. Your profile settings must match the server.</p>
+      <div class="grid">
+        <article class="card"><h3>Compatible Xray profiles</h3><p>Supported profiles include VLESS, VMess, Trojan, Shadowsocks and Hysteria2. Support for REALITY, TLS, WebSocket, gRPC or XHTTP depends on the exact protocol and server configuration.</p></article>
+        <article class="card"><h3>Import an Xray profile</h3><p>Tap + and import a compatible share link, HTTPS subscription or QR code. AvaRoute also accepts compatible Xray outbound JSON. Check the profile name and protocol before connecting.</p></article>
+        <article class="card"><h3>Choose how traffic is routed</h3><p>On compatible Xray connections, choose which apps use the VPN. For finer control, you can also set direct, proxy or blocked routes by domain or IP.</p></article>
+      </div>
+      <p class="hint">AvaRoute is an independent client, not the official Xray project or a provider of servers or subscriptions.</p>
     </section>
     <section class="guide-section" aria-labelledby="routing">
       <p class="eyebrow">02</p><h2 id="routing">Per-app routing</h2>
@@ -68,6 +78,7 @@
     <section class="guide-section" aria-labelledby="faq">
       <p class="eyebrow">06</p><h2 id="faq">FAQ</h2>
       <details><summary>Does AvaRoute provide a VPN subscription?</summary><p>No. Bring a compatible profile or subscription from a source you trust.</p></details><details><summary>Do I need an AvaMeshSystem panel to use the VPN?</summary><p>No. Manager is for administering your own servers and is separate from regular connections.</p></details><details><summary>Is Just DNS a full VPN?</summary><p>No. It changes DNS only and does not send normal app traffic through a VPN relay.</p></details><details><summary>What if the old version is called AvaClient?</summary><p>AvaClient is the former name. To update an official installation, use the official AvaRoute APK without uninstalling first.</p></details><details><summary>How do I report a bug?</summary><p>Include your device model, Android version, AvaRoute version and protocol. Remove private addresses, subscription links and credentials.</p></details>
+      <details><summary>Does every Xray or V2Ray profile work with AvaRoute?</summary><p>No. AvaRoute accepts compatible profiles. The protocol, transport, and TLS or REALITY settings must match the server and be supported by your app version.</p></details>
       <p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.md">Official project guide</a> · <a href="https://github.com/soheil819/avaroute/issues">Report an issue</a></p>
     </section>
   </main>
