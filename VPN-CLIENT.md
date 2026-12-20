@@ -121,3 +121,37 @@ to a different route; the tile asks the user to open the app instead. After an
 upgrade, Xray needs one successful manual connection to record its exact options.
 Verified on Android API 35: real Quick Settings click connected and disconnected
 Just DNS without foregrounding AvaRoute; a long-press opened it without changing VPN state.
+
+### Rebecca subscription links
+
+An HTTPS Rebecca subscription combines its standard configuration list with
+the documented companion `/info` route. OpenVPN files are retrieved only
+from the same subscription path and HTTPS origin. WireGuard entries already
+present in the standard feed aren't duplicated. Supported native profiles are
+validated using the existing clients. Unsupported protocols such as legacy
+L2TP/IPsec remain visible in the library but cannot be selected as active
+profiles. Certificate checks stay enabled; a Hysteria 2 export that requests
+insecure verification is not made connectable by itself. When Rebecca
+publishes an equivalent Xray JSON outbound with an explicit certificate pin,
+AvaRoute can use that authenticated exporter output without enabling trust-all.
+
+### Hysteria 2 configuration compatibility
+
+AvaRoute uses the Hysteria 2 implementation in its bundled Xray engine.
+Use a standard `hysteria2://` or `hy2://` link, a plain or Base64 subscription
+containing these links, or an independent Hysteria 2 outbound in Xray JSON.
+The same validation is applied regardless of which panel generated the link.
+Compatible Salamander and port-hopping settings stay with the imported profile
+rather than being dropped. This does not import arbitrary Clash YAML or
+sing-box configuration, Hysteria 1, Gecko, or Realm mode. If an export includes
+`insecure=1` or Hysteria's separate leaf-pin option, obtain a compatible standard
+TLS profile rather than assuming a different pin or disabling verification.
+
+### Rebecca MASQUE
+
+AvaRoute can use Rebecca’s `masque://` CONNECT-IP profiles and independent
+MASQUE/Xray JSON outbounds. Only TLS over HTTP/3 or HTTP/2 is supported in
+this importer. A Rebecca export with a legacy insecure flag is accepted
+only with a valid SHA-256 certificate pin; the app passes the explicit pin
+to Xray and leaves trust-all off. Profiles without a pin use ordinary TLS
+verification. WARP keys and custom request headers are not imported.

@@ -596,10 +596,68 @@ internal object XraySubscription {
         Regex("(?im)^\\s*Endpoint\\s*=\\s*([^\\s#;]+)").find(config)?.groupValues?.get(1)
     }
 
+    private fun rebeccaImport(link: HttpUrl, raw: String): List<Row>? {
+        val infoUrl = RebeccaSubscription.infoUrl(link) ?: return null
+        val info = readMmd(infoUrl, "application/json", MAX_BODY, 4000L) ?: return null
+        val stop = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
+        val native = RebeccaSubscription.profiles(link, info) { url ->
+            val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
+            if (remaining < 100) null else readMmd(url, "application/octet-stream, text/plain", 131072, remaining.coerceAtMost(4000L))
+        } ?: return null
+        val hasPinnedHysteria = mmdLines(raw).any { Hysteria2Profile.pinnedRebeccaLink(it) != null }
+        val xrayExport = if (hasPinnedHysteria) {
+            val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
+            if (remaining < 100) null else {
+                val url = infoUrl.newBuilder().encodedPath(link.encodedPath.trimEnd('/') + "/v2ray-json").build()
+                readMmd(url, "application/json", MAX_BODY, remaining.coerceAtMost(3500L))
+            }
+        } else null
+        val pinned = xrayExport?.let(::rebeccaPinnedProfiles).orEmpty()
+        val base = try {
+            parseWith(raw) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.let(pinned::get) }
+        } catch (e: ImportError) {
+            if (e.code != "E_SUB_EMPTY" && e.code != "E_SUB_FORMAT") throw e
+            emptyList()
+        }
+        // The panel publishes WireGuard in both feeds. Match full configuration
+        // rather than endpoint/name alone, since a server can host multiple peers.
+        val seen = base.mapNotNull { row ->
+            row.nativeConfig?.let { row.kind to it }
+        }.toMutableSet()
+        val additions = native.map(::nativeRow).filter { row ->
+            row.nativeConfig?.let { seen.add(row.kind to it) } ?: true
+        }
+        if (base.size + additions.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
+        return (base + additions).ifEmpty { null }
+    }
+
+    private fun rebeccaPinnedProfiles(json: String): Map<Hysteria2Profile.PinnedIdentity, String> {
+        val root = runCatching { JSONArray(json) }.getOrNull() ?: return emptyMap()
+        if (root.length() > MAX_ROWS) return emptyMap()
+        val seen = hashSetOf<Hysteria2Profile.PinnedIdentity>()
+        val matched = hashMapOf<Hysteria2Profile.PinnedIdentity, String>()
+        for (i in 0 until root.length()) {
+            val outbounds = root.optJSONObject(i)?.optJSONArray("outbounds") ?: continue
+            if (outbounds.length() != 1) continue
+            val outbound = outbounds.optJSONObject(0) ?: continue
+            val identity = Hysteria2Profile.pinnedRebeccaOutbound(outbound) ?: continue
+            if (!seen.add(identity)) {
+                matched.remove(identity)
+                continue
+            }
+            val safe = runCatching { checkedOutbound(outbound) }.getOrNull() ?: continue
+            val profile = JSON_PREFIX + safe.toString()
+            if (profile.length <= XrayIpc.MAX_CONFIG) matched[identity] = profile
+        }
+        return matched
+    }
+
     fun fetch(value: String): Subscription {
         val link = checkedUrl(value, allowHttp = true)
         val downloaded = if (isAvaWrapper(link)) Downloaded(downloadAva(link), null) else download(value)
-        return Subscription(panelSubscriptionImport(link,downloaded.body) ?: wgMateImport(link,downloaded.body) ?: mmdImport(link, downloaded.body) ?: parse(downloaded.body), downloaded.usage)
+        val body = downloaded.body
+        return Subscription(panelSubscriptionImport(link, body) ?: rebeccaImport(link, body)
+            ?: wgMateImport(link, body) ?: mmdImport(link, body) ?: parse(body), downloaded.usage)
     }
 
 
@@ -610,7 +668,14 @@ internal object XraySubscription {
 
     private fun clean(value: String): String = value.replace(controls, "").trim().take(100)
 
-    fun parse(body: String): List<Row> {
+    fun parse(body: String): List<Row> = parseWith(body) { null }
+
+    private fun parseWith(body: String, substitute: (String) -> String?): List<Row> {
+        fun projected(line: String, i: Int): Row? = linkRow(line, i)?.let { row ->
+            if (row.profile == null && row.kind in setOf("HYSTERIA2", "HY2"))
+                substitute(line)?.let { row.copy(profile = it) } ?: row
+            else row
+        }
         val text = body.trim().trimStart('\uFEFF').trim()
         if (text.isEmpty()) throw ImportError("E_SUB_EMPTY")
         if (text.length > MAX_BODY) throw ImportError("E_SUB_SIZE")
@@ -631,7 +696,7 @@ internal object XraySubscription {
                         if (json.length() > MAX_ROWS) throw ImportError("E_SUB_SIZE")
                         (0 until json.length()).mapNotNull { i -> when(val entry = json.opt(i)) {
                             is JSONObject -> jsonRow(entry, i + 1)
-                            is String -> linkRow(entry.trim(), i + 1)
+                            is String -> projected(entry.trim(), i + 1)
                             else -> Row("کانفیگ ${i + 1}", "JSON", null)
                         } }
                     }
@@ -646,21 +711,25 @@ internal object XraySubscription {
                 .filter { scheme.containsMatchIn(it) && !it.startsWith("http://") && !it.startsWith("https://") }
                 .take(MAX_ROWS + 1).toList()
             if (candidates.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
-            candidates.mapIndexedNotNull { i, link -> linkRow(link, i + 1) }
+            candidates.mapIndexedNotNull { i, link -> projected(link, i + 1) }
         }
         if (rows.isEmpty()) throw ImportError("E_SUB_EMPTY")
         return rows
     }
 
     private val shareKinds = setOf("vless", "vmess", "trojan", "ss", "socks", "socks5", "hy2", "hysteria2")
-    private val protocols = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "hysteria")
+    private val protocols = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "hysteria", "masque")
     private val transportFields = setOf("xhttpSettings", "splithttpSettings", "rawSettings", "tcpSettings",
         "wsSettings", "grpcSettings", "httpupgradeSettings", "httpSettings", "kcpSettings", "hysteriaSettings")
     private val transports = setOf("xhttp", "splithttp", "raw", "tcp", "ws", "grpc", "httpupgrade", "http", "h2", "kcp", "hysteria")
 
-    fun isShareLink(text: String): Boolean =
-        scheme.find(text)?.value?.removeSuffix("://") in shareKinds &&
-            text.length in 10..XrayIpc.MAX_CONFIG && !text.any(Char::isWhitespace)
+    fun isShareLink(text: String): Boolean {
+        if (text.length !in 10..XrayIpc.MAX_CONFIG || text.any(Char::isWhitespace)) return false
+        if (MasqueProfile.isLink(text)) return MasqueProfile.fromLink(text) != null
+        if (Hysteria2Profile.normalizeLink(text) != null) return Hysteria2Profile.safeLink(text)
+        return scheme.find(text)?.value?.removeSuffix("://") in shareKinds
+    }
+
 
     // Some subscription generators wrap quota/expiry banners in dummy share
     // links. Recognize the explicit banner, not countries, IPs or arbitrary labels.
@@ -709,12 +778,14 @@ internal object XraySubscription {
         val uri = Uri.parse(link)
         val name = shareLinkName(link,uri,kind) ?: "$kind $number"
         if (isQuotaBanner(name)) return Row(name, "INFO", null)
+        if (MasqueProfile.isLink(link)) return Row(name, "MASQUE", MasqueProfile.fromLink(link)
+            ?.let { JSON_PREFIX + it.toString() }?.takeIf { it.length <= XrayIpc.MAX_CONFIG })
         val allowed = isShareLink(link) && runCatching {
             listOf("allowInsecure", "insecure", "skip-cert-verify").none {
                 uri.getQueryParameter(it)?.lowercase() in setOf("1", "true", "yes")
             }
         }.getOrDefault(false)
-        return Row(name, kind, if (allowed) link else null)
+        return Row(name, kind, if (allowed) Hysteria2Profile.normalizeLink(link) ?: link else null)
     }
 
     private fun jsonRow(profile: JSONObject, number: Int): Row {
@@ -743,13 +814,18 @@ internal object XraySubscription {
     fun checkedOutbound(primary: JSONObject): JSONObject {
         val protocol = primary.optString("protocol")
         require(protocol in protocols && !primary.has("proxySettings") && !primary.has("sendThrough"))
+        if (protocol == "masque") return MasqueProfile.project(primary)
         val settings = primary.optJSONObject("settings") ?: error("missing outbound settings")
         val src = primary.optJSONObject("streamSettings")
         val safe = JSONObject().put("protocol", protocol).put("settings", settings)
         val security = src?.optString("security", "none") ?: "none"
         require(security != "none" || protocol in setOf("vmess", "shadowsocks", "socks"))
         require(!settings.has("reverse") && !settings.has("proxySettings") && !settings.has("dialerProxy"))
-        if (src != null) safe.put("streamSettings", checkedStream(src, false))
+        if (protocol == "hysteria") {
+            val stream = requireNotNull(src)
+            Hysteria2Profile.checkTransport(settings, stream)
+            safe.put("streamSettings", checkedStream(stream, false, hysteria2 = true))
+        } else if (src != null) safe.put("streamSettings", checkedStream(src, false))
         primary.optJSONObject("mux")?.let { mux ->
             require(mux.keys().asSequence().all { it in setOf("enabled", "concurrency", "xudpConcurrency", "xudpProxyUDP443") })
             safe.put("mux", mux)
@@ -757,15 +833,17 @@ internal object XraySubscription {
         return safe
     }
 
-    private fun checkedStream(stream: JSONObject, isDownload: Boolean): JSONObject {
+    private fun checkedStream(stream: JSONObject, isDownload: Boolean, hysteria2: Boolean = false): JSONObject {
         val network = stream.optString("network", if (isDownload) "xhttp" else "raw")
         val security = stream.optString("security", "none")
         require(network in transports && security in setOf("tls", "reality", "none"))
         // Xray's split dialer expects a SplitHTTP transport for the download leg.
         require(!isDownload || network in setOf("xhttp", "splithttp"))
         val keys = transportFields + setOf("network", "security", "realitySettings", "tlsSettings")
-        require(stream.keys().asSequence().all { it in keys || (isDownload && it in setOf("address", "port")) })
+        require(stream.keys().asSequence().all { it in keys || (isDownload && it in setOf("address", "port")) ||
+            (hysteria2 && it == "finalmask") })
         val safe = JSONObject().put("network", network).put("security", security)
+        if (hysteria2 && !stream.isNull("finalmask")) safe.put("finalmask", stream.getJSONObject("finalmask"))
         if (isDownload) {
             require(security in setOf("tls", "reality"))
             val host = stream.optString("address")
@@ -777,9 +855,13 @@ internal object XraySubscription {
         if (security == "tls") {
             val tls = JSONObject(stream.optJSONObject("tlsSettings")?.toString() ?: "{}")
             require(!tls.optBoolean("allowInsecure"))
+            if (hysteria2 && tls.has("show")) {
+                require(tls.opt("show") == false)
+                tls.remove("show")
+            }
             require(tls.keys().asSequence().all { it in setOf("serverName", "alpn", "fingerprint", "minVersion",
                 "maxVersion", "allowInsecure", "echConfigList", "pinnedPeerCertificateChainSha256",
-                "pinnedPeerCertSha256", "verifyPeerCertInNames") })
+                "pinnedPeerCertSha256", "verifyPeerCertInNames") || (hysteria2 && it == "verifyPeerCertByName") })
             safe.put("tlsSettings", tls.put("allowInsecure", false))
         } else if (security == "reality") {
             val reality = JSONObject(stream.getJSONObject("realitySettings").toString())

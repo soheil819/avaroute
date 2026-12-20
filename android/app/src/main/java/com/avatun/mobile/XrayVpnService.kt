@@ -358,8 +358,11 @@ open class XrayVpnService : VpnService() {
         if (profile.startsWith(XraySubscription.JSON_PREFIX)) {
             return XraySubscription.checkedOutbound(JSONObject(profile.removePrefix(XraySubscription.JSON_PREFIX)))
         }
+        if (MasqueProfile.isLink(profile))
+            return MasqueProfile.fromLink(profile) ?: throw ProfileException("E_XRAY_SETTINGS")
         if (!XraySubscription.isShareLink(profile)) throw ProfileException("E_XRAY_LINK")
-        val text = if (profile.startsWith("socks5://")) "socks://" + profile.removePrefix("socks5://") else profile
+        val text = Hysteria2Profile.normalizeLink(profile)
+            ?: if (profile.startsWith("socks5://")) "socks://" + profile.removePrefix("socks5://") else profile
         val outbound = try {
             val data = invoke("convertShareLinksToXrayJson", JSONObject().put("text", text)).getJSONObject("data")
             data.getJSONArray("outbounds").also { check(it.length() == 1) }.getJSONObject(0)

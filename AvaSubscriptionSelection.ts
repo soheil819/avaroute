@@ -55,8 +55,8 @@ export function subscriptionRowsForDisplay<Row extends SubscriptionSelectionRow>
   picker: boolean,
 ): {row: Row; i: number}[] {
   return rows.map((row,i)=>({row,i})).filter(({row}) =>
-    !unsupportedConnectionKind(row.kind) &&
-    (!picker || selectSubscriptionDefault([row], capabilities) !== null));
+    picker ? selectSubscriptionDefault([row], capabilities) !== null :
+      (!unsupportedConnectionKind(row.kind) || (!row.profile && !row.nativeConfig)));
 }
 
 export function selectSubscriptionDefault<Row extends SubscriptionSelectionRow>(

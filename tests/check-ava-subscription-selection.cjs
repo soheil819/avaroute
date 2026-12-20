@@ -24,6 +24,10 @@ assert.deepEqual(indexes(display(rows,cap,false)), [0,2,3,4,5,6]);
 assert.deepEqual(indexes(display(rows,{xray:true},true)), [6]);
 assert.deepEqual(indexes(display([unsupported,info],cap,true)), []);
 assert.equal(choose([{...xray,kind:'L2TP/IPsec'}],cap), null);
+const legacyMetadata = { name: 'Rebecca L2', kind: 'L2TP/IPsec', profile: null };
+const masqueMetadata = { name: 'Rebecca MAS', kind: 'MASQUE', profile: null };
+assert.deepEqual(indexes(display([legacyMetadata,masqueMetadata],cap,false)), [0,1]);
+assert.deepEqual(indexes(display([legacyMetadata,masqueMetadata],cap,true)), []);
 
 assert.equal(choose(rows, cap).index, 6);
 assert.equal(choose(rows.slice(0, -1), cap).engine, 'mmdssh');

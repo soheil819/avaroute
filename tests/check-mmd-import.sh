@@ -14,6 +14,15 @@ d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
 classes="$PWD/android/app/build/tmp/kotlin-classes/release"
 cp="$d:$classes:$(IFS=:;echo "${arr[*]}"):${ANDROID_HOME:?}/platforms/android-36/android.jar"
+wireguard=$(find "$PWD/android/vendor-maven/com/wireguard" -name 'tunnel-*.aar' -print | head -1)
+if [ -n "$wireguard" ]; then
+  unzip -p "$wireguard" classes.jar > "$d/wireguard.jar"
+  cp="$cp:$d/wireguard.jar"
+else
+  wgJar=$(find "${GRADLE_USER_HOME:-"$HOME/.gradle"}/caches" -name 'tunnel-1.0.20260102-runtime.jar' -print | sed -n '1p')
+  test -n "$wgJar"
+  cp="$cp:$wgJar"
+fi
 mkdir -p "$d/android/net" "$d/android/util"
 cat > "$d/android/net/Uri.java" <<'JAVA'
 package android.net;
@@ -55,6 +64,10 @@ import com.avatun.mobile.XraySubscription;
 
 public class MixedCheck {
   static String path="/sub/synthetic";
+  static final String rebecca="/sub/rebecca-test-00001";
+  static final String rebeccaPin="ab".repeat(32);
+  static final String rebeccaHy="hysteria2://fixture@server.example.test:8443/?sni=front.example.test&obfs=salamander&obfs-password=synthetic&insecure=1&pinSHA256="+rebeccaPin+"#Pinned";
+  static final String wgUri="wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@vpn.example.test:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.77.0.2%2F32&allowedips=0.0.0.0%2F0#Rebecca%20WG";
   static final String host="vpn.example.test";
   static final String open="ovpn.synthetic";
   static final String wg="[Interface]\nPrivateKey = PRIVATE\nAddress = 10.77.0.2/32\nDNS = 192.0.2.1\n";
@@ -80,6 +93,34 @@ public class MixedCheck {
       e.getResponseHeaders().set("Location",route.equals("/cross-host")
         ? base.replace("127.0.0.1","localhost")+path : base.replace("https:","http:")+path);
       send(e,302,"");
+    }else if(route.equals(rebecca)){
+      e.getResponseHeaders().set("Subscription-Userinfo","total=100");
+      send(e,200,data64(String.join("\n",wgUri,"vless://fixture@server.example.test:443#VPN","masque://fixture@server.example.test:443#MAS",
+        rebeccaHy,rebeccaHy.replace(rebeccaPin,"bc".repeat(32)).replace("#Pinned","#Wrong%20pin"))));
+    }else if(route.equals(rebecca+"/v2ray-json")){
+      send(e,200,"""
+        [{"outbounds":[{"protocol":"hysteria","settings":{"version":2,"address":"server.example.test","port":8443},
+        "streamSettings":{"network":"hysteria","security":"tls","hysteriaSettings":{"version":2,"auth":"fixture"},
+        "tlsSettings":{"serverName":"front.example.test","alpn":["h3"],"show":false,"pinnedPeerCertSha256":"PIN"},
+        "finalmask":{"udp":[{"type":"salamander","settings":{"password":"synthetic"}}]}}}]}]
+        """.replace("PIN",rebeccaPin));
+    }else if(route.equals(rebecca+"/info")){
+      var doc=new org.json.JSONObject("""
+        {"user":{},"openvpn":{"profiles":[{"host_tag":"OV-4","remark":"Rebecca OpenVPN"},
+          {"host_tag":"bad","remark":"Rejected foreign URL"}]},
+          "wireguard":{"profiles":[{"remark":"Rebecca WG"}]},
+          "ikev2":[{"protocol":"ikev2","auth_mode":"password","server":"vpn.example.test","port":500,"username":"fixture","password":"testing","remark":"Rebecca IKE"}],
+          "l2tp":[{"remark":"Rebecca L2TP","password":"no-store"}],
+          "anyconnect":[{"protocol":"anyconnect","auth_mode":"password","server":"vpn.example.test","port":444,"username":"fixture","password":"testing","remark":"Rebecca Cisco"}]}
+        """);
+      doc.getJSONObject("wireguard").getJSONArray("profiles").getJSONObject(0).put("link",wgUri);
+      var ov=doc.getJSONObject("openvpn").getJSONArray("profiles");
+      ov.getJSONObject(0).put("download_url",base+rebecca+"/ov/OV-4.ovpn");
+      ov.getJSONObject(1).put("download_url",base.replace("127.0.0.1","localhost")+rebecca+"/ov/unsafe.ovpn");
+      send(e,200,doc.toString());
+    }else if(route.equals(rebecca+"/ov/OV-4.ovpn")){
+      send(e,200,"client\ndev tun\nproto udp\nremote vpn.example.test 443\nremote-cert-tls server\n"+
+        "block-outside-dns\nfast-io\npull-filter ignore \"ping\"\n<auth-user-pass>\nfixture\ntesting\n</auth-user-pass>\n<ca>\nSYNTHETIC\n</ca>\n");
     }else if(route.equals("/usage-only")){
       e.getResponseHeaders().set("Subscription-Userinfo","upload="+used+";download=20;total=100;expire=1900000000");
       send(e,200,"intentionally not a subscription profile list");
@@ -116,6 +157,18 @@ public class MixedCheck {
     SSLContext tls=SSLContext.getInstance("TLS");tls.init(k.getKeyManagers(),null,new SecureRandom());
     HttpsServer s=HttpsServer.create(new InetSocketAddress("127.0.0.1",0),0);
     s.setHttpsConfigurator(new HttpsConfigurator(tls));s.createContext("/",MixedCheck::handler);s.start();
+    String live=System.getenv("AVA_TEST_REBECCA_URL");
+    if(live!=null){
+      try{
+        var output=XraySubscription.INSTANCE.fetch(live);
+        for(var row:output.getRows())
+          if(row.getKind().matches("WireGuard|SS|VLESS|HYSTERIA2|MASQUE|IKEv2|OpenConnect|L2TP/IPsec|OpenVPN(?: UDP| TCP)?"))
+            System.out.println(row.getKind()+": "+(row.getNativeConfig()!=null||row.getProfile()!=null?"importable":"metadata only"));
+        return;
+      }catch(Throwable failure){
+        throw new AssertionError("Live Rebecca import failed: "+(failure instanceof XraySubscription.ImportError err ? err.getCode() : failure.getClass().getSimpleName()));
+      }finally{s.stop(0);}
+    }
     String link="https://127.0.0.1:"+s.getAddress().getPort()+path;
     try{
       if(args.length>1){
@@ -146,6 +199,78 @@ public class MixedCheck {
         try{XraySubscription.INSTANCE.fetch(link.replace(path,"/"+route));throw new AssertionError("Unexpected redirect accepted");}
         catch(Throwable e){need(e instanceof XraySubscription.ImportError err&&err.getCode().equals("E_SUB_REDIRECT"),"Import redirect rejected: "+route);}
       }
+      String hyGood="HY2://fixture@example.test:443,5000-5010/?sni=server.example&obfs=salamander&obfs-password=synthetic&hop-interval=5#Node";
+      String hyBad="hysteria2://fixture@example.test/?skip-cert-verify=true#Insecure";
+      var hyRows=XraySubscription.INSTANCE.parse(data64(hyGood+"\n"+hyBad));
+      need(hyRows.size()==2 && hyRows.get(0).getProfile()!=null && hyRows.get(1).getProfile()==null,
+        "Panel-neutral Hysteria2 subscription keeps valid links and blocks insecure flags");
+      need(!XraySubscription.INSTANCE.isShareLink("hy2://fixture@example.test/?insecure=0&%69nsecure=1"),
+        "Duplicate security flags rejected");
+      need(!XraySubscription.INSTANCE.isShareLink("hy2://fixture@example.test/?obfs=gecko&obfs-password=synthetic"),
+        "No downgrade when obfuscation is unsupported");
+      // Exact safe output produced by the pinned libXray share converter.
+      String converted="""
+        {"outbounds":[{"protocol":"hysteria","settings":{"address":"example.test","port":443,"version":2},
+        "streamSettings":{"finalmask":{"quicParams":{"brutalDown":"30Mbps","brutalUp":"20Mbps","congestion":"brutal"},
+        "udp":[{"settings":{"packetSize":"0","password":"synthetic"},"type":"salamander"},
+        {"settings":{"interval":"5","mode":"intervalLocal,intervalRemote","remoteIPs":null,"remotePorts":"443,5000-5010"},"type":"udphop"}]},
+        "hysteriaSettings":{"auth":"fixture","version":2},"network":"hysteria","security":"tls","tlsSettings":{"serverName":"server.example"}},"tag":"Node"}]}
+        """;
+      var projected=XraySubscription.INSTANCE.parse(converted).get(0);
+      need(projected.getProfile()!=null && projected.getProfile().contains("udphop") &&
+        projected.getProfile().contains("salamander") && projected.getProfile().contains("\"allowInsecure\":false"),
+        "Pinned native converter output survives safe app projection");
+      for(String invalid:List.of(
+        converted.replace("\"type\":\"salamander\"", "\"type\":\"realm\""),
+        converted.replace("\"remoteIPs\":null", "\"remoteIPs\":[\"192.0.2.0/24\"]"),
+        converted.replace("\"serverName\":\"server.example\"", "\"allowInsecure\":true"),
+        converted.replace("\"version\":2", "\"version\":1"))) {
+        need(XraySubscription.INSTANCE.parse(invalid).get(0).getProfile()==null,
+          "Out-of-scope Hysteria2 stream or security options remain non-connectable");
+      }
+      String vlessMask=converted.replace("\"protocol\":\"hysteria\"", "\"protocol\":\"vless\"");
+      need(XraySubscription.INSTANCE.parse(vlessMask).get(0).getProfile()==null,
+         "Hysteria2 UDP mask permission does not apply to other protocols");
+      System.out.println("Hysteria2 share, TLS, restricted transport masks and pinned converter projection passed");
+      String mas="masque://fixture:p%3Aa%2Bss@node.example.test:8443?security=tls&path=%2F.well-known%2Fmasque%2Fip%2F%2A%2F%2A%2F&sni=front.example.test&alpn=h3%2Ch2";
+      String pin="ab".repeat(32);
+      var masRows=XraySubscription.INSTANCE.parse(data64(String.join("\n",mas+"#Regular",
+        mas+"&insecure=1&pcs="+pin+"#Pinned",mas+"&insecure=1#Unsafe",
+        mas+"&insecure=1&pcs=bad#InvalidPin","masque://fixture@node.example.test:8443#NoPass",
+        mas+"&security=none#DuplicateSecurity",mas+"&path=%2F%2Felsewhere.example#Authority")));
+      need(masRows.size()==7,"All MASQUE rows remain visible");
+      need(masRows.get(0).getProfile()!=null&&masRows.get(1).getProfile()!=null,"Verified trust modes import");
+      need(masRows.subList(2,7).stream().allMatch(row->row.getProfile()==null),
+         "Trust-all, invalid pin, incomplete credentials and ambiguous URL rejected");
+      String nativeMas=masRows.get(1).getProfile().substring("ava-outbound:".length());
+      var projectedMas=XraySubscription.INSTANCE.checkedOutbound(new org.json.JSONObject(nativeMas));
+      var streamMas=projectedMas.getJSONObject("streamSettings");
+      var tlsMas=streamMas.getJSONObject("tlsSettings");
+      need(!tlsMas.getBoolean("allowInsecure")&&pin.equals(tlsMas.getString("pinnedPeerCertSha256")),
+         "Legacy export uses certificate pin, never disables verification");
+      need("front.example.test".equals(tlsMas.getString("serverName")) &&
+         "h3".equals(tlsMas.getJSONArray("alpn").getString(0)), "SNI and ALPN preserved");
+      need("p:a+ss".equals(streamMas.getJSONObject("masqueSettings").getString("pass")), "Exactly one credential decode");
+      var unsafeJson = new org.json.JSONObject(nativeMas);
+      unsafeJson.getJSONObject("streamSettings").getJSONObject("masqueSettings").put("headers",new org.json.JSONObject());
+      need(XraySubscription.INSTANCE.parse(unsafeJson.toString()).get(0).getProfile()==null,"Untrusted HTTP headers are not imported");
+      System.out.println("MASQUE subscription, direct link projection, certificate pin and guard tests passed");
+      var rb=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca));
+      var rbRows=rb.getRows();
+      need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
+      need(rbRows.stream().map(XraySubscription.Row::getKind).toList().equals(
+        List.of("WireGuard","VLESS","MASQUE","HYSTERIA2","HYSTERIA2","IKEv2","OpenConnect","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both feeds and no duplicate WG");
+      need(rbRows.get(2).getProfile()==null&&rbRows.get(7).getNativeConfig()==null,"Unavailable protocols are metadata only");
+      need(rbRows.get(3).getProfile()!=null&&rbRows.get(3).getProfile().contains(rebeccaPin)&&
+        rbRows.get(3).getProfile().contains("\"allowInsecure\":false"),"Panel Xray export supplies matched certificate pin");
+      need(rbRows.get(4).getProfile()==null,"Different raw pin is not matched");
+      need(XraySubscription.INSTANCE.parse(rebeccaHy).get(0).getProfile()==null,
+        "An ordinary raw link does not translate Hysteria pin to Xray pin");
+      need(rbRows.get(5).getNativeConfig().contains("vpn.example.test"),"IKEv2 keeps verified identity");
+      need(rbRows.get(6).getNativeConfig().contains("vpn.example.test:444"),"AnyConnect port honored");
+      need(rbRows.get(8).getNativeConfig().contains("testing")&&!rbRows.get(8).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
+      need(rbRows.get(9).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
+      System.out.println("Rebecca both feeds, WireGuard dedupe, unsupported protocol metadata and HTTPS host guards passed");
       var direct=XraySubscription.INSTANCE.fetch(link);
       var rows=direct.getRows();
       need("upload=10;download=20;total=100;expire=0".equals(direct.getUsage()),"Only valid numeric account usage survives");
@@ -179,6 +304,10 @@ JAVA
 "$j/keytool" -genkeypair -alias fixture -keyalg RSA -keysize 2048 -validity 1 -storetype PKCS12 \
   -keystore "$d/fixture.p12" -storepass fixturepass -keypass fixturepass -dname CN=fixture.invalid -ext SAN=ip:127.0.0.1 >/dev/null 2>&1
 "$j/javac" --add-modules jdk.httpserver -d "$d" -cp "$cp" "$d/android/net/Uri.java" "$d/android/util/Base64.java" "$d/android/util/Log.java" "$d/MixedCheck.java"
+if [ -n "${AVA_TEST_REBECCA_URL:-}" ]; then
+  "$j/java" --add-modules jdk.httpserver -cp "$cp" MixedCheck "$d/fixture.p12"
+  exit
+fi
 "$j/java" --add-modules jdk.httpserver -Djavax.net.ssl.trustStore="$d/fixture.p12" -Djavax.net.ssl.trustStorePassword=fixturepass -cp "$cp" MixedCheck "$d/fixture.p12"
 
 "$j/java" --add-modules jdk.httpserver -cp "$cp" MixedCheck "$d/fixture.p12" untrusted

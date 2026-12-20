@@ -72,6 +72,7 @@ internal fun validateOpenVpnProfile(input: String, onReject: ((String) -> Unit)?
             "connect-timeout", "server-poll-timeout" -> if (words.singleOrNull()?.toIntOrNull()?.let { it in 1..65535 } != true) return reject("args:$keyword")
             "tls-cert-profile" -> if (words != listOf("preferred") && words != listOf("suiteb")) return reject("args:tls-cert-profile")
             "tls-version-min", "tls-version-max" -> if (words.singleOrNull() !in setOf("1.2", "1.3")) return reject("args:$keyword")
+            "pull-filter" -> if (args !in setOf("ignore ping", "ignore \"ping\"")) return reject("args:pull-filter")
             "setenv" -> {
                 // Some OpenVPN 2 exporters mark the negotiation hint optional for
                 // OpenVPN 3. Accept exactly this hint, not arbitrary optional options.
