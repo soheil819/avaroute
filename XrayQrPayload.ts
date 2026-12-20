@@ -2,6 +2,7 @@ export type XrayQrKind = 'profile' | 'subscription';
 export type XrayQrPayload = {kind: XrayQrKind; value: string};
 
 const Link = /^(vless|vmess|trojan|ss|socks|socks5|hy2|hysteria2):\/\//;
+const Hysteria2Link = /^(hy2|hysteria2):\/\//i;
 const Subscription = /^(https?):\/\/(\[[a-fA-F0-9:.]+\]|[a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?(?:[/?][^#\s\\]*)?$/i;
 const BadChars = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 const Prefix = 'ava-outbound:';
@@ -17,7 +18,11 @@ export function classifyXrayQr(raw: unknown): XrayQrPayload | null {
     value = sub[1].toLowerCase() + value.slice(sub[1].length);
     return {kind:'subscription', value};
   }
-  if (value.length >= 10 && Link.test(value) && !/\s/.test(value)) return {kind:'profile', value};
+  if (value.length >= 10 && !/\s/.test(value)) {
+    const hy = value.match(Hysteria2Link);
+    if (hy) return {kind:'profile', value:hy[1].toLowerCase()+value.slice(hy[1].length)};
+    if (Link.test(value)) return {kind:'profile', value};
+  }
   const prefixed = value.startsWith(Prefix);
   if (!prefixed && !value.startsWith('{')) return null;
   try {

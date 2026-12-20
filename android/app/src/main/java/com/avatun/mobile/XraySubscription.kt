@@ -684,9 +684,12 @@ internal object XraySubscription {
         "wsSettings", "grpcSettings", "httpupgradeSettings", "httpSettings", "kcpSettings", "hysteriaSettings")
     private val transports = setOf("xhttp", "splithttp", "raw", "tcp", "ws", "grpc", "httpupgrade", "http", "h2", "kcp", "hysteria")
 
-    fun isShareLink(text: String): Boolean =
-        scheme.find(text)?.value?.removeSuffix("://") in shareKinds &&
-            text.length in 10..XrayIpc.MAX_CONFIG && !text.any(Char::isWhitespace)
+    fun isShareLink(text: String): Boolean {
+        if (text.length !in 10..XrayIpc.MAX_CONFIG || text.any(Char::isWhitespace)) return false
+        if (Hysteria2Profile.normalizeLink(text) != null) return Hysteria2Profile.safeLink(text)
+        return scheme.find(text)?.value?.removeSuffix("://") in shareKinds
+    }
+
 
     // Some subscription generators wrap quota/expiry banners in dummy share
     // links. Recognize the explicit banner, not countries, IPs or arbitrary labels.
@@ -740,7 +743,7 @@ internal object XraySubscription {
                 uri.getQueryParameter(it)?.lowercase() in setOf("1", "true", "yes")
             }
         }.getOrDefault(false)
-        return Row(name, kind, if (allowed) link else null)
+        return Row(name, kind, if (allowed) Hysteria2Profile.normalizeLink(link) ?: link else null)
     }
 
     private fun jsonRow(profile: JSONObject, number: Int): Row {
@@ -775,7 +778,11 @@ internal object XraySubscription {
         val security = src?.optString("security", "none") ?: "none"
         require(security != "none" || protocol in setOf("vmess", "shadowsocks", "socks"))
         require(!settings.has("reverse") && !settings.has("proxySettings") && !settings.has("dialerProxy"))
-        if (src != null) safe.put("streamSettings", checkedStream(src, false))
+        if (protocol == "hysteria") {
+            val stream = requireNotNull(src)
+            Hysteria2Profile.checkTransport(settings, stream)
+            safe.put("streamSettings", checkedStream(stream, false, hysteria2 = true))
+        } else if (src != null) safe.put("streamSettings", checkedStream(src, false))
         primary.optJSONObject("mux")?.let { mux ->
             require(mux.keys().asSequence().all { it in setOf("enabled", "concurrency", "xudpConcurrency", "xudpProxyUDP443") })
             safe.put("mux", mux)
@@ -783,15 +790,17 @@ internal object XraySubscription {
         return safe
     }
 
-    private fun checkedStream(stream: JSONObject, isDownload: Boolean): JSONObject {
+    private fun checkedStream(stream: JSONObject, isDownload: Boolean, hysteria2: Boolean = false): JSONObject {
         val network = stream.optString("network", if (isDownload) "xhttp" else "raw")
         val security = stream.optString("security", "none")
         require(network in transports && security in setOf("tls", "reality", "none"))
         // Xray's split dialer expects a SplitHTTP transport for the download leg.
         require(!isDownload || network in setOf("xhttp", "splithttp"))
         val keys = transportFields + setOf("network", "security", "realitySettings", "tlsSettings")
-        require(stream.keys().asSequence().all { it in keys || (isDownload && it in setOf("address", "port")) })
+        require(stream.keys().asSequence().all { it in keys || (isDownload && it in setOf("address", "port")) ||
+            (hysteria2 && it == "finalmask") })
         val safe = JSONObject().put("network", network).put("security", security)
+        if (hysteria2 && !stream.isNull("finalmask")) safe.put("finalmask", stream.getJSONObject("finalmask"))
         if (isDownload) {
             require(security in setOf("tls", "reality"))
             val host = stream.optString("address")
@@ -805,7 +814,7 @@ internal object XraySubscription {
             require(!tls.optBoolean("allowInsecure"))
             require(tls.keys().asSequence().all { it in setOf("serverName", "alpn", "fingerprint", "minVersion",
                 "maxVersion", "allowInsecure", "echConfigList", "pinnedPeerCertificateChainSha256",
-                "pinnedPeerCertSha256", "verifyPeerCertInNames") })
+                "pinnedPeerCertSha256", "verifyPeerCertInNames") || (hysteria2 && it == "verifyPeerCertByName") })
             safe.put("tlsSettings", tls.put("allowInsecure", false))
         } else if (security == "reality") {
             val reality = JSONObject(stream.getJSONObject("realitySettings").toString())

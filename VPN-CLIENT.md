@@ -132,3 +132,15 @@ validated using the existing clients. Unsupported protocols such as MASQUE
 and L2TP/IPsec remain visible in the library but cannot be selected as active
 profiles. Certificate checks stay enabled; a Hysteria 2 export that requests
 insecure verification is not made connectable.
+
+### Hysteria 2 configuration compatibility
+
+AvaRoute uses the Hysteria 2 implementation in its bundled Xray engine.
+Use a standard `hysteria2://` or `hy2://` link, a plain or Base64 subscription
+containing these links, or an independent Hysteria 2 outbound in Xray JSON.
+The same validation is applied regardless of which panel generated the link.
+Compatible Salamander and port-hopping settings stay with the imported profile
+rather than being dropped. This does not import arbitrary Clash YAML or
+sing-box configuration, Hysteria 1, Gecko, or Realm mode. If an export includes
+`insecure=1` or Hysteria's separate leaf-pin option, obtain a compatible standard
+TLS profile rather than assuming a different pin or disabling verification.

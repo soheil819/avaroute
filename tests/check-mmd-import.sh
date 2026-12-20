@@ -189,6 +189,39 @@ public class MixedCheck {
         try{XraySubscription.INSTANCE.fetch(link.replace(path,"/"+route));throw new AssertionError("Unexpected redirect accepted");}
         catch(Throwable e){need(e instanceof XraySubscription.ImportError err&&err.getCode().equals("E_SUB_REDIRECT"),"Import redirect rejected: "+route);}
       }
+      String hyGood="HY2://fixture@example.test:443,5000-5010/?sni=server.example&obfs=salamander&obfs-password=synthetic&hop-interval=5#Node";
+      String hyBad="hysteria2://fixture@example.test/?skip-cert-verify=true#Insecure";
+      var hyRows=XraySubscription.INSTANCE.parse(data64(hyGood+"\n"+hyBad));
+      need(hyRows.size()==2 && hyRows.get(0).getProfile()!=null && hyRows.get(1).getProfile()==null,
+        "Panel-neutral Hysteria2 subscription keeps valid links and blocks insecure flags");
+      need(!XraySubscription.INSTANCE.isShareLink("hy2://fixture@example.test/?insecure=0&%69nsecure=1"),
+        "Duplicate security flags rejected");
+      need(!XraySubscription.INSTANCE.isShareLink("hy2://fixture@example.test/?obfs=gecko&obfs-password=synthetic"),
+        "No downgrade when obfuscation is unsupported");
+      // Exact safe output produced by the pinned libXray share converter.
+      String converted="""
+        {"outbounds":[{"protocol":"hysteria","settings":{"address":"example.test","port":443,"version":2},
+        "streamSettings":{"finalmask":{"quicParams":{"brutalDown":"30Mbps","brutalUp":"20Mbps","congestion":"brutal"},
+        "udp":[{"settings":{"packetSize":"0","password":"synthetic"},"type":"salamander"},
+        {"settings":{"interval":"5","mode":"intervalLocal,intervalRemote","remoteIPs":null,"remotePorts":"443,5000-5010"},"type":"udphop"}]},
+        "hysteriaSettings":{"auth":"fixture","version":2},"network":"hysteria","security":"tls","tlsSettings":{"serverName":"server.example"}},"tag":"Node"}]}
+        """;
+      var projected=XraySubscription.INSTANCE.parse(converted).get(0);
+      need(projected.getProfile()!=null && projected.getProfile().contains("udphop") &&
+        projected.getProfile().contains("salamander") && projected.getProfile().contains("\"allowInsecure\":false"),
+        "Pinned native converter output survives safe app projection");
+      for(String invalid:List.of(
+        converted.replace("\"type\":\"salamander\"", "\"type\":\"realm\""),
+        converted.replace("\"remoteIPs\":null", "\"remoteIPs\":[\"192.0.2.0/24\"]"),
+        converted.replace("\"serverName\":\"server.example\"", "\"allowInsecure\":true"),
+        converted.replace("\"version\":2", "\"version\":1"))) {
+        need(XraySubscription.INSTANCE.parse(invalid).get(0).getProfile()==null,
+          "Out-of-scope Hysteria2 stream or security options remain non-connectable");
+      }
+      String vlessMask=converted.replace("\"protocol\":\"hysteria\"", "\"protocol\":\"vless\"");
+      need(XraySubscription.INSTANCE.parse(vlessMask).get(0).getProfile()==null,
+         "Hysteria2 UDP mask permission does not apply to other protocols");
+      System.out.println("Hysteria2 share, TLS, restricted transport masks and pinned converter projection passed");
       var rb=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca));
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
