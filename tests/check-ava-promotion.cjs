@@ -76,12 +76,15 @@ assert.equal(readDismissedPromotions(JSON.stringify(Array.from({length:34},(_,i)
     const sample=docs.match(/\x60{3}ts\n([\s\S]*?)\x60{3}/)[1];
     fs.writeFileSync(author,sample);
     const builder=path.join(root,'ad','build-popup.cjs');
+    const published=path.join(root,'ad','popup.json');
+    const manifestBefore=fs.existsSync(published)?fs.readFileSync(published):null;
     const generated=JSON.parse(cp.execFileSync(process.execPath,[builder,author,'--stdout'],{encoding:'utf8'}));
     assert.equal(generated.enabled,false);
     assert.ok(parsePromotion(JSON.stringify({...generated,enabled:true})).graphic);
     fs.writeFileSync(author,'export default { title: process.exit(0) };');
     assert.notEqual(cp.spawnSync(process.execPath,[builder,author,'--stdout']).status,0);
-    assert.equal(fs.existsSync(path.join(root,'ad','popup.json')),false,'Do not activate a sample popup.');
+    const manifestAfter=fs.existsSync(published)?fs.readFileSync(published):null;
+    assert.deepEqual(manifestAfter,manifestBefore,'Authoring preview must not create or alter the published popup.');
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}
   const app=fs.readFileSync(path.join(root,'App.tsx'),'utf8');
   assert.match(app,/<AvaPromotion enabled=\{!showAdmin\}/);
