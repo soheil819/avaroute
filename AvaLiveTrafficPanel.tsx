@@ -1,12 +1,12 @@
-import React,{useEffect,useState} from 'react';
-import {AppState,NativeModules,StyleSheet,View} from 'react-native';
+import React,{useEffect,useRef,useState} from 'react';
+import {Alert,AppState,NativeModules,Pressable,StyleSheet,View} from 'react-native';
 import {Text} from './AvaText';
 import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
 import {byteValue,trafficPercent,formatTrafficPercent} from './DebugTraffic';
 
 export type LiveSnapshot={status:string;phoneAt:number;serverAt:number;duration:number;up:number;down:number;matchedPhone:number;matchedServer:number;intervals:number;gaps:number;localGaps:number};
-const native=NativeModules.AvaTrafficHistory as undefined|{liveReport?:(engine:string)=>Promise<unknown>};
+const native=NativeModules.AvaTrafficHistory as undefined|{liveReport?:(engine:string)=>Promise<unknown>;resetComparison?:()=>Promise<boolean>};
 const states=new Set(['checking','no-account','waiting','matched','missing','closed']);
 const fields=['phoneAt','serverAt','duration','up','down','matchedPhone','matchedServer','intervals','gaps','localGaps'] as const;
 export function validLiveSnapshot(value:unknown):LiveSnapshot|null{
@@ -25,17 +25,19 @@ export default function AvaLiveTrafficPanel({engine,connected,supported,language
   const [snapshot,setSnapshot]=useState<{engine:string;value:LiveSnapshot}|null>(null);
   const [now,setNow]=useState(Date.now());
   const [failed,setFailed]=useState(false);
+  const [resetting,setResetting]=useState(false),[revision,setRevision]=useState(0);
+  const resetLock=useRef(false),resetVersion=useRef(0);
   useEffect(()=>{
     let live=true,busy=false;
     setSnapshot(null);setFailed(false);
     if(!engine||!supported||!native?.liveReport)return;
     const refresh=async()=>{
-      if(!live||AppState.currentState!=='active'||busy)return;
-      busy=true;
+      if(!live||AppState.currentState!=='active'||busy||resetLock.current)return;
+      const version=resetVersion.current;busy=true;
       try{
         const value=validLiveSnapshot(await native.liveReport!(engine));
-        if(live){setSnapshot(value?{engine,value}:null);setFailed(false);}
-      }catch{if(live){setSnapshot(null);setFailed(true);}}
+        if(live&&version===resetVersion.current&&!resetLock.current){setSnapshot(value?{engine,value}:null);setFailed(false);}
+      }catch{if(live&&version===resetVersion.current&&!resetLock.current){setSnapshot(null);setFailed(true);}}
       finally{busy=false;if(live)setNow(Date.now());}
     };
     void refresh();
@@ -44,10 +46,28 @@ export default function AvaLiveTrafficPanel({engine,connected,supported,language
     const final=connected?null:setTimeout(()=>void refresh(),1500);
     const listener=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});
     return()=>{live=false;if(timer!==null)clearInterval(timer);if(final!==null)clearTimeout(final);listener.remove();};
-  },[engine,connected,supported]);
+  },[engine,connected,supported,revision]);
   const s=snapshot?.engine===engine?snapshot?.value??null:null;
   const fresh=liveFreshness(s,connected&&supported,now);
   const p=getLayoutTokens(layoutTheme,colorScheme),rtl=isRtlLanguage(language),t=(fa:string,en:string)=>ui(language,fa,en);
+  const confirmReset=()=>{
+    if(!native?.resetComparison||resetLock.current)return;
+    Alert.alert(t('ریست مقایسهٔ حجم','Reset usage comparison'),
+      t('همهٔ نمونه‌های مقایسهٔ خودکار گوشی و سرور پاک می‌شوند و پایش از مبنای جدید ادامه پیدا می‌کند. تاریخچهٔ مصرف واقعی گوشی، گزارش‌های دستی و اشتراک باقی می‌مانند.','Delete all automatic phone/server comparison samples and start from a new baseline. Recorded phone traffic, manual reports and subscriptions are preserved.'),[
+        {text:t('انصراف','Cancel'),style:'cancel'},
+        {text:t('ریست مقایسه','Reset comparison'),style:'destructive',onPress:()=>{
+          if(resetLock.current)return;
+          resetLock.current=true;resetVersion.current++;setResetting(true);
+          void (async()=>{
+            try{
+              if(!await native.resetComparison!())throw Error();
+              setSnapshot(null);setFailed(false);setRevision(v=>v+1);
+            }catch{Alert.alert(t('ریست ناموفق بود','Reset failed'),t('دوباره تلاش کن.','Try again.'));}
+            finally{resetLock.current=false;setResetting(false);}
+          })();
+        }}
+      ]);
+  };
   const textStyle={color:p.ink,textAlign:rtl?'right' as const:'left' as const};
   const noteStyle={...textStyle,color:p.muted,fontSize:12,lineHeight:19};
   const fmt=(value:number)=>value.toLocaleString(formatLocale(language))+' B ('+(value/1e6).toFixed(3)+' MB)';
@@ -70,6 +90,10 @@ export default function AvaLiveTrafficPanel({engine,connected,supported,language
     fresh.server?t('مقایسهٔ زنده فعال است','Live comparison active'):t('نمونهٔ سرور قدیمی است','Server sample is stale');
   return <View style={[styles.card,{backgroundColor:p.panel,borderColor:p.line,borderRadius:p.surfaceRadius}]}>
     <View style={styles.row}><View style={[styles.dot,{backgroundColor:fresh.phone?p.success:p.muted}]}/><Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('پایش زندهٔ خودکار','Automatic live monitoring')}</Text></View>
+    {native?.resetComparison&&<Pressable accessibilityRole="button" accessibilityState={{disabled:resetting}} disabled={resetting}
+      testID="ava-comparison-reset" onPress={confirmReset} style={[styles.reset,{borderColor:p.line,backgroundColor:p.panelAlt,borderRadius:p.controlRadius,opacity:resetting ? .5 : 1}]}>
+      <Text style={{color:p.ink,textAlign:'center'}}>{resetting?t('در حال ریست…','Resetting…'):t('ریست مقایسهٔ حجم','Reset usage comparison')}</Text>
+    </Pressable>}
     <Text style={noteStyle}>{status} · {t('گوشی: هر چند ثانیه؛ سرور: هر دقیقه','Phone: every few seconds; server: every minute')}</Text>
     {s&&<>
       <Text style={noteStyle}>{t('آخرین نمونهٔ گوشی','Last phone sample')}: {clock(s.phoneAt)} · {t('مدت ثبت‌شده','Recorded duration')}: {duration(s.duration)}{!fresh.phone?' · '+t('دادهٔ قبلی','Previous data'):''}</Text>
@@ -98,4 +122,4 @@ export default function AvaLiveTrafficPanel({engine,connected,supported,language
     </>}
   </View>;
 }
-const styles=StyleSheet.create({card:{borderWidth:1,padding:14,gap:10},row:{flexDirection:'row',alignItems:'center',gap:8},dot:{width:9,height:9,borderRadius:5},heading:{fontSize:17,fontWeight:'600',flexShrink:1},metric:{flex:1,minWidth:0,gap:3},metricsRow:{flexDirection:'row',flexWrap:'wrap',gap:12},value:{fontWeight:'600',fontSize:14,writingDirection:'ltr'},rule:{height:1}});
+const styles=StyleSheet.create({card:{borderWidth:1,padding:14,gap:10},row:{flexDirection:'row',alignItems:'center',gap:8},dot:{width:9,height:9,borderRadius:5},heading:{fontSize:17,fontWeight:'600',flexShrink:1},metric:{flex:1,minWidth:0,gap:3},metricsRow:{flexDirection:'row',flexWrap:'wrap',gap:12},value:{fontWeight:'600',fontSize:14,writingDirection:'ltr'},rule:{height:1},reset:{borderWidth:1,padding:12,minHeight:44,justifyContent:'center'}});

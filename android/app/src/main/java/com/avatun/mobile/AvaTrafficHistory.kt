@@ -52,6 +52,8 @@ internal object AvaTrafficHistory {
             created.execSQL("CREATE TABLE IF NOT EXISTS comparison (day TEXT NOT NULL, engine TEXT NOT NULL, phone INTEGER NOT NULL, server INTEGER NOT NULL, intervals INTEGER NOT NULL, gaps INTEGER NOT NULL, PRIMARY KEY(day,engine))")
             created.execSQL("CREATE TABLE IF NOT EXISTS comparison_pending (id TEXT PRIMARY KEY, engine TEXT NOT NULL, created INTEGER NOT NULL, wall INTEGER NOT NULL, iv BLOB NOT NULL, encrypted BLOB NOT NULL)")
             created.execSQL("CREATE TABLE IF NOT EXISTS comparison_live (engine TEXT PRIMARY KEY,status TEXT NOT NULL,phoneAt INTEGER NOT NULL,serverAt INTEGER NOT NULL,duration INTEGER NOT NULL,up INTEGER NOT NULL,down INTEGER NOT NULL,matchedPhone INTEGER NOT NULL,matchedServer INTEGER NOT NULL,intervals INTEGER NOT NULL,gaps INTEGER NOT NULL,localGaps INTEGER NOT NULL)")
+            created.execSQL("CREATE TABLE IF NOT EXISTS comparison_epoch (id INTEGER PRIMARY KEY CHECK(id=1), epoch INTEGER NOT NULL)")
+            created.execSQL("INSERT OR IGNORE INTO comparison_epoch VALUES(1,0)")
             created.execSQL("CREATE TABLE IF NOT EXISTS manual_server (from_day TEXT NOT NULL,to_day TEXT NOT NULL,server INTEGER NOT NULL,same_scope INTEGER NOT NULL,PRIMARY KEY(from_day,to_day))")
             db=created
             return created
@@ -169,13 +171,37 @@ internal object AvaTrafficHistory {
             }finally{d.endTransaction()}
         }.get()
     }.getOrNull()
-    fun writeComparison(context:Context,engine:String,b:DailyComparisonAccumulator.Bucket){
+    private fun epoch(d:SQLiteDatabase):Long = d.rawQuery("SELECT epoch FROM comparison_epoch WHERE id=1",null).use{c->check(c.moveToFirst());c.getLong(0)}
+    // All reads run through the local writer, including across isolated engine processes.
+    fun comparisonEpoch(context:Context):Long? = runCatching { writer.submit<Long>{epoch(database(context))}.get() }.getOrNull()
+    fun readComparisonEpoch(context:Context,callback:(Long?)->Unit){
+        writer.execute {callback(runCatching{epoch(database(context))}.getOrNull())}
+    }
+    fun resetComparison(context:Context,promise:Promise){
+        writer.execute {
+            try {
+                val d=database(context)
+                d.beginTransactionNonExclusive()
+                try {
+                    d.execSQL("UPDATE comparison_epoch SET epoch=epoch+1 WHERE id=1")
+                    d.delete("comparison",null,null)
+                    d.delete("comparison_live",null,null)
+                    // Daily phone bytes, manual server entries, pending handoff and subscriptions remain intact.
+                    d.setTransactionSuccessful()
+                } finally {d.endTransaction()}
+                promise.resolve(true)
+            } catch(_:Exception){promise.reject("E_COMPARISON_RESET","Could not reset automatic comparison.")}
+        }
+    }
+    fun writeComparison(context:Context,engine:String,b:DailyComparisonAccumulator.Bucket,generation:Long){
         writer.execute {
             runCatching {
                 val d=database(context)
                 if(b.day<oldest()||b.day>today())return@runCatching
                 d.beginTransactionNonExclusive()
                 try {
+                    // Reject stale queued samples from before a reset, even in another process.
+                    if(epoch(d)!=generation)return@runCatching
                     d.execSQL("INSERT OR IGNORE INTO comparison VALUES(?,?,0,0,0,0)",arrayOf(b.day,engine))
                     d.execSQL("UPDATE comparison SET phone=phone+?,server=server+?,intervals=intervals+?,gaps=gaps+? WHERE day=? AND engine=?",arrayOf(b.phone,b.server,b.intervals,b.gaps,b.day,engine))
                     prune(d)
@@ -184,11 +210,17 @@ internal object AvaTrafficHistory {
             }.onFailure {android.util.Log.w("AvaTrafficHistory","Comparison write unavailable")}
         }
     }
-    fun writeLive(context:Context,engine:String,s:LiveTrafficSnapshot){
+    fun writeLive(context:Context,engine:String,s:LiveTrafficSnapshot,generation:Long){
         writer.execute {
             runCatching {
-                database(context).execSQL("INSERT OR REPLACE INTO comparison_live VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                    arrayOf<Any>(engine,s.status,s.phoneAt,s.serverAt,s.duration,s.up,s.down,s.matchedPhone,s.matchedServer,s.intervals,s.gaps,s.localGaps))
+                val d=database(context)
+                d.beginTransactionNonExclusive()
+                try {
+                    if(epoch(d)!=generation)return@runCatching
+                    d.execSQL("INSERT OR REPLACE INTO comparison_live VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                        arrayOf<Any>(engine,s.status,s.phoneAt,s.serverAt,s.duration,s.up,s.down,s.matchedPhone,s.matchedServer,s.intervals,s.gaps,s.localGaps))
+                    d.setTransactionSuccessful()
+                }finally{d.endTransaction()}
             }.onFailure {android.util.Log.w("AvaTrafficHistory","Live snapshot unavailable")}
         }
     }
@@ -303,6 +335,7 @@ class AvaTrafficHistoryModule(private val context:ReactApplicationContext):React
     @ReactMethod fun report(from:String,to:String,promise:Promise)=AvaTrafficHistory.report(context,from,to,promise)
     @ReactMethod fun prepareComparison(engine:String,url:String,promise:Promise)=AvaTrafficHistory.prepareComparison(context,engine,url,promise)
     @ReactMethod fun cancelComparison(id:String,promise:Promise)=AvaTrafficHistory.cancelComparison(context,id,promise)
+    @ReactMethod fun resetComparison(promise:Promise)=AvaTrafficHistory.resetComparison(context,promise)
     @ReactMethod fun comparisonReport(from:String,to:String,promise:Promise)=AvaTrafficHistory.comparisonReport(context,from,to,promise)
     @ReactMethod fun liveReport(engine:String,promise:Promise)=AvaTrafficHistory.liveReport(context,engine,promise)
     @ReactMethod fun manualReport(from:String,to:String,promise:Promise)=AvaTrafficHistory.manualReport(context,from,to,promise)

@@ -27,7 +27,7 @@ internal object JustDnsVpn {
     const val STOP = "com.avatun.mobile.DNS_STOP"
     const val RESOLVER = "resolver"
 
-    fun supported() = "arm64-v8a" in Build.SUPPORTED_ABIS
+    fun supported() = XrayCapabilities.supported(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
 
     fun parseResolver(value: String?): String? {
         val fields = value?.trim()?.split('.') ?: return null

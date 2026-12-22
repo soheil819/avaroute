@@ -1,0 +1,1 @@
+Fixed startup on Android 7–10, restored Xray on ARM, and removed obsolete ABI restrictions for bundled engines. Added a reset for automatic phone/server comparison that preserves actual phone history and manual reports. L2TP/IPsec remains experimental.

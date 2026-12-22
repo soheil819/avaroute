@@ -45,14 +45,14 @@ class SshVpnModule(private val context: ReactApplicationContext) : ReactContextB
     init { context.addActivityEventListener(listener) }
 
     override fun getName() = "AvaSshVpn"
-    private fun supported() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && "arm64-v8a" in Build.SUPPORTED_ABIS
+    private fun supported() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && XrayCapabilities.supported(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
 
     @ReactMethod fun capability(promise: Promise) { promise.resolve(supported()) }
 
     @ReactMethod fun connect(configJson: String, promise: Promise) {
         main.post {
             if (!supported()) {
-                promise.reject("E_SSH_UNSUPPORTED", "SSH TUN requires Android 8 or later on ARM64.")
+                promise.reject("E_SSH_UNSUPPORTED", "SSH TUN requires Android 8 or later and a supported native architecture.")
                 return@post
             }
             if (consent != null) {

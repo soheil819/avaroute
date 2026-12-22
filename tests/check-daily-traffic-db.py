@@ -7,7 +7,7 @@ import tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
 src=(root/'android/app/src/main/java/com/avatun/mobile/AvaTrafficHistory.kt').read_text()
 schema=re.search(r'created.execSQL\("([^"]+)"\)',src).group(1)
-insert=re.search(r'd.execSQL\("(INSERT OR IGNORE[^"]+)"',src).group(1)
+insert=re.search(r'd.execSQL\("(INSERT OR IGNORE INTO daily VALUES[^"]+)"',src).group(1)
 update=re.search(r'd.execSQL\("(UPDATE daily[^"]+)"',src).group(1)
 query=re.search(r'd.rawQuery\("(SELECT day,engine,up,down,samples,gaps[^"]+)"',src).group(1)
 with tempfile.TemporaryDirectory() as t:
@@ -108,3 +108,31 @@ with tempfile.TemporaryDirectory() as t:
     assert b.execute(mquery,('2026-10-23','2026-10-24')*2).fetchall()==[]
     b.close()
 print('Manual SQL: exact range, explicit zero, persistence, replacement, overlapping periods, deletion, pruning PASS')
+
+# Reset is atomic and generation-checked across independent SQLite writers.
+eschema=re.search(r'created.execSQL\("(CREATE TABLE IF NOT EXISTS comparison_epoch [^"]+)"\)',src).group(1)
+einsert=re.search(r'created.execSQL\("(INSERT OR IGNORE INTO comparison_epoch [^"]+)"\)',src).group(1)
+eupdate=re.search(r'd.execSQL\("(UPDATE comparison_epoch [^"]+)"\)',src).group(1)
+assert 'if(epoch(d)!=generation)return@runCatching' in src and src.count('if(epoch(d)!=generation)return@runCatching')==2
+with tempfile.TemporaryDirectory() as t:
+    path=t+'/reset.db'
+    a=sqlite3.connect(path); b=sqlite3.connect(path)
+    for statement in [schema,cschema,lschema,mschema,eschema,einsert]: a.execute(statement)
+    with a:
+        a.execute(insert,('2026-12-22','xray')); a.execute(update,(10,20,1,0,'2026-12-22','xray'))
+        a.execute(cinsert,('2026-12-22','xray')); a.execute(cupdate,(30,33,1,0,'2026-12-22','xray'))
+        a.execute(linsert,('xray','matched',62000,61000,61000,10,20,30,33,1,0,0))
+        a.execute(minsert,('2026-12-22','2026-12-22',42,1))
+    stale=b.execute('SELECT epoch FROM comparison_epoch WHERE id=1').fetchone()[0]
+    with a:
+        a.execute(eupdate);a.execute('DELETE FROM comparison');a.execute('DELETE FROM comparison_live')
+    # Mimic the same transaction fence the Kotlin writer uses.
+    b.execute('BEGIN IMMEDIATE')
+    assert b.execute('SELECT epoch FROM comparison_epoch WHERE id=1').fetchone()[0]!=stale
+    b.rollback()
+    assert b.execute('SELECT COUNT(*) FROM comparison').fetchone()[0]==0
+    assert b.execute('SELECT COUNT(*) FROM comparison_live').fetchone()[0]==0
+    assert b.execute('SELECT up,down FROM daily').fetchone()==(10,20)
+    assert b.execute('SELECT server FROM manual_server').fetchone()==(42,)
+    a.close();b.close()
+print('Comparison reset SQL: active generation fence and preserved phone/manual history PASS')

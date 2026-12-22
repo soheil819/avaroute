@@ -2,8 +2,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const ts=require('typescript');
 const vm=require('node:vm');
-let queued=[],shared='';
-const native={NativeModules:{AvaTrafficHistory:{bounds(){},report(){},comparisonReport(){},manualReport(){},saveManual(){},deleteManual(){},liveReport(){}}},
+let queued=[],shared='',alertArgs=null,resetCalls=0,resolveReset;
+const native={NativeModules:{AvaTrafficHistory:{bounds(){},report(){},comparisonReport(){},manualReport(){},saveManual(){},deleteManual(){},liveReport(){},resetComparison(){resetCalls++;return new Promise(resolve=>{resolveReset=resolve;});}}},
+  Alert:{alert:(...args)=>{alertArgs=args;}},
   StyleSheet:{create:x=>x,hairlineWidth:1},View:'View',Pressable:'Pressable',Switch:'Switch',Share:{share:async v=>{shared=v.message;}},AppState:{currentState:'active'}};
 const react={
   createElement:(type,props,...children)=>({type,props,children}),
@@ -84,4 +85,15 @@ assert.equal(metric(rows,label).length,1);
 assert.ok(metric(rows,'+25.00%').length);
 rows=uiRender(live,{...defaults,language:'fa',engine:'xray',connected:true,supported:true},[{engine:'xray',value:s},now,false]);
 assert.ok(metric(rows,'درصد اختلاف نسبت به گوشی').length);
+const resetButton=rows.find(n=>n.props?.testID==='ava-comparison-reset');
+assert.ok(resetButton);
+resetButton.props.onPress();
+assert.equal(resetCalls,0,'opening confirmation must not delete data');
+assert.equal(alertArgs[2][0].style,'cancel');
+assert.equal(alertArgs[2][1].style,'destructive');
+alertArgs[2][1].onPress();
+alertArgs[2][1].onPress();
+assert.equal(resetCalls,1,'double confirmation must not trigger duplicate reset');
+resolveReset(true);
+console.log('Comparison reset UI: confirmation, cancellation option and double-click guard PASS');
 console.log('Traffic percentage: sign, denominator, unknown/zero, weighted range totals, live/history/manual/capture render and report export PASS');

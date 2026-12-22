@@ -87,7 +87,7 @@ internal object QuickVpnTileState {
 
     fun isRunning(context: Context): Boolean {
         val vpns = vpns(context)
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 30) {
             if (vpns.any { it.ownerUid == context.applicationInfo.uid }) return true
             if (vpns.isNotEmpty() && vpns.all { it.ownerUid >= 0 }) return false
         }

@@ -6,9 +6,12 @@
 
 AvaRoute (formerly Avaclient) is an open-source Android VPN and proxy client with per-app split tunneling, a built-in SOCKS5 and HTTP proxy, and optional mobile management for [AvaMeshSystem](https://github.com/soheil819/avameshsystem). Use your own VPN or proxy configuration, or sign in to a compatible AvaMeshSystem panel you operate. No VPN accounts, subscriptions, or relay servers are included.
 
-## What’s new in 1.6.21
+## What’s new in 1.6.22
 
-AvaRoute 1.6.21 includes the following updates. L2TP/IPsec remains experimental.
+AvaRoute 1.6.22 includes the following updates. L2TP/IPsec remains experimental.
+
+- **Android compatibility:** fixes startup on pre-Android 11, restores Xray ARM support and removes obsolete ARM64-only restrictions for bundled engines. Native IKEv2 requires Android 11+.
+- **Reset usage comparison:** clears automatic matched history and establishes a new live baseline without deleting on-device traffic records, manual reports or your subscription.
 
 - [Debug and traffic monitoring](DEBUG-TRAFFIC.md): live and 60-day local history, matched phone/server charts and percentage differences, custom date ranges and [manual server usage](MANUAL-TRAFFIC.md). Server comparison requires matching observations; it is not a billing audit.
 - [Subscription HWID](HWID.md): a stable pseudonymous installation ID scoped to the subscription server; no IMEI, serial or Android ID.
@@ -40,7 +43,7 @@ AvaRoute 1.6.21 includes the following updates. L2TP/IPsec remains experimental.
 
 ## Install on Android
 
-1. Download a matching APK or the universal APK from [GitHub Releases](https://github.com/soheil819/avaroute/releases/latest). Android 7.0 (API 24) or newer is required; individual engines can have additional requirements.
+1. Download a matching APK or the universal APK from [GitHub Releases](https://github.com/soheil819/avaroute/releases/latest). Android 7.0 (API 24) or newer is required; individual engines can have additional requirements. See the [Android compatibility matrix](docs/ANDROID-COMPATIBILITY.md).
 2. Open AvaRoute and import a profile or HTTPS subscription from a provider you trust. Choose a supported connection and accept Android's VPN prompt.
 3. For per-app routing or the loopback proxy, open settings in the app. For panel administration, open **Manager** and sign in to your AvaMeshSystem instance.
 

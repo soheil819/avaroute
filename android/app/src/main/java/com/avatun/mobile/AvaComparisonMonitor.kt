@@ -25,8 +25,12 @@ internal object AvaComparisonMonitor {
         var checking=true
         var next=0L
         var generation=0L
-        val accumulator=DailyComparisonAccumulator()
-        val started=latest.at
+        var accumulator=DailyComparisonAccumulator()
+        var started=latest.at
+        var epoch:Long?=null
+        var epochChecked=-10_000L
+        var epochCheckPending=false
+        var initializing=true
         var status="checking"
         var phoneAt=System.currentTimeMillis()-(SystemClock.elapsedRealtime()-latest.at).coerceAtLeast(0)
         var serverAt=0L
@@ -50,15 +54,18 @@ internal object AvaComparisonMonitor {
         if(s==null||s.session!=session){
             val fresh=State(session,point)
             sessions[engine]=fresh
-            publish(app,engine,fresh,true)
             worker.execute {
                 if(synchronized(this){sessions[engine]!==fresh})return@execute
+                val epoch=AvaTrafficHistory.comparisonEpoch(app)
                 val url=AvaTrafficHistory.claimComparison(app,engine,point.at)
                 synchronized(this){
                     if(sessions[engine]!==fresh)return@synchronized
+                    fresh.epoch=epoch
+                    fresh.initializing=false
+                    fresh.epochChecked=SystemClock.elapsedRealtime()
                     fresh.url=url
                     fresh.checking=false
-                    if(url!=null) poll(app,engine,fresh)
+                    if(url!=null&&fresh.epoch!=null) poll(app,engine,fresh)
                     else {fresh.status="no-account";publish(app,engine,fresh,true)}
                 }
             }
@@ -80,8 +87,29 @@ internal object AvaComparisonMonitor {
         }
         s.latest=point
         s.phoneAt=System.currentTimeMillis()-(SystemClock.elapsedRealtime()-point.at).coerceAtLeast(0)
+        checkEpoch(app,engine,s)
         publish(app,engine,s)
-        if(s.url!=null&&!s.checking&&SystemClock.elapsedRealtime()>=s.next)poll(app,engine,s)
+        if(s.url!=null&&!s.checking&&s.epoch!=null&&SystemClock.elapsedRealtime()>=s.next)poll(app,engine,s)
+    }
+    /** An in-process monitor never crosses a durable reset generation. Read asynchronously
+     * on the existing SQLite writer; do not block TUN sampling. */
+    private fun checkEpoch(context:Context,engine:String,s:State){
+        val now=SystemClock.elapsedRealtime()
+        if(s.initializing||s.epochCheckPending||now-s.epochChecked<3_000)return
+        s.epochChecked=now;s.epochCheckPending=true
+        AvaTrafficHistory.readComparisonEpoch(context){value->
+            synchronized(this){
+                if(sessions[engine]!==s)return@synchronized
+                s.epochCheckPending=false
+                if(value==null||value==s.epoch)return@synchronized
+                s.epoch=value;s.generation++;s.accumulator=DailyComparisonAccumulator()
+                s.started=s.latest.at;s.up=0;s.down=0;s.matchedPhone=0;s.matchedServer=0
+                s.intervals=0;s.gaps=0;s.localGaps=0;s.serverAt=0;s.next=0
+                s.status=if(s.url==null)"no-account" else "waiting"
+                publish(context,engine,s,true)
+                if(s.url!=null&&!s.checking)poll(context,engine,s)
+            }
+        }
     }
     /** Called under the monitor lock. Never block a packet/rate sampler with network I/O. */
     private fun poll(context:Context,engine:String,s:State){
@@ -97,7 +125,11 @@ internal object AvaComparisonMonitor {
             synchronized(this){
                 if(sessions[engine]!==s)return@synchronized
                 s.checking=false
-                if(s.generation!=generation){s.status="missing";publish(context,engine,s,true);return@synchronized}
+                if(s.generation!=generation){
+                    if(s.next==0L&&s.epoch!=null)poll(context,engine,s)
+                    else {s.status="missing";publish(context,engine,s,true)}
+                    return@synchronized
+                }
                 val p=s.latest
                 val age=SystemClock.elapsedRealtime()-p.at
                 val bucket=if(server==null||age !in 0..15_000){
@@ -115,7 +147,7 @@ internal object AvaComparisonMonitor {
         }
     }
     private fun record(context:Context,engine:String,s:State,b:DailyComparisonAccumulator.Bucket){
-        AvaTrafficHistory.writeComparison(context,engine,b)
+        s.epoch?.let{AvaTrafficHistory.writeComparison(context,engine,b,it)}
         if(b.phone<=MAX-s.matchedPhone&&b.server<=MAX-s.matchedServer){
             s.matchedPhone+=b.phone;s.matchedServer+=b.server;s.intervals+=b.intervals
         }else s.gaps++
@@ -126,10 +158,11 @@ internal object AvaComparisonMonitor {
         val now=SystemClock.elapsedRealtime()
         if(!force&&now-s.lastPublished<3_000)return
         s.lastPublished=now
+        val epoch=s.epoch?:return
         AvaTrafficHistory.writeLive(context,engine,LiveTrafficSnapshot(
             s.status,s.phoneAt,s.serverAt,(s.latest.at-s.started).coerceAtLeast(0),
             s.up,s.down,s.matchedPhone,s.matchedServer,s.intervals,s.gaps,s.localGaps
-        ))
+        ),epoch)
     }
     @Synchronized fun finish(context:Context,engine:String){
         sessions.remove(engine)?.let{

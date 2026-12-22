@@ -55,7 +55,7 @@ class MmdSshModule(private val context: ReactApplicationContext) : ReactContextB
 
     override fun getName() = "AvaMmdSsh"
     private fun supported() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-        "arm64-v8a" in Build.SUPPORTED_ABIS
+        XrayCapabilities.supported(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
 
     @ReactMethod fun capability(promise: Promise) {
         if (!supported()) { promise.resolve(false); return }
@@ -108,7 +108,7 @@ class MmdSshModule(private val context: ReactApplicationContext) : ReactContextB
         expectedFingerprint: String, promise: Promise) {
         main.post {
             if (!supported()) {
-                promise.reject("E_MMD_SSH_UNSUPPORTED", "MMD SSH requires Android 8 or later on ARM64.")
+                promise.reject("E_MMD_SSH_UNSUPPORTED", "MMD SSH requires Android 8 or later and a supported native architecture.")
                 return@post
             }
             if (consent != null) {

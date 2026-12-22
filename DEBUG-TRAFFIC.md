@@ -122,3 +122,6 @@ values do not masquerade as a current server difference.
 Offline checks: `bash tests/check-comparison-monitor.sh`,
 `node tests/check-live-monitor.cjs`, and
 `python3 tests/check-daily-traffic-db.py`.
+
+### Reset automatic comparison
+In Settings → Debug → Automatic live monitoring, tap **Reset usage comparison** and confirm. This deletes only automatic comparison samples and live snapshots across engines. An ongoing VPN stays connected; the next valid baseline starts fresh. Daily on-device bytes, manually entered server reports and subscriptions are preserved. Two valid server samples are still required; an empty comparison is unknown, not zero.

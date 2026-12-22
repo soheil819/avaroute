@@ -54,7 +54,7 @@ class AnyConnectModule(private val context: ReactApplicationContext) : ReactCont
 
     override fun getName() = "AvaAnyConnect"
     @ReactMethod fun capability(promise: Promise) {
-        promise.resolve(Build.SUPPORTED_ABIS.contains("arm64-v8a") &&
+        promise.resolve(Build.VERSION.SDK_INT >= 24 &&
             runCatching { LibOpenConnect.getSupportedProtocols().any { it.name == "anyconnect" } }.getOrDefault(false))
     }
 

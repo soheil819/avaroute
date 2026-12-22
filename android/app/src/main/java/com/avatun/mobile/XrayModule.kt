@@ -192,7 +192,7 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
     fun connect(profile: String, options: String, promise: Promise) {
         main.post {
             if (!supported()) {
-                promise.reject("E_NOT_SUPPORTED", "Xray ARM64 preview is not supported.")
+                promise.reject("E_NOT_SUPPORTED", "Xray is not supported on this device.")
                 return@post
             }
             if (consent != null) {

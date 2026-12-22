@@ -39,10 +39,14 @@ internal object AvaTrafficHistory {
     @Volatile var link:String?="https://example.test/fixture"
     val rows=LinkedBlockingQueue<DailyComparisonAccumulator.Bucket>()
     @Volatile var latest:LiveTrafficSnapshot?=null
-    fun writeLive(c:Context,e:String,s:LiveTrafficSnapshot){latest=s}
+    @Volatile var epoch=0L
+    @Synchronized fun reset(){epoch++;rows.clear();latest=null}
+    fun comparisonEpoch(c:Context):Long?=epoch
+    fun readComparisonEpoch(c:Context,callback:(Long?)->Unit)=callback(epoch)
+    @Synchronized fun writeLive(c:Context,e:String,s:LiveTrafficSnapshot,g:Long){if(g==epoch)latest=s}
     fun today()="2026-12-22"
     fun claimComparison(c:Context,e:String,t:Long):String?=link.also{link=null}
-    fun writeComparison(c:Context,e:String,b:DailyComparisonAccumulator.Bucket){rows.add(b)}
+    @Synchronized fun writeComparison(c:Context,e:String,b:DailyComparisonAccumulator.Bucket,g:Long){if(g==epoch)rows.add(b)}
 }
 object XraySubscription {
     val responses=LinkedBlockingQueue<String>()
@@ -94,7 +98,25 @@ fun checkMonitor(){
     sample(301_000,150,210) // late observation from retired session
     sample(302_000,0,0,"b") // new unassociated session
     check(XraySubscription.queries.poll(300,TimeUnit.MILLISECONDS)==null)
-    println("Native background comparison: cadence, matching, failure, baseline recovery, finish and unknown account PASS")
+    AvaComparisonMonitor.finish(c,"xray")
+    // Reset while a server request is outstanding. The old response must not be matched.
+    AvaTrafficHistory.link="https://example.test/fixture"
+    sample(303_000,200,300,"c")
+    next("upload=1000;download=2000")
+    sample(363_000,240,360,"c")
+    check(XraySubscription.queries.poll(2,TimeUnit.SECONDS)!=null)
+    AvaTrafficHistory.reset()
+    sample(367_000,250,375,"c")
+    check(AvaTrafficHistory.latest?.let{it.up==0L&&it.down==0L&&it.intervals==0L}==true)
+    XraySubscription.responses.add("upload=1040;download=2060") // in-flight pre-reset reply
+    check(XraySubscription.returning.poll(2,TimeUnit.SECONDS)!=null)
+    next("upload=1050;download=2075") // new baseline, not a match
+    check(AvaTrafficHistory.rows.isEmpty())
+    sample(427_000,260,390,"c")
+    next("upload=1060;download=2090")
+    check(row()==DailyComparisonAccumulator.Bucket("2026-12-22",25,25,1,0))
+    check(AvaTrafficHistory.latest?.let{it.intervals==1L&&it.matchedPhone==25L&&it.matchedServer==25L}==true)
+    println("Native background comparison: cadence, matching, failure, baseline recovery, finish, unknown account and active reset PASS")
 }
 fun main(){try{checkMonitor();exitProcess(0)}catch(e:Throwable){e.printStackTrace();exitProcess(1)}}
 KT

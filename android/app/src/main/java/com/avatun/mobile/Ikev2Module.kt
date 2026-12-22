@@ -29,6 +29,7 @@ class Ikev2Package : ReactPackage {
     emptyList()
 }
 
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
 class Ikev2Module(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   private val ui = Handler(Looper.getMainLooper())
   private var pending: Promise? = null

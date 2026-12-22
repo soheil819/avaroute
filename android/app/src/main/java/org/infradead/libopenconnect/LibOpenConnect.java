@@ -17,7 +17,6 @@ package org.infradead.libopenconnect;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.time.Instant;
 
 public abstract class LibOpenConnect {
 
@@ -179,7 +178,17 @@ public abstract class LibOpenConnect {
 	public synchronized native String getDTLSCompression();
 	public synchronized native String getProtocol();
 	public synchronized native int getIdleTimeout();
-	public synchronized native Instant getAuthExpiration();
+	// JNI returns a platform java.time.Instant. Keep the JNI return type as Object so
+	// D8 does not rewrite it to j$.time.Instant in the Android 7 compatibility build.
+	private synchronized native Object getAuthExpiration();
+	public synchronized Long getAuthExpirationEpochMs() {
+		if (android.os.Build.VERSION.SDK_INT < 26) return null;
+		try {
+			Object value = getAuthExpiration();
+			if (value == null || !value.getClass().getName().equals("java.time.Instant")) return null;
+			return (Long) value.getClass().getMethod("toEpochMilli").invoke(value);
+		} catch (Exception | LinkageError ignored) { return null; }
+	}
 
 	/* peer certificate info */
 

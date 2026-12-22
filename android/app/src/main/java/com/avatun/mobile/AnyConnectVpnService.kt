@@ -416,7 +416,7 @@ class AnyConnectVpnService : VpnService() {
             if (oc.setupTunFD(fd.fd) != 0) throw OcFailure("E_OC_START")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 // OpenConnect reports Unix epoch zero when the server omits its session limit.
-                expiresAtEpochMs = runCatching { oc.authExpiration?.toEpochMilli()?.takeIf { it > 0L } }.getOrNull()
+                expiresAtEpochMs = runCatching { oc.authExpirationEpochMs?.takeIf { it > 0L } }.getOrNull()
             }
             negotiated = plan
             main.post {

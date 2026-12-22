@@ -73,6 +73,7 @@ internal class HomeGeoIp(private val context: Context) {
         }
     }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun parseExit(body: String): InetAddress? {
         val candidate = traceIp(body) ?: return null
         return runCatching { InetAddresses.parseNumericAddress(candidate) }.getOrNull()?.takeUnless {
