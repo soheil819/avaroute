@@ -94,7 +94,7 @@ const styles=StyleSheet.create({
   statusBadge:{paddingHorizontal:8,paddingVertical:3,borderRadius:8,borderWidth:1},
   statusText:{fontSize:11.5,lineHeight:16,fontWeight:'600'},
   pressed:{opacity:.78},
-  address:{textAlign:'center',writingDirection:'ltr',fontSize:17,lineHeight:24,fontWeight:'600',fontVariant:['tabular-nums']},
+  address:{textAlign:'center',writingDirection:'ltr',fontFamily:'monospace',fontSize:17,lineHeight:24,fontWeight:'600',fontVariant:['tabular-nums']},
   fields:{direction:'ltr',flexDirection:'row-reverse',gap:12},
   field:{flex:1,minWidth:0,gap:6},
   input:{borderWidth:1,minHeight:48,padding:10,textAlign:'center',writingDirection:'ltr'},

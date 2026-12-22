@@ -1682,7 +1682,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
               {!savedBusy && !saved.length && !draft && <Text style={styles.note}>{tr("هنوز چیزی ذخیره نشده.")}</Text>}
               {draft ? <>
                 <Input label={tr("نام مورد ذخیره‌شده")} value={draft.label} change={label => setDraft({...draft,label})} max={100} />
-                <Input label={draft.kind === 'subscription' ? tr("لینک ساب ذخیره‌شده") : tr("محتوای کانفیگ ذخیره‌شده")} value={draft.value} change={value => setDraft({...draft,value})} max={draft.kind === 'subscription' ? 8192 : 32768} />
+                <Input label={draft.kind === 'subscription' ? tr("لینک ساب ذخیره‌شده") : tr("محتوای کانفیگ ذخیره‌شده")} value={draft.value} change={value => setDraft({...draft,value})} max={draft.kind === 'subscription' ? 8192 : 32768} ltr />
                 <Action label={tr("ذخیره")} disabled={savedBusy || !draft.label.trim() || !draft.value.trim()} onPress={() => void saveDraft()} />
                 <Action secondary label={tr("انصراف")} disabled={savedBusy} onPress={() => setDraft(null)} />
               </> : saved.map(item => <View key={item.id} style={styles.subRow}>
@@ -1819,7 +1819,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                         <View style={styles.librarySquareCopy}>
                           <Text style={styles.librarySquareName} numberOfLines={2}>{protocolTitle}</Text>
                           <Text style={[styles.librarySquareSub,{writingDirection:'auto'}]} numberOfLines={1}>{configSubtitle}</Text>
-                          {!!endpoint && <Text style={[styles.librarySquareSub,{writingDirection:'ltr'}]} numberOfLines={1}>{endpoint}</Text>}
+                          {!!endpoint && <Text style={[styles.librarySquareSub,{writingDirection:'ltr',fontFamily:'monospace'}]} numberOfLines={1}>{endpoint}</Text>}
                           {!!unavailableReason && <Text style={styles.librarySquareSub} numberOfLines={2} accessibilityLiveRegion="polite">
                             {unavailableReason}
                           </Text>}
@@ -1933,7 +1933,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             </View>
             {source === 'single' ? <>
               <Text style={styles.note}>{tr("لینک‌های VLESS، VMess، Trojan، Shadowsocks، SOCKS و Hysteria2. TLS نامعتبر پذیرفته نمی‌شود.")}</Text>
-              <Input label={tr("لینک کانفیگ Xray")} value={profile} change={text => {setProfile(text); setProbeDelay(null); setProbeFeedback(null);}} secret max={32768} />
+              <Input label={tr("لینک کانفیگ Xray")} value={profile} change={text => {setProfile(text); setProbeDelay(null); setProbeFeedback(null);}} secret max={32768} ltr />
               <Action label={pending ? tr("در حال شروع…") : tr("اتصال")} disabled={pending || testing || qrBusy || savedBusy || !profile.trim()} onPress={() => void connect()} />
               {nativeQr && <Action secondary disabled={pending || qrBusy || testing || !profile.trim()} label={tr("خروجی QR کانفیگ")} onPress={() => showQr('profile',profile)} />}
               <Action secondary disabled={pending || testing || savedBusy || !profile.trim()} label={tr("ذخیرهٔ کانفیگ")} onPress={() => {go('library'); setSavedOpen(true); setDraft({id:null,kind:'profile',label:tr("کانفیگ Xray"),value:profile.trim()}); void loadSaved();}} />
@@ -1947,7 +1947,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
               })()}
             </> : <>
               <Text style={styles.note}>{tr("پس از دریافت، ساب روی همین دستگاه رمزگذاری می‌شود و در ذخیره‌شده‌ها می‌ماند.")}</Text>
-              <Input label={tr("آدرس HTTP/HTTPS ساب")} value={profile} change={setProfile} secret max={8192} submit={() => void importSubscription()} />
+              <Input label={tr("آدرس HTTP/HTTPS ساب")} value={profile} change={setProfile} secret max={8192} ltr submit={() => void importSubscription()} />
               <Action disabled={loadingSub || pending || !profile.trim()} label={loadingSub ? tr("در حال دریافت کانفیگ‌ها…") : tr("دریافت کانفیگ‌ها")} onPress={() => void importSubscription()} />
               {nativeQr && <Action secondary disabled={pending || qrBusy || loadingSub || testing || !(profile.trim() || refetchUrl)} label={tr("خروجی QR ساب")} onPress={() => showQr('subscription',profile.trim() || refetchUrl)} />}
             </>}
@@ -1956,7 +1956,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           </> : null}
           {engine === 'anyconnect' ? <>
             <Text style={styles.note}>{tr("بعد از اتصال موفق، اطلاعات ورود AnyConnect فقط روی همین گوشی رمزگذاری و ذخیره می‌شن.")}</Text>
-            <Input label={tr("آدرس HTTPS سرور AnyConnect")} value={ocServer} change={v => {setOcServer(v); setOcSecret(''); setError('');}} editable={!pending} />
+            <Input label={tr("آدرس HTTPS سرور AnyConnect")} value={ocServer} change={v => {setOcServer(v); setOcSecret(''); setError('');}} editable={!pending} ltr />
             <Input label={tr("نام کاربری")} value={ocUsername} change={v => {setOcUsername(v); setOcSecret(''); setError('');}} max={256} editable={!pending} />
             <Input label={canUseSavedOc ? tr("گذرواژهٔ جدید (اختیاری)") : tr("گذرواژه")} value={ocSecret} change={v => {setOcSecret(v); setError('');}} secret editable={!pending} />
             {canUseSavedOc && !ocSecret && <Text style={styles.note}>{tr("گذرواژهٔ ذخیره‌شده برای همین سرور استفاده می‌شه.")}</Text>}
@@ -1966,7 +1966,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             </>}
           </> : engine === 'ikev2' ? <>
             <Text style={styles.note}>{tr("اتصال با نام کاربری و گذرواژه و گواهی معتبر. اندروید پروفایل موقت سیستم می‌سازد و پس از قطع از همین صفحه حذفش می‌کنیم.")}</Text>
-            <Input label={tr("نام میزبان سرور")} value={server} change={setServer} />
+            <Input label={tr("نام میزبان سرور")} value={server} change={setServer} ltr />
             <Input label={tr("شناسهٔ IKE (اختیاری)")} value={identity} change={setIdentity} />
             <Input label={tr("نام کاربری")} value={username} change={setUsername} />
             <Input label={tr("گذرواژه")} value={secret} change={setSecret} secret />
@@ -2026,7 +2026,7 @@ function Input({label, placeholder, value, change, multi = false, secret = false
       spellCheck={false} secureTextEntry={secret} multiline={multi} returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
       value={value} onChangeText={change} maxLength={max ?? (multi ? 65536 : 1024)}
-      style={[styles.input, focused && styles.inputFocused, multi && styles.multiline, ltr && {textAlign:"left",writingDirection:"ltr"}]} />
+      style={[styles.input, focused && styles.inputFocused, multi && styles.multiline, ltr && {textAlign:"left",writingDirection:"ltr",fontFamily:'monospace'}]} />
   </View>;
 }
 

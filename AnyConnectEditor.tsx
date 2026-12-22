@@ -115,7 +115,7 @@ function EditorForm({onClose, onSaved, layoutTheme, colorScheme, language='fa'}:
           <Text style={[styles.label, descriptionColor]}>{t("آدرس HTTPS سرور")}</Text>
           <TextInput value={server} onChangeText={value => {setServer(value); setError('');}}
             accessibilityLabel={t("آدرس HTTPS سرور AnyConnect")} autoCapitalize="none" autoCorrect={false}
-            importantForAutofill="no" textContentType="none" editable={!saving} maxLength={1024} style={inputStyle} />
+            importantForAutofill="no" textContentType="none" editable={!saving} maxLength={1024} keyboardType="url" style={[inputStyle,{fontFamily:'monospace',textAlign:'left',writingDirection:'ltr'}]} />
           <Text style={[styles.label, descriptionColor]}>{t("نام کاربری")}</Text>
           <TextInput value={username} onChangeText={value => {setUsername(value); setError('');}}
             accessibilityLabel={t("نام کاربری AnyConnect")} autoCapitalize="none" autoCorrect={false}

@@ -193,7 +193,7 @@ function ProtocolCard({item, palette, rtl, selection, selectedLabel, unavailable
     <View pointerEvents="none" style={[styles.subtitleRow,{flexDirection:rtl ? 'row-reverse' : 'row'}]}>
       <Text accessible={false} numberOfLines={item.available===false?2:square?1:2} style={[styles.subtitle,{color:selected && item.available !== false ? palette.accent : palette.muted,fontWeight:selected && item.available !== false ? '600' : '400',writingDirection:rtl ? 'rtl' : 'ltr'}]}>{subtitle}</Text>
     </View>
-    {!!item.extra && <Text accessible={false} numberOfLines={1} style={[styles.profileName,{color:palette.muted,writingDirection:'ltr'}]}>{item.extra}</Text>}
+    {!!item.extra && <Text accessible={false} numberOfLines={1} style={[styles.profileName,{color:palette.muted,writingDirection:'ltr',fontFamily:'monospace'}]}>{item.extra}</Text>}
     {!!item.ping && pingColors && <View pointerEvents="none" style={[styles.pingPill,{backgroundColor:pingColors.bg,borderColor:pingColors.border}]}>
       <Text accessible={false} numberOfLines={1} style={[styles.pingText,{color:pingIsNumeric?getLatencyValueColor(palette,item.pingTone ?? 'good'):pingColors.text,writingDirection:pingIsNumeric?'ltr':rtl?'rtl':'ltr'}]}>{item.ping}</Text>
     </View>}
