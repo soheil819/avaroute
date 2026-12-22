@@ -15,7 +15,7 @@ const bridge=NativeModules.AvaTrafficHistory as undefined|{
 };
 const datePattern=/^\d{4}-\d{2}-\d{2}$/;
 const day=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const engineLabels:Record<string,string>={xray:'Xray',wireguard:'WireGuard',amneziawg:'AmneziaWG',openvpn:'OpenVPN',sstp:'SSTP',anyconnect:'AnyConnect',mmdssh:'SSH (Xray)'};
+const engineLabels:Record<string,string>={xray:'Xray',wireguard:'WireGuard',amneziawg:'AmneziaWG',openvpn:'OpenVPN',sstp:'SSTP',l2tp:'L2TP/IPsec',anyconnect:'AnyConnect',mmdssh:'SSH (Xray)'};
 export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme}:{language:AppLanguage;layoutTheme:LayoutTheme;colorScheme?:ColorScheme}){
   const [bounds,setBounds]=useState<Bounds|null>(null);
   const [from,setFrom]=useState(''),[to,setTo]=useState('');

@@ -1,6 +1,11 @@
 import type {AppLanguage} from './AppLanguage';
 
 export const vpnErrorTranslations: Record<string, Partial<Record<Exclude<AppLanguage,'fa'>,string>>> = {
+  "آدرس سرور، نام کاربری، گذرواژه و PSK را بررسی کن.": {en:"Check the server address, username, password and PSK."},
+  "اتصال رمزگذاری‌شدهٔ L2TP/IPsec برقرار نشد.": {en:"The encrypted L2TP/IPsec connection could not be established."},
+  "مهلت اتصال L2TP/IPsec تمام شد.": {en:"L2TP/IPsec connection timed out."},
+  "یک درخواست L2TP/IPsec در جریان است.": {en:"An L2TP/IPsec request is already in progress."},
+
   "سرور OpenVPN ورود را رد کرد؛ رمز، وضعیت حساب و محدودیت اتصال را بررسی کن.": {en:"The OpenVPN server rejected sign-in. Check the credentials, account status, or session limits."},
   "سرور OpenVPN تأیید اضافی خواست که این نسخه پشتیبانی نمی‌کند.": {en:"The OpenVPN server requested additional verification that this app does not support."},
   "گواهی HTTPS سرور SSTP قابل تأیید نیست.": {en:"The SSTP server certificate could not be verified."},

@@ -8,8 +8,8 @@ import AvaTrafficHistoryPanel from './AvaTrafficHistoryPanel';
 import AvaLiveTrafficPanel from './AvaLiveTrafficPanel';
 import {nativeCounter,localDelta,comparison,formatTrafficPercent,manualBytes,serverHeaderBytes,freshServerCounter,type Counter,type ServerCounter,type ServerRead,type ServerReadError} from './DebugTraffic';
 
-const bridges:Record<string,string>={xray:'AvaXray',wireguard:'AvaWireGuard',amneziawg:'AvaAmneziaWG',openvpn:'AvaOpenVpn',sstp:'AvaSstp',anyconnect:'AvaAnyConnect',mmdssh:'AvaMmdSsh'};
-const engineLabels:Record<string,string>={xray:'Xray',wireguard:'WireGuard',amneziawg:'AmneziaWG',openvpn:'OpenVPN',sstp:'SSTP',anyconnect:'AnyConnect',mmdssh:'SSH (Xray)',ikev2:'IKEv2',ssh:'SSH',dns:'Just DNS'};
+const bridges:Record<string,string>={xray:'AvaXray',wireguard:'AvaWireGuard',amneziawg:'AvaAmneziaWG',openvpn:'AvaOpenVpn',sstp:'AvaSstp',l2tp:'AvaL2tp',anyconnect:'AvaAnyConnect',mmdssh:'AvaMmdSsh'};
+const engineLabels:Record<string,string>={xray:'Xray',wireguard:'WireGuard',amneziawg:'AmneziaWG',openvpn:'OpenVPN',sstp:'SSTP',l2tp:'L2TP/IPsec',anyconnect:'AnyConnect',mmdssh:'SSH (Xray)',ikev2:'IKEv2',ssh:'SSH',dns:'Just DNS'};
 const peerEngine=(engine:string)=>engine==='wireguard'||engine==='amneziawg';
 type Bridge={trafficSnapshot?:()=>Promise<unknown>;rates?:()=>Promise<unknown>;metrics?:()=>Promise<unknown>;queryOrdinarySubscriptionUsage?:(url:string)=>Promise<string|null>};
 export async function readDebugCounter(engine:string):Promise<Counter|null>{

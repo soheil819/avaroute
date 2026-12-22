@@ -26,6 +26,7 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
   const brief: Record<ExtraEngine,string> = {
     openvpn:t("فایل .ovpn نوع TUN رو وارد کن. گواهی و کلیدها باید داخل فایل باشن و تأیید گواهی سرور فعال باشه."),
     amneziawg:t("فایل .conf سازگار با AmneziaWG رو وارد کن. پارامترهای مخصوص سرور باید در کانفیگ باشن."),
+    l2tp:t("برای اتصال L2TP/IPsec، کلید اشتراکی IPsec و اطلاعات ورود لازم است. اتصال بدون رمزنگاری مجاز نیست."),
     sstp:t("به سرور SSTP با گواهی معتبر وصل می‌شه."),
     ssh:t("این حالت تونل IP می‌سازه، نه پروکسی SOCKS. سرور باید از قبل برای TUN و مسیریابی تنظیم شده باشه."),
   };
@@ -157,14 +158,14 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
       } finally { storageLocked.current=false;if(live.current)setStorageBusy(false); }
     }
     try { await onConnect(matchingSecret ? [...args,'use-openvpn-saved'] : args); }
-    finally { if (live.current) setValues(v=>({...v,password:'',privateKey:'',config:id==='openvpn' ? args[0] : '',username:id==='openvpn'?args[1]:v.username})); }
+    finally { if (live.current) setValues(v=>({...v,password:'',psk:'',privateKey:'',config:id==='openvpn' ? args[0] : '',username:id==='openvpn'?args[1]:v.username})); }
   };
   const note = {color:palette.muted,lineHeight:22,textAlign:rtl?'right' as const:'left' as const};
   const field = (key:keyof ExtraInputs,label:string,opts:{secret?:boolean;multiple?:boolean;max?:number;number?:boolean}={}) => <View style={styles.group}>
     <Text style={note}>{label}</Text>
     <TextInput value={values[key]} onChangeText={value=>{
       if (storageLocked.current || importing.current) return;
-      setValues(v=>({...v,[key]:value,...(id==='openvpn' && (key==='config'||key==='username') && v[key]!==value ? {password:'',...(key==='config'?{username:''}:{})} : {})}));
+      setValues(v=>({...v,[key]:value,...(id==='l2tp'&&key==='host'&&v[key]!==value?{username:'',password:'',psk:''}:{}),...(id==='openvpn' && (key==='config'||key==='username') && v[key]!==value ? {password:'',...(key==='config'?{username:''}:{})} : {})}));
       setError('');setStorageMessage('');
     }}
       accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} importantForAutofill="no"
@@ -192,6 +193,7 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
       </> : field('config',t("متن کانفیگ"),{multiple:true,max:262144})}
     </> : field('host',id==='sstp'?t("آدرس HTTPS سرور SSTP"):t("نشانی سرور"))}
     {id!=='amneziawg' && field('username',id==='openvpn'?t("نام کاربری (در صورت نیاز)"):t("نام کاربری"),{max:256})}
+    {id==='l2tp'&&field('psk',t("کلید اشتراکی IPsec (PSK)"),{secret:true,max:1024})}
     {id==='ssh' ? <>
       {field('sshPort',t("پورت SSH (پیش‌فرض ۲۲)"),{number:true,max:5})}
       {field('hostKey',t("اثرانگشت SHA256 کلید سرور از منبع معتبر"),{max:52})}

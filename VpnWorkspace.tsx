@@ -45,7 +45,7 @@ type SetupOrigin = 'home' | 'add' | 'library' | 'protocols';
 const protocolHint: Record<Engine,string> = {
   xray: 'ساب، لینک تکی یا QR', anyconnect: 'آدرس سرور و اطلاعات ورود',
   wireguard: 'فایل، متن کانفیگ یا QR', ikev2: 'آدرس سرور و اطلاعات ورود',
-  openvpn: 'فایل یا متن .ovpn', sstp: 'آدرس HTTPS و اطلاعات ورود',
+  openvpn: 'فایل یا متن .ovpn', sstp: 'آدرس HTTPS و اطلاعات ورود', l2tp: 'آدرس سرور، اطلاعات ورود و PSK',
   amneziawg: 'فایل یا متن .conf', ssh: 'سرور SSH با تونل TUN',
 };
 export type Engine = 'wireguard' | 'ikev2' | 'xray' | 'anyconnect' | ExtraEngine;
@@ -90,7 +90,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
   if(args.length){
     if(row.kind==='SSH')return authorityLabel(`${args[0]}:${args[1]}`);
     if(row.kind==='OpenConnect'||row.kind==='SSTP')return authorityLabel(args[0]);
-    if(row.kind==='IKEv2')return authorityLabel(args[0],'500');
+    if(row.kind==='IKEv2'||row.kind==='L2TP/IPsec')return authorityLabel(args[0],'500');
     if(row.kind==='OpenVPN TCP'||row.kind==='OpenVPN UDP'){
       const remote=args[0].match(/^\s*remote\s+([^\s#;]+)(?:\s+(\d+))?/im);
       return remote?authorityLabel(`${remote[1]}${remote[2]?`:${remote[2]}`:''}`):undefined;
@@ -213,7 +213,7 @@ type ExtraBridge = {
   savedProfileSummary?():Promise<OpenVpnSummary|null>; connectStoredProfile?():Promise<boolean>;
 };
 const extraNative: Record<ExtraEngine, ExtraBridge | undefined> = {
-  openvpn:NativeModules.AvaOpenVpn, sstp:NativeModules.AvaSstp,
+  openvpn:NativeModules.AvaOpenVpn, sstp:NativeModules.AvaSstp, l2tp:NativeModules.AvaL2tp,
   amneziawg:NativeModules.AvaAmneziaWG, ssh:NativeModules.AvaSshVpn,
 };
 const initialStates=Object.fromEntries(runtimeEngineIds.map(id=>[id,'unknown'])) as Record<RuntimeEngine,Phase>;
@@ -243,6 +243,7 @@ const native = {
 const readMmdSshRates = () => native.mmdssh?.rates?.() ?? Promise.resolve(null);
 const readXrayRates = () => native.xray?.rates?.() ?? Promise.resolve(null);
 const readOpenVpnRates = () => native.openvpn?.rates?.() ?? Promise.resolve(null);
+const readL2tpRates = () => native.l2tp?.rates?.() ?? Promise.resolve(null);
 const readSstpRates = () => native.sstp?.rates?.() ?? Promise.resolve(null);
 const readAmneziaRates = () => native.amneziawg?.rates?.() ?? Promise.resolve(null);
 const readAnyConnectRates = () => native.anyconnect?.rates?.() ?? Promise.resolve(null);
@@ -268,6 +269,11 @@ const errors: Record<string, string> = {
   E_OVPN_TIMEOUT: 'مهلت اتصال OpenVPN تموم شد.',
   E_OVPN_CONSENT: 'اجازهٔ VPN داده نشد.',
   E_OVPN_TUN: 'مسیرهای اعلام‌شدهٔ OpenVPN یا رابط تونل پذیرفته نشد.',
+  E_L2TP_INPUT: 'آدرس سرور، نام کاربری، گذرواژه و PSK را بررسی کن.',
+  E_L2TP_CONSENT: 'اجازهٔ VPN داده نشد.',
+  E_L2TP_RUNTIME: 'اتصال رمزگذاری‌شدهٔ L2TP/IPsec برقرار نشد.',
+  E_L2TP_TIMEOUT: 'مهلت اتصال L2TP/IPsec تمام شد.',
+  E_L2TP_BUSY: 'یک درخواست L2TP/IPsec در جریان است.',
   E_SSTP_TLS: 'گواهی HTTPS سرور SSTP قابل تأیید نیست.',
   E_SSTP_AUTH: 'سرور SSTP اطلاعات ورود را نپذیرفت.',
   E_SSTP_NETWORK: 'دسترسی به سرور SSTP برقرار نشد.',
@@ -1281,7 +1287,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const history = useHomeRates(visible && screen === 'home' && isConnected && !pending,
     activeEngine === 'mmdssh' ? readMmdSshRates : activeEngine === 'xray' ? readXrayRates :
     activeEngine === 'anyconnect' ? readAnyConnectRates : activeEngine === 'openvpn' ? readOpenVpnRates :
-    activeEngine === 'sstp' ? readSstpRates : activeEngine === 'amneziawg' ? readAmneziaRates : undefined);
+    activeEngine === 'sstp' ? readSstpRates : activeEngine === 'l2tp' ? readL2tpRates : activeEngine === 'amneziawg' ? readAmneziaRates : undefined);
   const dashboardProfile = dnsLive ? undefined : mmdConnected?.target===currentEngine ? mmdConnected.row :
     nativeChoice?.row ?? (currentEngine==='xray'&&source==='subscription' ? rows[connectedEntry??selected??-1] : undefined);
   const singleProfile = currentEngine==='xray'&&source==='single'&&profile.trim()
@@ -1380,9 +1386,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const libraryEntries=screen==='library'&&source==='subscription'
     ? subscriptionRowsForDisplay(rows,cap,pickingProfile) : [];
   const libraryCounts=screen==='library'&&source==='subscription'
-    ? libraryEntries.reduce((stats,{row})=>({total:stats.total+Number(row.kind!=='INFO'),available:stats.available+Number(row.profile!==null)}),{total:0,available:0})
+    ? libraryEntries.reduce((stats,{row})=>({total:stats.total+Number(row.kind!=='INFO'),available:stats.available+Number(selectSubscriptionDefault([row],cap)!==null)}),{total:0,available:0})
     : {total:0,available:0};
-  const librarySelection=selected!==null&&rows[selected]?.profile!==null?subscriptionProtocolLabel(rows[selected].kind):null;
+  const librarySelectedIndex=selectedNative??selected;
+  const librarySelection=librarySelectedIndex!==null&&rows[librarySelectedIndex]?subscriptionProtocolLabel(rows[librarySelectedIndex].kind):null;
   const sortedLibraryRows=pickingProfile||screen==='library'
     ? [...libraryEntries].sort((a,b)=>sort==='name'?a.row.name.localeCompare(b.row.name):
       sort==='delay'?(delayFor(a.i)??Infinity)-(delayFor(b.i)??Infinity)||a.i-b.i:a.i-b.i).slice(0,visibleRows)

@@ -60,6 +60,7 @@ const rows: [string,string,string,string,string,string,string][] = [
 ['نام میزبان سرور','Server hostname','Sunucu ana makine adı','نومِ میزبانِ سرور','ناوی خانەخوێی سێرڤەر','Имя хоста сервера','服务器主机名'],
 ['ساب، لینک تکی یا QR','Subscription, single link, or QR','Abonelik, tek bağlantı veya QR','ساب، لینک تکی یا QR','ئابوونە، بەستەری تاک یان QR','Подписка, одна ссылка или QR','订阅、单条链接或二维码'],
 ['آدرس سرور و اطلاعات ورود','Server address and credentials','Sunucu adresi ve giriş bilgileri','نشونیِ سرور و اطلاعات ورود','ناونیشانی سێرڤەر و زانیاریی چوونەژوورەوە','Адрес сервера и данные входа','服务器地址和登录信息'],
+['آدرس سرور، اطلاعات ورود و PSK','Server address, credentials and PSK','Sunucu adresi, giriş bilgileri ve PSK','نشونی سرور، اطلاعات ورود و PSK','ناونیشانی سێرڤەر، زانیاری چوونەژوورەوە و PSK','Адрес сервера, данные входа и PSK','服务器地址、登录凭据和 PSK'],
 ['آدرس HTTPS و اطلاعات ورود','HTTPS address and credentials','HTTPS adresi ve giriş bilgileri','نشونی HTTPS و اطلاعات ورود','ناونیشانی HTTPS و زانیاریی چوونەژوورەوە','HTTPS-адрес и данные входа','HTTPS 地址和登录信息'],
 ['فایل، متن کانفیگ یا QR','File, config text, or QR','Dosya, yapılandırma metni veya QR','فایل، متنِ کانفیگ یا QR','پەڕگە، دەقی ڕێکخستن یان QR','Файл, текст конфигурации или QR','文件、配置文本或二维码'],
 ['فایل یا متن .ovpn','.ovpn file or text','.ovpn dosyası veya metni','فایل یا متن .ovpn','پەڕگە یان دەقی .ovpn','Файл или текст .ovpn','.ovpn 文件或文本'],

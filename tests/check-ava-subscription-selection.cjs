@@ -2,10 +2,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 const filename = require('node:path').resolve(__dirname, '../AvaSubscriptionSelection.ts');
+const extra={};
+require('node:vm').runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').resolve(__dirname, '../ExtraVpnProfiles.ts'), 'utf8'), {
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+}).outputText,{exports:extra});
 const exportsUnderTest = {};
 require('node:vm').runInNewContext(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-}).outputText, { exports: exportsUnderTest }, { filename });
+}).outputText, { exports: exportsUnderTest, require: n => n==='./ExtraVpnProfiles'?extra:undefined }, { filename });
 const { selectSubscriptionDefault: choose, subscriptionNativeEngine: map, parseSubscriptionNativeArgs: parse, subscriptionRowsForDisplay: display } = exportsUnderTest;
 const row = (kind, args) => ({ kind, name: kind, profile: null, nativeConfig: JSON.stringify(args) });
 const info = { kind: 'INFO', name: 'remaining volume', profile: null };
@@ -47,6 +51,7 @@ for (const [kind, engine, args] of [
   ['OpenVPN TCP', 'openvpn', ['client', '', '']],
   ['SSTP', 'sstp', ['https://vpn.example.test/', 'alice', 'fixture']],
   ['IKEv2', 'ikev2', ['vpn.example.test', 'alice', 'alice', 'fixture']],
+  ['L2TP/IPsec','l2tp',['vpn.example.test','alice','fixture','fixture PSK']],
 ]) {
   const valid = row(kind, args);
   assert.equal(choose([valid], { [engine]: true }).engine, engine);
@@ -57,7 +62,20 @@ assert.equal(choose([oc, ssh], cap).row, oc, 'fallback preserves source order');
 assert.equal(choose([xray, ssh], cap, { row: ssh }).row, ssh, 'keep a valid explicit native selection');
 
 assert.equal(map(ssh), 'mmdssh');
-assert.equal(map(unsupported), null);
+assert.equal(map(unsupported), 'l2tp');
+assert.equal(parse(unsupported),null);
+const l2tp=row('L2TP/IPsec',['vpn.example.test','alice','literal password ','literal PSK ']);
+assert.equal(choose([l2tp], {l2tp:true}).engine,'l2tp');
+assert.deepEqual(indexes(display([l2tp], {l2tp:false},false)),[0]);
+assert.deepEqual(indexes(display([l2tp], {l2tp:false},true)),[]);
+assert.equal(choose([{...l2tp,kind:'L2TP'}],{l2tp:true,xray:true}),null);
+for(const invalid of ['https://example.test','example.test:1701','2001:db8::1','999.1.1.1','a..b','user@host'])
+ assert.equal(parse(row('L2TP/IPsec',[invalid,'alice','pwd','psk'])),null);
+const manual={...extra.emptyExtraProfile,host:'vpn.example.test',username:'alice',password:' password ',psk:' psk '};
+assert.deepEqual(Array.from(extra.extraProfileArgs('l2tp',manual)),['vpn.example.test','alice',' password ',' psk ']);
+assert.equal(extra.extraProfileArgs('l2tp',{...manual,psk:''}),null);
+assert.equal(extra.extraProfileArgs('l2tp',{...manual,psk:'x\n'}),null);
+
 assert.equal(parse(bad), null);
 assert.equal(parse(malformed), null);
 assert.equal(parse(ssh)[1], '2020');

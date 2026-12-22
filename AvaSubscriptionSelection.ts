@@ -1,5 +1,7 @@
+import {validL2tpArgs} from './ExtraVpnProfiles';
+
 export type SubscriptionNativeEngine =
-  'mmdssh' | 'anyconnect' | 'sstp' | 'ikev2' | 'wireguard' | 'amneziawg' | 'openvpn';
+  'mmdssh' | 'anyconnect' | 'sstp' | 'l2tp' | 'ikev2' | 'wireguard' | 'amneziawg' | 'openvpn';
 
 export type SubscriptionSelectionEngine = 'xray' | SubscriptionNativeEngine;
 
@@ -22,6 +24,7 @@ export function subscriptionNativeEngine(row: SubscriptionSelectionRow): Subscri
     case 'SSH': return 'mmdssh';
     case 'OpenConnect': return 'anyconnect';
     case 'SSTP': return 'sstp';
+    case 'L2TP/IPsec': return 'l2tp';
     case 'IKEv2': return 'ikev2';
     case 'WireGuard': return 'wireguard';
     case 'AmneziaWG': return 'amneziawg';
@@ -37,17 +40,18 @@ export function parseSubscriptionNativeArgs(row: SubscriptionSelectionRow): stri
   let args: unknown;
   try { args = JSON.parse(row.nativeConfig); } catch { return null; }
   const size = engine === 'wireguard' || engine === 'amneziawg' ? 1 :
-    engine === 'ikev2' || engine === 'mmdssh' ? 4 : 3;
+    engine === 'ikev2' || engine === 'mmdssh' || engine === 'l2tp' ? 4 : 3;
   if (!Array.isArray(args) || args.length !== size ||
       !args.every((value): value is string => typeof value === 'string' && !value.includes('\0'))) return null;
   if (!args[0].trim()) return null;
   // OpenVPN may use certificate-only auth or prompt for credentials later.
   if (engine !== 'openvpn' && args.some(value => !value.trim())) return null;
+  if (engine === 'l2tp' && !validL2tpArgs(args)) return null;
   if (engine === 'mmdssh' && (!/^\d+$/.test(args[1]) || Number(args[1]) < 1 || Number(args[1]) > 65535)) return null;
   return args;
 }
 
-const unsupportedConnectionKind = (kind: string) => /^l2tp(?:[\s/+-]*ipsec)?$/i.test(kind.trim());
+const legacyL2tpKind = (kind: string) => /^l2tp(?:[\s/+-]*ipsec)?$/i.test(kind.trim());
 
 export function subscriptionRowsForDisplay<Row extends SubscriptionSelectionRow>(
   rows: readonly Row[],
@@ -56,7 +60,7 @@ export function subscriptionRowsForDisplay<Row extends SubscriptionSelectionRow>
 ): {row: Row; i: number}[] {
   return rows.map((row,i)=>({row,i})).filter(({row}) =>
     picker ? selectSubscriptionDefault([row], capabilities) !== null :
-      (!unsupportedConnectionKind(row.kind) || (!row.profile && !row.nativeConfig)));
+      (!legacyL2tpKind(row.kind) || !row.profile && (!row.nativeConfig || !!parseSubscriptionNativeArgs(row))));
 }
 
 export function selectSubscriptionDefault<Row extends SubscriptionSelectionRow>(
@@ -72,7 +76,7 @@ export function selectSubscriptionDefault<Row extends SubscriptionSelectionRow>(
   let sameIndex: Selection | null = null;
 
   rows.forEach((row, index) => {
-    if (unsupportedConnectionKind(row.kind)) return;
+    if (legacyL2tpKind(row.kind) && (row.kind!=='L2TP/IPsec'||row.profile)) return;
     const nativeEngine = subscriptionNativeEngine(row);
     const engine = nativeEngine
       ? capabilities[nativeEngine] && parseSubscriptionNativeArgs(row) ? nativeEngine : null
