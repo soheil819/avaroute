@@ -6,6 +6,7 @@ import type {AppLanguage} from './AppLanguage';
 import {formatLocale,isRtlLanguage} from './AppLanguage';
 import {Text} from './AvaText';
 import {ordinarySubscriptionUsage} from './OrdinarySubscriptionUsage';
+import {hwidErrorMessage,type HwidError} from './AvaHwidErrors';
 import {isAvaIssuedLink,queryAvaAccount,remainingAvaAccount,type AvaAccount} from './AvaServiceAccount';
 
 const art={
@@ -25,7 +26,7 @@ const copy:Record<AppLanguage,Copy>={
 };
 
 export default function AvaAccountStrip({url,language,palette,ordinary,translucent=true,enabled=true}:{
-  url:string;language:AppLanguage;palette:ActiveLayoutPalette;ordinary?:{header:string|null;checking:boolean;failed:boolean;checkedAt?:number|null};translucent?:boolean;enabled?:boolean;
+  url:string;language:AppLanguage;palette:ActiveLayoutPalette;ordinary?:{header:string|null;checking:boolean;failed:boolean;checkedAt?:number|null;hwidError?:HwidError|null};translucent?:boolean;enabled?:boolean;
 }){
   const [snapshot,setSnapshot]=React.useState<{key:string;account:AvaAccount|null;failed:boolean;checkedAt:number|null}|null>(null);
   const {width,fontScale,height}=useWindowDimensions();
@@ -126,6 +127,7 @@ export default function AvaAccountStrip({url,language,palette,ordinary,transluce
         {metric('time',time,days,remaining?.days===0?palette.danger:palette.ink)}
         {metric('data',data,bytes,ratio===0?palette.danger:palette.accent)}
       </View>}
+      {!!ordinary?.hwidError&&<Text accessibilityLiveRegion="polite" style={[styles.label,{color:palette.danger,textAlign:align}]}>{hwidErrorMessage(ordinary.hwidError,language)}</Text>}
       {!!checkedAt&&<Text style={[styles.label,{color:palette.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>
         {updatedLabel}: {new Date(checkedAt).toLocaleTimeString(formatLocale(language),{hour:'2-digit',minute:'2-digit'})}
       </Text>}

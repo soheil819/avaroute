@@ -3,7 +3,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const ts=require('typescript');
-const ex={};
+const ex={},hwid={};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../AvaHwidErrors.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:hwid,require:()=>({ui:(_lang,_fa,en)=>en})});
 let snapshot=null, deps, cleanup, listener, timer, timerMs;
 const AppState={currentState:'active',addEventListener(_,f){listener=f;return {remove(){listener=null;}}}};
 const pending=[];
@@ -14,7 +15,7 @@ const react={
 const NativeModules={AvaXray:{queryOrdinarySubscriptionUsage(url){return new Promise((resolve,reject)=>pending.push({url,resolve,reject}));}}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../useOrdinaryUsageRefresh.ts'),'utf8'),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}
-}).outputText,{exports:ex,require:n=>n==='react'?react:{NativeModules,AppState},Date,
+}).outputText,{exports:ex,require:n=>n==='react'?react:n==='./AvaHwidErrors'?hwid:{NativeModules,AppState},Date,
   setInterval:(fn,ms)=>{timer=fn;timerMs=ms;return 1;},clearInterval:()=>{timer=null;}});
 const render=ex.useOrdinaryUsageRefresh;
 const state=s=>{AppState.currentState=s;listener?.(s);};
@@ -45,6 +46,10 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   await tick();
   assert.equal(snapshot.header,'automatic');
   assert.equal(snapshot.failed,true,'retained values are identified as not fresh');
+  timer();pending.shift().reject({code:'E_HWID_LIMIT'});await tick();
+  assert.equal(snapshot.hwidError,'E_HWID_LIMIT');
+  assert.equal(snapshot.header,'automatic');
+  timer();pending.shift().resolve('recovered');await tick();assert.equal(snapshot.hwidError,null);
   state('background');state('active');
   const old=pending.shift();
   render('https://example.test/b',null);

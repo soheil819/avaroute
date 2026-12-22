@@ -57,6 +57,8 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // All VPN worker processes share the same private installation identity.
+    AvaSubscriptionIdentity.initialize(noBackupFilesDir, android.os.Build.VERSION.RELEASE, android.os.Build.MODEL)
     if (inVpnWorkerProcess()) return
     // Expo's runtime registration covers NORMAL only. A custom typeface lets React Native
     // derive every requested Android weight from the same B Yekan family.

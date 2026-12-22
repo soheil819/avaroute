@@ -16,6 +16,7 @@ import { getLatencyColors, getLatencyValueColor, getLayoutTokens, latencyToneFor
 import SharedSettings, {type ThemeSettingsProps} from './SharedSettings';
 import AvaAccountStrip from './AvaAccountStrip';
 import {AvaDebugPanel,useAvaDebug} from './AvaDebug';
+import {hwidErrorMessage} from './AvaHwidErrors';
 import {useOrdinaryUsageRefresh} from './useOrdinaryUsageRefresh';
 import {AvaAppUpdateBanner,AvaAppUpdateSettings,useAvaAppUpdates} from './AvaAppUpdates';
 import {isAvaIssuedLink,isAvaServiceLink,queryAvaSubscriptionUsername,type AvaImportResult} from './AvaServiceAccount';
@@ -716,7 +717,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       return {ok:true};
     } catch (reason) {
       const code = (reason as {code?: string})?.code || '';
-      const error=code==='E_MMD_DOWNLOAD'
+      const error=hwidErrorMessage(code,language)??(code==='E_MMD_DOWNLOAD'
         ?tx('برخی کانفیگ‌های MMD از سرور نرسیدند؛ فهرست قبلی دست‌نخورده ماند.',
             'Some MMD profiles did not download. Your previous profile list was kept.')
         : code==='E_SUB_UPSTREAM'
@@ -725,7 +726,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         : code==='E_SUB_NOT_FOUND'
         ?tx('لینک ساب در سرور در دسترس نیست؛ اعتبار یا فعال‌بودن اشتراک را بررسی کن.',
             'The subscription link is unavailable. Check that the subscription is active.')
-        :lookupError(code)||message(errors.E_SUB_NETWORK);
+        :lookupError(code)||message(errors.E_SUB_NETWORK));
       setError(error);
       return {ok:false,error};
     } finally { lock.current = false; setLoadingSub(false); }
@@ -1515,6 +1516,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       {screen==='add'&&!!native.xray&&<View style={styles.card}>
         <Text accessibilityRole="header" style={styles.cardTitle}>{tx('ورود سریع لینک','Quick link import')}</Text>
         <Text style={styles.note}>{tx('لینک ساب یا کانفیگ تکی رو اینجا بچسبون. نوع لینک خودکار تشخیص داده می‌شه.','Paste a subscription or a single-profile link. Its type is detected automatically.')}</Text>
+        <Text style={styles.note}>{tx('در دریافت اشتراک، یک شناسهٔ ثابت مخصوص همان سرور (HWID)، نوع سیستم‌عامل و مدل دستگاه ارسال می‌شود؛ نه سریال یا IMEI گوشی. لینک HTTPS امن‌تر است.','Subscription requests include a stable server-specific device ID (HWID), OS and device model, not the hardware serial or IMEI. Prefer HTTPS links.')}</Text>
         <Input label={tx('لینک یا متن کانفیگ','Link or profile text')} placeholder="http(s)://… / vless://…" value={quickInput} change={value=>{setQuickInput(value);setError('');setQrNotice(null);}}
           max={32768} editable={!inFlight} ltr submit={quickKind&&!inFlight?()=>void submitQuick():undefined}
           clearLabel={quickInput&&!inFlight?tx('پاک کردن','Clear'):undefined}

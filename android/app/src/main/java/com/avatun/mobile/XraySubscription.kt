@@ -62,6 +62,37 @@ internal object XraySubscription {
         }.execute()
     }
 
+    private fun Request.Builder.subscriptionIdentity(original:HttpUrl,target:HttpUrl):Request.Builder {
+        val headers=try{AvaSubscriptionIdentity.headers(original,target)}
+        catch(_:Exception){throw ImportError("E_HWID_STORAGE")}
+        headers.forEach { (name,value)->header(name,value) }
+        return this
+    }
+
+    /** Explicit denial signals are respected even on successful HTTP responses.
+     * Never retry without HWID, mutate the ID, or fetch other formats to bypass a device limit. */
+    private fun checkHwidResponse(response:Response) {
+        fun flag(name:String)=response.header(name)?.trim()?.let{it.equals("true",true)||it=="1"}==true
+        when {
+            flag("X-Hwid-Blocked")->throw ImportError("E_HWID_BLOCKED")
+            flag("X-Hwid-Max-Devices-Reached")->throw ImportError("E_HWID_LIMIT")
+            flag("X-Hwid-Not-Supported")->throw ImportError("E_HWID_REQUIRED")
+            !response.isSuccessful&&response.header("X-Hwid-Limit")?.trim()?.equals("true",true)==true->throw ImportError("E_HWID_LIMIT")
+        }
+        // PasarGuard v5.6.0 returns a bounded JSON detail with HTTP 403.
+        if(response.code==403&&response.header("Content-Type")?.substringBefore(';')?.trim()?.equals("application/json",true)==true){
+            val detail=runCatching {
+                val data=response.peekBody(4097).bytes()
+                if(data.size>4096)null else JSONObject(strictText(data)).optString("detail")
+            }.getOrNull()
+            when(detail?.trim()?.lowercase(java.util.Locale.ROOT)){
+                "device limit reached"->throw ImportError("E_HWID_LIMIT")
+                "hwid header required","hwid required"->throw ImportError("E_HWID_REQUIRED")
+                "device blocked"->throw ImportError("E_HWID_BLOCKED")
+            }
+        }
+    }
+
     data class Row(val name: String, val kind: String, val profile: String?, val nativeConfig: String? = null)
     class ImportError(val code: String) : Exception()
 
@@ -131,8 +162,10 @@ internal object XraySubscription {
                     .header("User-Agent", "avaTUN/1.4.2 (Android subscription client)")
                     .header("Accept", "text/plain, application/json")
                     .header("Cache-Control", "no-store")
+                    .subscriptionIdentity(original,url)
                     .build()
                 val next = executeSubscriptionRequest(request, if (usageOnly) ordinaryUsageClient else client).use { response ->
+                    checkHwidResponse(response)
                     if (response.code in setOf(301, 302, 303, 307, 308) && hop < 2) {
                         val target = response.header("Location")?.let(url::resolve)
                         val safeScheme = target?.isHttps == true || (target?.scheme=="http" && !original.isHttps)
@@ -203,10 +236,12 @@ internal object XraySubscription {
             .header("Accept", "text/plain, application/json")
             .header("Cache-Control", "no-store")
             .header("Connection", "close")
+            .subscriptionIdentity(link,link)
             .build()
         repeat(2) { attempt ->
             try {
                 avaDownloadClient.newCall(request).execute().use { response ->
+                    checkHwidResponse(response)
                     if (!response.isSuccessful) throw ImportError(when (response.code) {
                         404, 410 -> "E_SUB_NOT_FOUND"
                         429, 500, 502, 503, 504 -> "E_SUB_UPSTREAM"
@@ -235,18 +270,20 @@ internal object XraySubscription {
         throw ImportError("E_SUB_NETWORK")
     }
 
-    private fun readMmd(url:HttpUrl,accept:String,limit:Int,timeoutMillis:Long):String?{
+    private fun readMmd(origin:HttpUrl,url:HttpUrl,accept:String,limit:Int,timeoutMillis:Long):String?{
         val request=Request.Builder().url(url).header("Accept",accept)
             .header("User-Agent","Mozilla/5.0 (Android) AvaClient")
-            .header("Cache-Control","no-store").header("Connection","close").build()
+            .header("Cache-Control","no-store").header("Connection","close").subscriptionIdentity(origin,url).build()
         return try{
             executeSubscriptionRequest(request,avaDownloadClient,timeoutMillis).use{response->
+                    checkHwidResponse(response)
                     if(!response.isSuccessful)return null
                     val body=response.peekBody((limit+1).toLong()).bytes()
                     if(body.size>limit)return null
                     strictText(body)
                 }
-        }catch(_:Exception){null}
+        }catch(e:ImportError){if(e.code.startsWith("E_HWID_"))throw e else null}
+        catch(_:Exception){null}
     }
     private fun mmdLines(body:String):List<String>{
         val trimmed=body.trim().trimStart('\uFEFF')
@@ -271,7 +308,7 @@ internal object XraySubscription {
         if(!hasCarrier&&lines.none{it.startsWith("wireguard://")||it.startsWith("ssh://")}&&
             !(lines.isEmpty()&&(maybeHtml||link.encodedPath.substringBeforeLast('/').endsWith("/sub"))))return null
         val htmlLink=link.newBuilder().removeAllQueryParameters("html").removeAllQueryParameters("view").build()
-        val html=if(maybeHtml)raw else readMmd(htmlLink,"text/html",MAX_BODY,5000L)
+        val html=if(maybeHtml)raw else readMmd(link,htmlLink,"text/html",MAX_BODY,5000L)
         val page=html?.let { MmdSubscription.page(link,it) }
         if(page==null&&!hasCarrier)return null
         if(page==null&&hasCarrier)throw ImportError("E_MMD_DOWNLOAD")
@@ -281,7 +318,7 @@ internal object XraySubscription {
         val downloaded=page?.downloads.orEmpty().mapNotNull{download->
             val remain=TimeUnit.NANOSECONDS.toMillis(stop-System.nanoTime())
             if(remain<100)return@mapNotNull null
-            val config=readMmd(download.url,"application/octet-stream, text/plain",262144,remain.coerceAtMost(4000L))
+            val config=readMmd(link,download.url,"application/octet-stream, text/plain",262144,remain.coerceAtMost(4000L))
                 ?:return@mapNotNull null
             val profile=MmdSubscription.downloaded(download,config,parsedCards)?:return@mapNotNull null
             profile
@@ -314,7 +351,7 @@ internal object XraySubscription {
         val lines=mmdLines(raw)
         if (lines.none { it.startsWith("wireguard://",true) }) return null
         val htmlLink=link.newBuilder().removeAllQueryParameters("html").removeAllQueryParameters("view").build()
-        val html=readMmd(htmlLink,"text/html",MAX_BODY,5000L) ?: run {
+        val html=readMmd(link,htmlLink,"text/html",MAX_BODY,5000L) ?: run {
             android.util.Log.i("AvaSubImport","WG-Mate page unavailable")
             return null
         }
@@ -331,7 +368,7 @@ internal object XraySubscription {
             if(TimeUnit.NANOSECONDS.toMillis(stop-System.nanoTime())<100) break
             val target=link.newBuilder().encodedPath(path).query(null)
                 .apply { if(index>0)addQueryParameter("n",index.toString()) }.build()
-            val config=readMmd(target,"application/octet-stream, text/plain",262144,
+            val config=readMmd(link,target,"application/octet-stream, text/plain",262144,
                 TimeUnit.NANOSECONDS.toMillis(stop-System.nanoTime()).coerceAtMost(3500L)) ?: break
             if(!downloadedConfigs.add(config.hashCode())) break
             val imported=wgMateOpenVpn(config,index) ?: continue
@@ -447,14 +484,14 @@ internal object XraySubscription {
             if(remaining<=0)throw ImportError("E_PANEL_TIMEOUT")
             return minOf(maxMillis,remaining)
         }
-        val info=readMmd(infoUrl,"application/json",MAX_BODY,remainingTimeout(5000L))?.let {
+        val info=readMmd(link,infoUrl,"application/json",MAX_BODY,remainingTimeout(5000L))?.let {
             runCatching { JSONObject(it) }.getOrNull()
         } ?: throw ImportError("E_PANEL_INFO")
         val nativeProfiles=panelNativeVpnRows(info,panelBaseName)
         rows+=nativeProfiles
         android.util.Log.i("AvaSubImport","Panel VPN file profiles=${nativeProfiles.size}")
         val token=link.pathSegments.last()
-        val page=readMmd(link,"text/html",MAX_BODY,remainingTimeout(6000L))
+        val page=readMmd(link,link,"text/html",MAX_BODY,remainingTimeout(6000L))
             ?: throw ImportError("E_PANEL_PAGE")
         run {
             val pageBase=link.newBuilder().encodedPath(link.encodedPath.trimEnd('/')+"/").query(null).build()
@@ -472,7 +509,7 @@ internal object XraySubscription {
             }.distinctBy { it.second.first.encodedPath }.take(24).toList()
             for((folder,payload) in endpoints) {
                 val (url,filename)=payload
-                val config=readMmd(url,"application/octet-stream, text/plain",262144,remainingTimeout(5000L))
+                val config=readMmd(link,url,"application/octet-stream, text/plain",262144,remainingTimeout(5000L))
                     ?: throw ImportError("E_PANEL_DOWNLOAD")
                 when(folder) {
                     "ov" -> panelOpenVpn(config,filename,panelBaseName)?.let(rows::add)
@@ -601,18 +638,18 @@ internal object XraySubscription {
 
     private fun rebeccaImport(link: HttpUrl, raw: String): List<Row>? {
         val infoUrl = RebeccaSubscription.infoUrl(link) ?: return null
-        val info = readMmd(infoUrl, "application/json", MAX_BODY, 4000L) ?: return null
+        val info = readMmd(link,infoUrl, "application/json", MAX_BODY, 4000L) ?: return null
         val stop = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
         val native = RebeccaSubscription.profiles(link, info) { url ->
             val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
-            if (remaining < 100) null else readMmd(url, "application/octet-stream, text/plain", 131072, remaining.coerceAtMost(4000L))
+            if (remaining < 100) null else readMmd(link,url, "application/octet-stream, text/plain", 131072, remaining.coerceAtMost(4000L))
         } ?: return null
         val hasPinnedHysteria = mmdLines(raw).any { Hysteria2Profile.pinnedRebeccaLink(it) != null }
         val xrayExport = if (hasPinnedHysteria) {
             val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
             if (remaining < 100) null else {
                 val url = infoUrl.newBuilder().encodedPath(link.encodedPath.trimEnd('/') + "/v2ray-json").build()
-                readMmd(url, "application/json", MAX_BODY, remaining.coerceAtMost(3500L))
+                readMmd(link,url, "application/json", MAX_BODY, remaining.coerceAtMost(3500L))
             }
         } else null
         val pinned = xrayExport?.let(::rebeccaPinnedProfiles).orEmpty()
