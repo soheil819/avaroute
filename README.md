@@ -6,10 +6,9 @@
 
 AvaRoute (formerly Avaclient) is an open-source Android VPN and proxy client with per-app split tunneling, a built-in SOCKS5 and HTTP proxy, and optional mobile management for [AvaMeshSystem](https://github.com/soheil819/avameshsystem). Use your own VPN or proxy configuration, or sign in to a compatible AvaMeshSystem panel you operate. No VPN accounts, subscriptions, or relay servers are included.
 
-## Development preview
+## What’s new in 1.6.21
 
-This branch contains unreleased changes. The public download links still point
-to the latest published release, not to this development build.
+AvaRoute 1.6.21 includes the following updates. L2TP/IPsec remains experimental.
 
 - [Debug and traffic monitoring](DEBUG-TRAFFIC.md): live and 60-day local history, matched phone/server charts and percentage differences, custom date ranges and [manual server usage](MANUAL-TRAFFIC.md). Server comparison requires matching observations; it is not a billing audit.
 - [Subscription HWID](HWID.md): a stable pseudonymous installation ID scoped to the subscription server; no IMEI, serial or Android ID.
@@ -24,7 +23,7 @@ to the latest published release, not to this development build.
 | **WireGuard and AmneziaWG** | Separate native engines for their respective configuration files. Use the profile that matches the server. |
 | **OpenVPN** | Compatible self-contained TUN `.ovpn` profiles. TAP is not supported. |
 | **AnyConnect via OpenConnect** | Compatible Cisco AnyConnect gateways using CSTP over HTTPS. This client does not use Cisco's SDK; browser SSO and client-certificate login are not supported. |
-| **IKEv2/IPsec** | Android's native IKEv2 support with EAP-MSCHAPv2 and standard certificate validation, on supported devices. L2TP/IPsec is a separate experimental engine in this branch. |
+| **IKEv2/IPsec** | Android's native IKEv2 support with EAP-MSCHAPv2 and standard certificate validation, on supported devices. L2TP/IPsec is a separate experimental engine. |
 | **SSTP** | SSTP over TLS with certificate validation. |
 | **SSH VPN** | IP tunneling via OpenSSH TUN with SSH host-key verification. Compatible MMD subscriptions can also supply a separate SSH connection type. |
 

@@ -1,0 +1,1 @@
+Live traffic comparison and 60-day history, custom ranges, manual server usage, percentage differences, automatic subscription status and privacy-preserving HWID. Improved OpenVPN import and Latin digits in links. Experimental rootless L2TP/IPsec with MMD and Rebecca import; live gateway connection not yet verified.

@@ -2,6 +2,8 @@ import {formatLocale, type AppLanguage} from './AppLanguage';
 
 // FA is the source key, followed by EN, TR, RU, ZH, Northern Lori, and Mukriyani Sorani.
 const catalog = {
+  "موتور L2TP/IPsec آزمایشی است. اتصال به همهٔ سرورها هنوز تأیید نشده.":["L2TP/IPsec is experimental; connection to all gateways has not been verified.","L2TP/IPsec deneyseldir; tüm ağ geçitlerine bağlantı doğrulanmamıştır.","L2TP/IPsec является экспериментальным; подключение ко всем шлюзам не подтверждено.","L2TP/IPsec 仍处于实验阶段，尚未验证所有网关的连接。","موتور L2TP/IPsec آزمایشیه؛ وصل شدن به همه سرورها هنوز تأیید نیس.","L2TP/IPsec تاقیکردنەوەییە؛ پەیوەندی بە هەموو دەروازەکان پشتڕاست نەکراوەتەوە."],
+
   "برای اتصال L2TP/IPsec، کلید اشتراکی IPsec و اطلاعات ورود لازم است. اتصال بدون رمزنگاری مجاز نیست.":["L2TP/IPsec needs the shared IPsec key and login credentials. Unencrypted connections are not allowed.","L2TP/IPsec için paylaşılan IPsec anahtarı ve giriş bilgileri gerekir. Şifrelenmemiş bağlantılara izin verilmez.","Для L2TP/IPsec нужны общий ключ IPsec и данные входа. Незашифрованные подключения запрещены.","L2TP/IPsec 需要 IPsec 预共享密钥和登录凭据。不允许未加密连接。","واسه L2TP/IPsec کلید مشترک IPsec و اطلاعات ورود لازمه؛ اتصال بی رمزنگاری مجاز نیس.","L2TP/IPsec پێویستی بە کلیلی هاوبەشی IPsec و زانیاری چوونەژوورەوە هەیە. پەیوەندی بێ شفرەکردن ڕێگەپێدراو نییە."],
   "کلید اشتراکی IPsec (PSK)":["IPsec pre-shared key (PSK)","IPsec önceden paylaşılan anahtar (PSK)","Общий ключ IPsec (PSK)","IPsec 预共享密钥 (PSK)","کلید مشترک IPsec (PSK)","کلیلی هاوبەشی IPsec (PSK)"],
 

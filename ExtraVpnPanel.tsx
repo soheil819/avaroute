@@ -184,6 +184,7 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
   const conf = id==='amneziawg'||id==='openvpn';
   return <View style={styles.group}>
     {(id!=='openvpn' || !values.config) && <Text style={note}>{brief[id]}</Text>}
+    {id==='l2tp'&&<Text style={[note,{color:palette.muted}]}>{t("موتور L2TP/IPsec آزمایشی است. اتصال به همهٔ سرورها هنوز تأیید نشده.")}</Text>}
     {conf ? <>
       {filePicker && button(pickBusy?t("در حال خواندن فایل…"):t("وارد کردن فایل کانفیگ"),()=>void choose())}
       {id==='openvpn' ? <>

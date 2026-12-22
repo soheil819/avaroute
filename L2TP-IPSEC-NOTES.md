@@ -1,7 +1,7 @@
 # L2TP/IPsec (IKEv1): experimental implementation, real gateway validation pending
 
 AvaRoute now has an app-owned, rootless L2TP/IPsec implementation in the
-experimental branch. This does **not** make the feature release-ready.
+1.6.21 release as an **experimental** feature. This does not constitute a verified real-gateway connection.
 
 - Core: [Flo354/L2TP-IPSec-VPN-for-Android](https://github.com/Flo354/L2TP-IPSec-VPN-for-Android/tree/33370f7bf2a1ba5119c8107a08961d9949b0d0c2)
   (MIT), pinned to `33370f7bf2a1ba5119c8107a08961d9949b0d0c2`. Only the

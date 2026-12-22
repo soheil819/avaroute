@@ -45,7 +45,7 @@ type SetupOrigin = 'home' | 'add' | 'library' | 'protocols';
 const protocolHint: Record<Engine,string> = {
   xray: 'ساب، لینک تکی یا QR', anyconnect: 'آدرس سرور و اطلاعات ورود',
   wireguard: 'فایل، متن کانفیگ یا QR', ikev2: 'آدرس سرور و اطلاعات ورود',
-  openvpn: 'فایل یا متن .ovpn', sstp: 'آدرس HTTPS و اطلاعات ورود', l2tp: 'آدرس سرور، اطلاعات ورود و PSK',
+  openvpn: 'فایل یا متن .ovpn', sstp: 'آدرس HTTPS و اطلاعات ورود', l2tp: 'آزمایشی · آدرس سرور، اطلاعات ورود و PSK',
   amneziawg: 'فایل یا متن .conf', ssh: 'سرور SSH با تونل TUN',
 };
 export type Engine = 'wireguard' | 'ikev2' | 'xray' | 'anyconnect' | ExtraEngine;
