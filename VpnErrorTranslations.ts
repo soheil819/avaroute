@@ -1,6 +1,13 @@
 import type {AppLanguage} from './AppLanguage';
 
 export const vpnErrorTranslations: Record<string, Partial<Record<Exclude<AppLanguage,'fa'>,string>>> = {
+  "دسترسی به سرور L2TP/IPsec برقرار نشد.": {en:"The L2TP/IPsec server could not be reached."},
+  "سرور با تنظیمات رمزنگاری مجاز L2TP/IPsec موافقت نکرد.": {en:"The server did not agree to the allowed L2TP/IPsec encryption settings."},
+  "احراز هویت IPsec یا PPP تأیید نشد.": {en:"IPsec or PPP authentication was not verified."},
+  "کانال رمزگذاری‌شدهٔ L2TP/IPsec قابل تأیید نیست.": {en:"The encrypted L2TP/IPsec channel could not be verified."},
+  "آغاز موتور L2TP/IPsec ناموفق بود.": {en:"The L2TP/IPsec engine could not start."},
+  "مذاکرهٔ L2TP/IPsec کامل نشد.": {en:"L2TP/IPsec negotiation did not complete."},
+
   "آدرس سرور، نام کاربری، گذرواژه و PSK را بررسی کن.": {en:"Check the server address, username, password and PSK."},
   "اتصال رمزگذاری‌شدهٔ L2TP/IPsec برقرار نشد.": {en:"The encrypted L2TP/IPsec connection could not be established."},
   "مهلت اتصال L2TP/IPsec تمام شد.": {en:"L2TP/IPsec connection timed out."},
