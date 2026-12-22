@@ -14,6 +14,10 @@ verified sample. No server delta is calculated for incomplete runs.
 - WireGuard and AmneziaWG use native cumulative peer transfer statistics.
 - OpenVPN, AnyConnect, SSTP and MMD SSH expose cumulative native counters from
   existing rate-sampling paths; samples may lag the UI by a few seconds.
+- Experimental L2TP/IPsec counts successful inner IPv4 packet bytes from the
+  native TUN path; this excludes outer ESP/UDP overhead. The local synthetic
+  round-trip and counter tests passed; the live gateway connection remains
+  unverified. See [L2TP/IPsec notes](L2TP-IPSEC-NOTES.md).
 - Platform IKEv2, standalone SSH TUN and Just DNS do not yet expose reliable
   per-engine totals; the UI reports unavailable instead of estimating.
 - If the account is known from an in-app subscription connection, Start and
