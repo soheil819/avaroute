@@ -77,6 +77,7 @@ public class MixedCheck {
   static boolean foreign=false;
   static int blocked=0;
   static int used=10;
+  static String expectedHwid=null;
   static void need(boolean b,String why){if(!b)throw new AssertionError(why);}
   static String card(String kind,int p){
     return "trojan://synthetic-password@"+host+":"+p+"#fixture-"+kind.replace("/","%2F")+"%20user=synthetic%20pass=synthetic-password";
@@ -88,6 +89,10 @@ public class MixedCheck {
   }
   static void handler(HttpExchange e)throws IOException{
     String base="https://"+e.getRequestHeaders().getFirst("Host");
+    if(expectedHwid!=null){
+      need(expectedHwid.equals(e.getRequestHeaders().getFirst("X-HWID")),"Same scoped HWID on TLS import, usage, native file and wrapper requests");
+      need("Android".equals(e.getRequestHeaders().getFirst("X-Device-OS")),"Standard OS header");
+    }
     String route=e.getRequestURI().getPath(), accept=e.getRequestHeaders().getFirst("Accept");
     if(route.equals("/cross-host")||route.equals("/downgrade")){
       e.getResponseHeaders().set("Location",route.equals("/cross-host")
@@ -170,6 +175,12 @@ public class MixedCheck {
       }finally{s.stop(0);}
     }
     String link="https://127.0.0.1:"+s.getAddress().getPort()+path;
+    File identityDir=new File(new File(args[0]).getParentFile(),"fixture-identity");
+    need(identityDir.isDirectory()||identityDir.mkdir(),"Private fixture identity directory");
+    com.avatun.mobile.AvaSubscriptionIdentity.INSTANCE.initialize(identityDir,"14","Fixture Test");
+    okhttp3.HttpUrl original=okhttp3.HttpUrl.get(link);
+    expectedHwid=com.avatun.mobile.AvaSubscriptionIdentity.INSTANCE.headers(original,original).get("X-HWID");
+    need(expectedHwid!=null,"Fixture HWID generated");
     try{
       if(args.length>1){
         try{

@@ -94,7 +94,14 @@ public class HwidCheck {
       expect(base+"/limit","E_HWID_LIMIT");expect(base+"/blocked","E_HWID_BLOCKED");expect(base+"/missing","E_HWID_REQUIRED");
       expect(base+"/pasar-limit","E_HWID_LIMIT");expect(base+"/pasar-required","E_HWID_REQUIRED");expect(base+"/pasar-other","E_SUB_HTTP");
       need(requests.get()==before+6,"No retries or fallback on explicit HWID denial");
-      System.out.println("HWID integration: stable per-provider ID, real HTTP headers, redirect guard, standard denial flags, PasarGuard details, no retry PASS");
+      AvaSubscriptionIdentity.INSTANCE.initialize(other,"14","Other");
+      Path seed=root.toPath().resolve("ava-subscription-hwid.key");
+      Files.write(seed,new byte[]{1,2,3});
+      AvaSubscriptionIdentity.INSTANCE.initialize(root,"15","Updated Model");
+      before=requests.get();
+      expect(base+"/usage","E_HWID_STORAGE");
+      need(requests.get()==before&&Files.size(seed)==3,"Damaged seed never silently rotates or sends a new identity");
+      System.out.println("HWID integration: stable per-provider ID, real HTTP headers, redirect guard, standard denial flags, PasarGuard details, damaged-seed fail closed, no retry PASS");
     }finally{server.stop(0);foreign.stop(0);}
   }
 }
