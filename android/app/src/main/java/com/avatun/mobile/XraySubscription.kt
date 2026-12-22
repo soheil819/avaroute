@@ -329,7 +329,10 @@ internal object XraySubscription {
             if(card!=null){
                 if(card in replacedCarriers)return@mapIndexedNotNull null
                 val id=card.kind+"|"+card.host.lowercase()+"|"+card.port+"|"+card.user
-                return@mapIndexedNotNull if(seen.add(id))nativeRow(MmdSubscription.local(card))else null
+                val verifiedL2tp=link.isHttps&&page!=null&&card.kind=="L2TP/IPsec"&&
+                    parsedCards.filter { it.kind==card.kind&&it.host.equals(card.host,true)&&it.port==card.port&&it.user==card.user }
+                        .map { it.pass to it.l2tpPsk }.distinct().size==1
+                return@mapIndexedNotNull if(seen.add(id))nativeRow(MmdSubscription.local(card,verifiedL2tp=verifiedL2tp))else null
             }
             if(page!=null&&line.startsWith("wireguard://"))return@mapIndexedNotNull null
             MmdSubscription.carrierLabel(line)?.let{ label->
@@ -679,6 +682,7 @@ internal object XraySubscription {
 
     fun isShareLink(text: String): Boolean {
         if (text.length !in 10..XrayIpc.MAX_CONFIG || text.any(Char::isWhitespace)) return false
+        if (MmdSubscription.carrierLabel(text)=="L2TP/IPsec") return false
         if (MasqueProfile.isLink(text)) return MasqueProfile.fromLink(text) != null
         if (Hysteria2Profile.normalizeLink(text) != null) return Hysteria2Profile.safeLink(text)
         return scheme.find(text)?.value?.removeSuffix("://") in shareKinds
@@ -724,6 +728,9 @@ internal object XraySubscription {
     }
 
     private fun linkRow(link: String, number: Int): Row? {
+        // A descriptive L2TP card is not a valid Trojan runtime profile. Without
+        // the verified MMD source, keep only the protocol label, never its secret.
+        if(MmdSubscription.carrierLabel(link)=="L2TP/IPsec")return Row("L2TP/IPsec","L2TP/IPsec",null)
         if (link.startsWith("wireguard://", true)) {
             val profile = WireGuardSubscriptionLink.parse(link, number) ?: return null
             return Row(profile.name, "WireGuard", null, JSONArray().put(profile.config).toString())

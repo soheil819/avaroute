@@ -18,7 +18,7 @@ internal object MmdSubscription {
     private val awgFields=Regex("(?im)^\\s*(Jc|H1|H2|H3|H4)\\s*=")
     private val remotes=Regex("""(?im)^\s*remote\s+([^\s#;]+)\s+(\d{1,5})(?:\s|$)""")
     data class Download(val url:HttpUrl,val key:String)
-    data class Card(val kind:String,val host:String,val port:Int,val user:String,val pass:String?,val specialAuth:Boolean)
+    data class Card(val kind:String,val host:String,val port:Int,val user:String,val pass:String?,val specialAuth:Boolean,val l2tpPsk:String?=null)
     data class Profile(val kind:String,val title:String,val args:List<String>?,val carrier:Card?=null)
     data class Page(val downloads:List<Download>)
 
@@ -56,6 +56,33 @@ internal object MmdSubscription {
         "l2tp","l2tp/ipsec"->"L2TP/IPsec";"pptp"->"PPTP";"ssh"->"SSH";"wireguard"->"WireGuard";"amneziawg"->"AmneziaWG";else->""
     }
     private fun safe(s:String,max:Int)=s.isNotEmpty()&&s.length<=max&&!controls.containsMatchIn(s)
+    /** Shared constraints with AvaL2tp and the manual setup: an IPv4 or ASCII DNS
+     * host only; exact literal credentials; no invisible/control characters. */
+    internal fun validL2tpArgs(host:String,user:String,password:String,psk:String):List<String>? {
+        if(host.length>253||!host.split('.').all { it.matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")) })return null
+        if(host.matches(Regex("[0-9]+(?:\\.[0-9]+){3}"))&&host.split('.').any{
+                it.toIntOrNull()?.let { n->n>255 }!=false || it.length>1&&it.startsWith('0') })return null
+        fun literal(value:String,max:Int)=safe(value,max)&&value.isNotBlank()
+        return if(literal(user,256)&&literal(password,1024)&&literal(psk,1024))listOf(host,user,password,psk) else null
+    }
+
+    /** The exporter uses literal user=, pass= and psk= fields in an escaped
+     * human-readable Trojan carrier. Verify the password against userinfo;
+     * accept only an unambiguous single credential field. MMD's default -ieo
+     * formatter can append traffic/duration after its generated 16-char key.
+     * Custom separators or freeform suffixes are intentionally not guessed. */
+    private fun l2tpPsk(tail:String,user:String,password:String):String? {
+        val prefix=Regex("(?i)^L2TP(?:/IPsec)?\\s+user=").find(tail)?.value?:return null
+        val start=prefix+user+" pass="+password+" psk="
+        if(!tail.startsWith(start))return null
+        val value=tail.removePrefix(start)
+        // Generated keys are alphanumeric. For a terminal custom key allow an
+        // exact non-whitespace token without remark separators or delimiters.
+        if(value.matches(Regex("[A-Za-z0-9_+.~!@%*()=:]{1,1024}")))return value
+        val withInfo=Regex("^([A-Za-z0-9]{16})(?:-[0-9]+(?:\\.[0-9]+)?[ ]*[KMGTPE]?B📊)?(?:-[0-9]+[DHM](?:,[0-9]+[HM])?⏳)?$").matchEntire(value)
+        return withInfo?.groupValues?.get(1)
+    }
+
     fun carrierLabel(line:String):String?{
         if(!line.startsWith("trojan://")||line.length>8192)return null
         val uri=runCatching{URI(line)}.getOrNull()?:return null
@@ -75,7 +102,7 @@ internal object MmdSubscription {
         val match=detail.find(fragment)?:return null
         val proto=kind(match.groupValues[1])
         val rawUser=match.groupValues[2]
-        val tail=fragment.substring(match.range.first)
+        val tail=fragment.substring(match.range.first+match.value.indexOf(match.groupValues[1]))
         val marker=" pass=$secret"
         val explicitPass=tail.indexOf(marker)
         val after=if(explicitPass>=0)tail.getOrNull(explicitPass+marker.length) else null
@@ -85,7 +112,8 @@ internal object MmdSubscription {
                 !rawUser[secret.length].isLetterOrDigit()))secret else return null
         if(!safe(user,256)||user.any(Char::isWhitespace))return null
         val psk=Regex("""(?:^|\s)psk=""").containsMatchIn(tail)
-        return Card(proto,host,uri.port,user,if(hasPass)secret else null,psk)
+        val l2tpKey=if(proto=="L2TP/IPsec"&&hasPass&&detail.findAll(fragment).count()==1)l2tpPsk(tail,user,secret) else null
+        return Card(proto,host,uri.port,user,if(hasPass)secret else null,psk,l2tpKey)
     }
 
     fun legacySsh(line:String):Card?{
@@ -106,9 +134,11 @@ internal object MmdSubscription {
     private fun endpoint(c:Card,https:Boolean):String=if(https)
         HttpUrl.Builder().scheme("https").host(c.host).port(c.port).build().toString()
         else c.host
-    fun local(c:Card):Profile{
+    fun local(c:Card,verifiedL2tp:Boolean=false):Profile{
         val password=c.pass
-        val args=if(password==null||c.specialAuth)null else when(c.kind){
+        val args=if(c.kind=="L2TP/IPsec") {
+            if(verifiedL2tp&&c.port==1701&&password!=null&&c.l2tpPsk!=null)validL2tpArgs(c.host,c.user,password,c.l2tpPsk) else null
+        } else if(password==null||c.specialAuth)null else when(c.kind){
             "OpenConnect","SSTP"->listOf(endpoint(c,true),c.user,password)
             "SSH"->listOf(endpoint(c,false),c.port.toString(),c.user,password)
             "IKEv2"->if(c.port==500)listOf(endpoint(c,false),c.user,c.user,password) else null

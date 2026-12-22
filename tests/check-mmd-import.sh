@@ -12,7 +12,7 @@ for spec in 'com.squareup.okhttp3/okhttp/4.9.2:okhttp-4.9.2.jar' 'com.squareup.o
 done
 d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
-classes="$PWD/android/app/build/tmp/kotlin-classes/release"
+classes="${AVA_TEST_CLASSES:-$PWD/android/app/build/tmp/kotlin-classes/release}"
 cp="$d:$classes:$(IFS=:;echo "${arr[*]}"):${ANDROID_HOME:?}/platforms/android-36/android.jar"
 wireguard=$(find "$PWD/android/vendor-maven/com/wireguard" -name 'tunnel-*.aar' -print | head -1)
 if [ -n "$wireguard" ]; then
@@ -115,7 +115,11 @@ public class MixedCheck {
           {"host_tag":"bad","remark":"Rejected foreign URL"}]},
           "wireguard":{"profiles":[{"remark":"Rebecca WG"}]},
           "ikev2":[{"protocol":"ikev2","auth_mode":"password","server":"vpn.example.test","port":500,"username":"fixture","password":"testing","remark":"Rebecca IKE"}],
-          "l2tp":[{"remark":"Rebecca L2TP","password":"no-store"}],
+          "l2tp":[{"server":"vpn.example.test","address":"vpn.example.test","port":1701,"ike_port":500,"natt_port":4500,"tunnel_port":1702,"username":"fixture user","password":" literal + pass ","ipsec_psk":" literal psK ","remark":"Rebecca L2TP"},
+                    {"remark":"Rebecca L2TP incomplete","password":"no-store"},
+                    {"server":"vpn.example.test","address":"other.example.test","port":1701,"ike_port":500,"natt_port":4500,"username":"fixture","password":"testing","ipsec_psk":"secret","remark":"Rebecca L2TP ambiguous"},
+                    {"server":"vpn.example.test","port":1701,"ike_port":500,"natt_port":4600,"username":"fixture","password":"testing","ipsec_psk":"secret","remark":"Rebecca L2TP nonstandard port"},
+                    {"server":"vpn.example.test","port":1701,"ike_port":500,"natt_port":4500,"username":"fixture","password":"testing","ipsec_psk":"secret","ipsec_enable":false,"remark":"L2TP secret"}],
           "anyconnect":[{"protocol":"anyconnect","auth_mode":"password","server":"vpn.example.test","port":444,"username":"fixture","password":"testing","remark":"Rebecca Cisco"}]}
         """);
       doc.getJSONObject("wireguard").getJSONArray("profiles").getJSONObject(0).put("link",wgUri);
@@ -144,6 +148,10 @@ public class MixedCheck {
     }else if(route.equals(path)){
       e.getResponseHeaders().set("Subscription-Userinfo","upload=10; download=20; total=100; expire=0; unrelated=ignore");
       send(e,200,data64(String.join("\n",card("OpenConnect",2083),card("OpenVPN",2082),card("L2TP/IPsec",2095),
+        "trojan://p%2Ba%20ss@"+host+":1701#panel-fixture-L2TP%2FIPsec%20user=fixture%20pass=p%2Ba%20ss%20psk=Ab12Cd34Ef56Gh78-12.5%20GB%F0%9F%93%8A-8D%2C4H%E2%8F%B3",
+        "trojan://test@other.example.test:1701#L2TP%2FIPsec%20user=fixture%20pass=test%20psk=key%20psk=ambiguous",
+        "trojan://bad@conflict.example.test:1701#L2TP%2FIPsec%20user=fixture%20pass=bad%20psk=k1",
+        "trojan://bad@conflict.example.test:1701#L2TP%2FIPsec%20user=fixture%20pass=bad%20psk=k2",
         card("SSTP",587),card("IKEv2",500),card("WireGuard",2222),card("AmneziaWG",2086),card("SSH",2020),"ssh://"+data64("synthetic:synthetic-password@"+host+":2020")+"#ssh",
         "trojan://synthetic-password@"+host+":443?security=tls#Real%20Trojan",
         "trojan://ordinary@"+host+":8443#Ordinary%20Trojan")));
@@ -272,8 +280,8 @@ public class MixedCheck {
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
       need(rbRows.stream().map(XraySubscription.Row::getKind).toList().equals(
-        List.of("WireGuard","VLESS","MASQUE","HYSTERIA2","HYSTERIA2","IKEv2","OpenConnect","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both feeds and no duplicate WG");
-      need(rbRows.get(2).getProfile()==null&&rbRows.get(7).getNativeConfig()==null,"Unavailable protocols are metadata only");
+        List.of("WireGuard","VLESS","MASQUE","HYSTERIA2","HYSTERIA2","IKEv2","OpenConnect","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both feeds and no duplicate WG");
+      need(rbRows.get(2).getProfile()==null&&rbRows.subList(8,12).stream().allMatch(r->r.getNativeConfig()==null)&&!rbRows.get(11).getName().contains("secret"),"Unavailable protocols are metadata only");
       need(rbRows.get(3).getProfile()!=null&&rbRows.get(3).getProfile().contains(rebeccaPin)&&
         rbRows.get(3).getProfile().contains("\"allowInsecure\":false"),"Panel Xray export supplies matched certificate pin");
       need(rbRows.get(4).getProfile()==null,"Different raw pin is not matched");
@@ -281,9 +289,11 @@ public class MixedCheck {
         "An ordinary raw link does not translate Hysteria pin to Xray pin");
       need(rbRows.get(5).getNativeConfig().contains("vpn.example.test"),"IKEv2 keeps verified identity");
       need(rbRows.get(6).getNativeConfig().contains("vpn.example.test:444"),"AnyConnect port honored");
-      need(rbRows.get(8).getNativeConfig().contains("testing")&&!rbRows.get(8).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
-      need(rbRows.get(9).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
-      System.out.println("Rebecca both feeds, WireGuard dedupe, unsupported protocol metadata and HTTPS host guards passed");
+      var rbL2tp=new org.json.JSONArray(rbRows.get(7).getNativeConfig());
+      need(rbL2tp.length()==4&&rbL2tp.getString(0).equals("vpn.example.test")&&rbL2tp.getString(1).equals("fixture user")&&rbL2tp.getString(2).equals(" literal + pass ")&&rbL2tp.getString(3).equals(" literal psK "),"Rebecca real L2TP schema preserves literal credentials; no internal port passed to engine");
+      need(rbRows.get(12).getNativeConfig().contains("testing")&&!rbRows.get(12).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
+      need(rbRows.get(13).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
+      System.out.println("Rebecca both feeds, L2TP/IPsec credential and port guards, WireGuard dedupe and HTTPS host guards passed");
       // Direct file and paste entry share the exact Kotlin importer exposed by AvaOpenVpn.prepareProfile.
       String ca="<ca>\nSYNTHETIC\n</ca>\n";
       String baseVpn="client\ndev tun\nremote vpn.example.test 443 tcp-client\n"+ca;
@@ -315,10 +325,16 @@ public class MixedCheck {
       need(XraySubscription.INSTANCE.sanitizedUsage("total=10; total=11")==null,"Conflicting usage fields are ambiguous");
       need("upload=0;download=1".equals(XraySubscription.INSTANCE.sanitizedUsage("upload=0; download=1; total=-1; expire=9999999999999999")),"Invalid usage fields are ignored");
       var kinds=rows.stream().map(XraySubscription.Row::getKind).toList();
-      need(kinds.equals(List.of("OpenConnect","L2TP/IPsec","SSTP","IKEv2","SSH","TROJAN","TROJAN","OpenVPN UDP","OpenVPN TCP","WireGuard","AmneziaWG")),"Mixed profile kinds: "+kinds);
+      need(kinds.equals(List.of("OpenConnect","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","SSTP","IKEv2","SSH","TROJAN","TROJAN","OpenVPN UDP","OpenVPN TCP","WireGuard","AmneziaWG")),"Mixed profile kinds: "+kinds);
       need(rows.stream().noneMatch(r->r.getName().contains("synthetic-password")),"Credentials cannot become row names");
       need(rows.stream().filter(r->r.getKind().equals("TROJAN")).allMatch(r->r.getProfile()!=null&&r.getNativeConfig()==null),"Genuine Trojan preserved");
-      need(rows.stream().filter(r->r.getKind().equals("L2TP/IPsec")).allMatch(r->r.getNativeConfig()==null&&r.getProfile()==null),"Unsupported L2TP is not dialed");
+      var mmdL2tp=rows.stream().filter(r->r.getKind().equals("L2TP/IPsec")).toList();
+      need(mmdL2tp.size()==4&&mmdL2tp.get(0).getNativeConfig()==null&&mmdL2tp.get(2).getNativeConfig()==null&&mmdL2tp.get(3).getNativeConfig()==null&&mmdL2tp.stream().allMatch(r->r.getProfile()==null),"Incomplete/ambiguous L2TP stays metadata; never dial as Trojan");
+      var l2tpArgs=new org.json.JSONArray(mmdL2tp.get(1).getNativeConfig());
+      need(l2tpArgs.length()==4&&l2tpArgs.getString(0).equals(host)&&l2tpArgs.getString(1).equals("fixture")&&l2tpArgs.getString(2).equals("p+a ss")&&l2tpArgs.getString(3).equals("Ab12Cd34Ef56Gh78"),"Verified MMD decodes literal L2TP PSK and password; strips exact generated-key usage suffix");
+      String unverifiedL2tp="trojan://test@vpn.example.test:1701#L2TP%2FIPsec%20user=fixture%20pass=test%20psk=secret";
+      var unsafeL2tp=XraySubscription.INSTANCE.parse(unverifiedL2tp).get(0);
+      need(unsafeL2tp.getKind().equals("L2TP/IPsec")&&unsafeL2tp.getNativeConfig()==null&&unsafeL2tp.getProfile()==null&&!XraySubscription.INSTANCE.isShareLink(unverifiedL2tp)&&!unsafeL2tp.getName().contains("secret"),"Unverified standalone carrier cannot yield native L2TP credentials or a Trojan runtime profile");
       need(rows.stream().filter(r->r.getKind().equals("SSH")).allMatch(r->r.getNativeConfig().contains("2020")&&r.getProfile()==null),"SSH is a single dedicated native proxy record");
       need(rows.stream().filter(r->r.getKind().startsWith("OpenVPN")).allMatch(r->r.getNativeConfig().contains("synthetic-password")&&r.getNativeConfig().contains("<tls-crypt>")&&!r.getNativeConfig().contains("FRIENDLY_NAME")),"Both authenticated OpenVPN profiles copied after certificate guard");
       need(rows.stream().filter(r->r.getKind().equals("WireGuard")).allMatch(r->r.getNativeConfig().contains("PersistentKeepalive")),"WG complete");
@@ -334,7 +350,7 @@ public class MixedCheck {
       broken=true;
       try{XraySubscription.INSTANCE.fetch(link);throw new AssertionError("Must not return partial good list");}
       catch(Throwable e){need(e instanceof XraySubscription.ImportError failure&&failure.getCode().equals("E_MMD_DOWNLOAD"),"Partial refresh preserves last verified list");}
-      System.out.println("MMD mixed TLS import, full configs, strict hosts, dedupe and refresh tests passed");
+      System.out.println("MMD mixed TLS import, L2TP/IPsec PSK verification, full configs, strict hosts, dedupe and refresh tests passed");
     }finally{s.stop(0);}
   }
 }

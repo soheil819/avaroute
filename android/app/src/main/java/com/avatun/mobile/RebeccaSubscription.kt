@@ -63,6 +63,29 @@ internal object RebeccaSubscription {
         return MmdSubscription.Profile(kind, title(obj, kind), args)
     }
 
+    /** Rebecca exposes credentials and the public standard ports in /info.
+     * tunnel_port is the server's internal tunnel listener, not a dial port.
+     * Never enable bare L2TP or infer missing PSK from another profile. */
+    private fun l2tp(obj:JSONObject):MmdSubscription.Profile {
+        val kind="L2TP/IPsec"
+        val host=text(obj,"server",253)
+        val address=obj.opt("address")
+        val login=credentials(obj)
+        val psk=text(obj,"ipsec_psk",1024)
+        fun port(key:String,expected:Int)=(obj.opt(key) as? Number)?.toDouble()==expected.toDouble()
+        val validModes=(obj.opt("protocol") in listOf(null,"l2tp","l2tp/ipsec"))&&
+            (obj.opt("auth_mode") in listOf(null,"password","psk"))&&
+            (obj.opt("ipsec_enable") in listOf(null,true))&&(obj.opt("ipsecEnable") in listOf(null,true))
+        val args=if(host!=null&&(address==null||address==host)&&login!=null&&psk!=null&&validModes&&
+            port("port",1701)&&port("ike_port",500)&&port("natt_port",4500))
+            MmdSubscription.validL2tpArgs(host,login.first,login.second,psk) else null
+        val rawTitle=title(obj,kind)
+        // Never surface a PSK/password accidentally included in a panel-provided label.
+        val secrets=listOfNotNull(text(obj,"password",1024),psk)
+        val safeTitle=rawTitle.takeUnless { candidate->secrets.any { candidate.contains(it) } } ?: kind
+        return MmdSubscription.Profile(kind,safeTitle,args)
+    }
+
     internal fun openVpn(name: String, config: String): MmdSubscription.Profile {
         val profile = importOpenVpnProfile(config)
             ?: return MmdSubscription.Profile("OpenVPN", name, null)
@@ -109,7 +132,8 @@ internal object RebeccaSubscription {
             for ((field, kind) in listOf("ikev2" to "IKEv2", "anyconnect" to "OpenConnect", "sstp" to "SSTP")) {
                 addAll(array(root, field).map { remote(it, field, kind) })
             }
-            for ((field, kind) in listOf("l2tp" to "L2TP/IPsec", "pptp" to "PPTP", "gre" to "GRE")) {
+            addAll(array(root, "l2tp").map(::l2tp))
+            for ((field, kind) in listOf("pptp" to "PPTP", "gre" to "GRE")) {
                 // Metadata only: never store unused legacy authentication material.
                 addAll(array(root, field).map { MmdSubscription.Profile(kind, title(it, kind), null) })
             }
