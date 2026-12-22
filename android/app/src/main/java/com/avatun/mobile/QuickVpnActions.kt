@@ -131,7 +131,7 @@ internal object QuickVpnActions {
                         }
                     }
                     "xray" -> {
-                        if("arm64-v8a" !in Build.SUPPORTED_ABIS) throw NeedsApp()
+                        if(!XrayCapabilities.supported(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)) throw NeedsApp()
                         val restored=XrayLibraryStore(context).restoreSelection() ?: throw NeedsApp()
                         val profile=if(restored.entry.kind=="subscription") {
                             val index=restored.selected ?: throw NeedsApp()

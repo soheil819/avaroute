@@ -135,7 +135,7 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
         consent = null
     }
 
-    private fun supported() = Build.VERSION.SDK_INT >= 24 && "arm64-v8a" in Build.SUPPORTED_ABIS
+    private fun supported() = XrayCapabilities.supported(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
 
     override fun getName() = "AvaXray"
 
