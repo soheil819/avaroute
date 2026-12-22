@@ -18,7 +18,11 @@ verified sample. No server delta is calculated for incomplete runs.
   per-engine totals; the UI reports unavailable instead of estimating.
 - If the account is known from an in-app subscription connection, Start and
   Stop query that account's cumulative usage using the existing read-only
-  subscription API. Server and local observations have separate timestamps.
+  subscription API. A transient failure or missing counter gets one retry. If
+  the starting observation is still unavailable, capture does not silently start:
+  retry or explicitly start local-only capture. A failed end observation is
+  reported, not substituted with a later cached total. Server and local observations
+  have separate timestamps.
   Otherwise enter exact cumulative server totals in bytes manually. A server
   counter decrease/reset is not comparable. Account sharing, reporting delays,
   protocol overhead, direct routes and different accounting scopes can cause

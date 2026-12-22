@@ -34,6 +34,9 @@ internal object XraySubscription {
 
     // Ava's configuration endpoint can wait for two upstream reads. A fresh
     // connection also avoids carrying a TLS socket over from the status check.
+    private val ordinaryUsageClient = client.newBuilder()
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
+
     private val avaDownloadClient = client.newBuilder()
         .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
         .readTimeout(16, TimeUnit.SECONDS).callTimeout(23, TimeUnit.SECONDS).build()
@@ -129,7 +132,7 @@ internal object XraySubscription {
                     .header("Accept", "text/plain, application/json")
                     .header("Cache-Control", "no-store")
                     .build()
-                val next = executeSubscriptionRequest(request, client).use { response ->
+                val next = executeSubscriptionRequest(request, if (usageOnly) ordinaryUsageClient else client).use { response ->
                     if (response.code in setOf(301, 302, 303, 307, 308) && hop < 2) {
                         val target = response.header("Location")?.let(url::resolve)
                         val safeScheme = target?.isHttps == true || (target?.scheme=="http" && !original.isHttps)

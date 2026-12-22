@@ -5,7 +5,7 @@ import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
 import {isAvaIssuedLink,queryAvaAccount} from './AvaServiceAccount';
 import AvaTrafficHistoryPanel from './AvaTrafficHistoryPanel';
-import {byteValue,nativeCounter,localDelta,comparison,manualBytes,serverHeaderBytes,type Counter,type ServerCounter} from './DebugTraffic';
+import {nativeCounter,localDelta,comparison,manualBytes,serverHeaderBytes,freshServerCounter,type Counter,type ServerCounter,type ServerRead,type ServerReadError} from './DebugTraffic';
 
 const bridges:Record<string,string>={xray:'AvaXray',wireguard:'AvaWireGuard',amneziawg:'AvaAmneziaWG',openvpn:'AvaOpenVpn',sstp:'AvaSstp',anyconnect:'AvaAnyConnect',mmdssh:'AvaMmdSsh'};
 const engineLabels:Record<string,string>={xray:'Xray',wireguard:'WireGuard',amneziawg:'AmneziaWG',openvpn:'OpenVPN',sstp:'SSTP',anyconnect:'AnyConnect',mmdssh:'SSH (Xray)',ikev2:'IKEv2',ssh:'SSH',dns:'Just DNS'};
@@ -19,16 +19,17 @@ export async function readDebugCounter(engine:string):Promise<Counter|null>{
     return nativeCounter(await b?.rates?.());
   }catch{return null;}
 }
-async function readServer(url:string):Promise<ServerCounter|null>{
-  if(!url)return null;
-  try{
+async function readServer(url:string):Promise<ServerRead>{
+  if(!url)return {counter:null,error:'no-account'};
+  return freshServerCounter(async()=>{
     const b=NativeModules.AvaXray as Bridge|undefined;
-    const bytes=isAvaIssuedLink(url)?(await queryAvaAccount(url)).used_bytes:serverHeaderBytes(await b?.queryOrdinarySubscriptionUsage?.(url)??null);
-    return byteValue(bytes)?{bytes,at:Date.now()}:null;
-  }catch{return null;}
+    if(isAvaIssuedLink(url))return (await queryAvaAccount(url)).used_bytes;
+    if(!b?.queryOrdinarySubscriptionUsage)throw {code:'E_DEBUG_BRIDGE'};
+    return serverHeaderBytes(await b.queryOrdinarySubscriptionUsage(url));
+  },ms=>new Promise(r=>setTimeout(r,ms)));
 }
-type Event={at:number;engine:string;kind:'phase'|'notice'|'start'|'stop'|'interrupted';detail:string};
-type Run={engine:string;start:Counter;end:Counter;started:number;ended:number;serverStart:ServerCounter|null;serverEnd:ServerCounter|null;status:'running'|'finished'|'interrupted'};
+type Event={at:number;engine:string;kind:'phase'|'notice'|'start'|'stop'|'interrupted'|'server';detail:string};
+type Run={engine:string;start:Counter;end:Counter;started:number;ended:number;serverStart:ServerCounter|null;serverEnd:ServerCounter|null;startError:ServerReadError|null;endError:ServerReadError|null;status:'running'|'finished'|'interrupted'};
 type Context={engine:string|null;phase:string;subscription:string};
 const cap=200;
 /** The hook lives in the workspace, not the modal, so closing Settings does not reset a session. */
@@ -36,6 +37,7 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
   const [events,setEvents]=useState<Event[]>([]);
   const [run,setRun]=useState<Run|null>(null);
   const [busy,setBusy]=useState(false);
+  const [serverProblem,setServerProblem]=useState<ServerReadError|null>(null);
   const [problem,setProblem]=useState<'no-counter'|'connection-changed'|null>(null);
   const current=useRef<Context>({engine,phase,subscription});current.current={engine,phase,subscription};
   const source=useRef('');
@@ -62,26 +64,33 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
     source.current='';stopQueued.current=false;append('interrupted','counter/session changed or connection lost',value.engine);
   };
   const stillConnected=(which:string)=>current.current.engine===which&&current.current.phase==='connected';
-  const start=async()=>{
+  const start=async(localOnly=false)=>{
     if(locked.current||active.current?.status==='running')return;
     const ctx=current.current;if(!ctx.engine||ctx.phase!=='connected'||!bridges[ctx.engine]){setProblem('no-counter');return;}
-    locked.current=true;setBusy(true);setProblem(null);
+    locked.current=true;setBusy(true);setProblem(null);setServerProblem(null);
     try {
       // Read the account just before the local baseline, to avoid charging the start query to the session.
       let first=await readDebugCounter(ctx.engine);
       // Some engines need one sampling interval before exposing their cumulative totals.
       if(!first){await new Promise(r=>setTimeout(r,1200));first=await readDebugCounter(ctx.engine);}
       if(!first){if(mounted.current)setProblem('no-counter');return;}
-      const server=await readServer(ctx.subscription);
-      const counter=ctx.subscription?await readDebugCounter(ctx.engine):first;
+      const server:ServerRead=localOnly?{counter:null,error:'no-account'}:await readServer(ctx.subscription);
+      if(!mounted.current)return;
+      if(!stillConnected(ctx.engine)||current.current.subscription!==ctx.subscription){setProblem('connection-changed');return;}
+      if(ctx.subscription&&!localOnly&&!server.counter){
+        setServerProblem(server.error);
+        append('server','start:'+server.error,ctx.engine);
+        return;
+      }
+      const counter=ctx.subscription&&!localOnly?await readDebugCounter(ctx.engine):first;
       if(!mounted.current)return;
       if(!stillConnected(ctx.engine)||current.current.subscription!==ctx.subscription){setProblem('connection-changed');return;}
       if(!counter){setProblem('no-counter');return;}
       if(!localDelta(first,counter)){setProblem('connection-changed');return;}
       missing.current=0;stopQueued.current=false;
-      source.current=ctx.subscription;
+      source.current=localOnly?'':ctx.subscription;
       const at=Date.now();
-      save({engine:ctx.engine,start:counter,end:counter,started:at,ended:at,serverStart:server,serverEnd:null,status:'running'});
+      save({engine:ctx.engine,start:counter,end:counter,started:at,ended:at,serverStart:server.counter,serverEnd:null,startError:server.error,endError:null,status:'running'});
       append('start','local cumulative counter baseline',ctx.engine);
     }finally{locked.current=false;if(mounted.current)setBusy(false);}
   };
@@ -89,7 +98,7 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
     const prior=active.current;
     if(!prior||prior.status!=='running')return;
     if(locked.current){if(stop)stopQueued.current=true;return;}
-    if(!stillConnected(prior.engine)){interrupted(prior);return;}
+    if(!stillConnected(prior.engine)||(source.current!==''&&current.current.subscription!==source.current)){interrupted(prior);return;}
     locked.current=true;if(stop)setBusy(true);
     try {
       let next=await readDebugCounter(prior.engine);
@@ -98,7 +107,7 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
         next=await readDebugCounter(prior.engine);
       }
       if(!mounted.current||active.current!==prior)return;
-      if(!stillConnected(prior.engine)||next&&!localDelta(prior.end,next)){interrupted(prior);return;}
+      if(!stillConnected(prior.engine)||(source.current!==''&&current.current.subscription!==source.current)||next&&!localDelta(prior.end,next)){interrupted(prior);return;}
       if(!next||stop&&prior.engine!=='xray'&&next.at===prior.end.at){if(stop||++missing.current>=3)interrupted(prior);return;}
       missing.current=0;
       const updated:Run={...prior,end:next,ended:next.at===prior.end.at?prior.ended:Date.now(),status:stop?'finished':'running'};
@@ -106,7 +115,7 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
       if(stop){
         // Freeze the local window before the account query. The server may update asynchronously.
         const end=await readServer(source.current);
-        if(mounted.current&&active.current===updated)save({...updated,serverEnd:end});
+        if(mounted.current&&active.current===updated){save({...updated,serverEnd:end.counter,endError:end.error});if(end.error&&source.current)append('server','end:'+end.error,prior.engine);}
         source.current='';append('stop','local cumulative counter end',prior.engine);
       }
     }finally{
@@ -125,7 +134,7 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
     const listener=AppState.addEventListener('change',s=>{if(s==='active')tick();});
     return()=>{clearInterval(timer);listener.remove();};
   },[run?.status]);
-  return {events,run,busy,problem,canStart:!!engine&&phase==='connected'&&!!bridges[engine],engine,
+  return {events,run,busy,problem,serverProblem,hasAccount:!!subscription,canStart:!!engine&&phase==='connected'&&!!bridges[engine],engine,
     start,stop:()=>sample(true),clear:()=>setEvents([])};
 }
 type Debug=ReturnType<typeof useAvaDebug>;
@@ -151,7 +160,8 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
   const card={backgroundColor:p.panel,borderColor:p.line,borderRadius:p.surfaceRadius};
   const running=r?.status==='running';
   const phaseLabel:Record<string,string>={connected:t('وصل','Connected'),connecting:t('در حال اتصال','Connecting'),reconnecting:t('اتصال مجدد','Reconnecting'),disconnected:t('قطع','Disconnected'),failed:t('ناموفق','Failed'),unknown:t('نامشخص','Unknown'),unsupported:t('پشتیبانی نمی‌شود','Unsupported')};
-  const eventText=(e:Event)=>e.kind==='phase'?(phaseLabel[e.detail]??e.detail):e.kind==='notice'?e.detail:e.kind==='start'?t('شروع رصد','Capture started'):e.kind==='stop'?t('پایان رصد','Capture stopped'):t('رصد ناقص: اتصال یا شمارنده تغییر کرد','Incomplete capture: connection/counter changed');
+  const serverReason=(reason:ServerReadError|null)=>reason==='no-account'?t('حساب اتصال مشخص نیست؛ برای مقایسهٔ خودکار اتصال را از داخل همین ساب برقرار کن.','The connected account is unknown; connect from this subscription in the app.'):reason==='no-usage'?t('سرور شمارندهٔ معتبر مصرف نفرستاد.','The server did not return valid usage counters.'):reason==='network'?t('خواندن مصرف سرور پس از دو تلاش ناموفق بود.','Could not read server usage after two attempts.'):reason==='tls'?t('اعتبار گواهی سرور تأیید نشد.','Server certificate verification failed.'):reason==='rejected'?t('درخواست آمار سرور ناموفق بود.','Server usage request failed.'):t('دریافت خودکار در دسترس نیست.','Automatic usage is unavailable.');
+  const eventText=(e:Event)=>e.kind==='server'?t('خطای خواندن مصرف سرور: ','Server usage error: ')+serverReason(e.detail.split(':')[1] as ServerReadError):e.kind==='phase'?(phaseLabel[e.detail]??e.detail):e.kind==='notice'?e.detail:e.kind==='start'?t('شروع رصد','Capture started'):e.kind==='stop'?t('پایان رصد','Capture stopped'):t('رصد ناقص: اتصال یا شمارنده تغییر کرد','Incomplete capture: connection/counter changed');
   return <View style={styles.stack}>
     <View style={[styles.card,card]}>
       <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('رصد حجم واقعی گوشی','On-device traffic monitor')}</Text>
@@ -163,7 +173,10 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
         {metric(t('مجموع گوشی','On-device total'),size(local.total))}
         <Text style={noteStyle}>{time(r.started)} → {time(r.ended)} · {(local.elapsedMs/1000).toFixed(1)} s · {running?t('در حال رصد','Recording'):r.status==='finished'?t('پایان‌یافته','Finished'):t('ناقص (آخرین نمونه معتبر)','Incomplete (last valid sample)')}</Text>
       </>}
-      {btn(running?t('پایان رصد','Stop capture'):t('شروع رصد جدید','Start capture'),()=>void (running?debug.stop():debug.start()),debug.busy||(!running&&!debug.canStart))}
+      {btn(debug.busy?t('در حال بررسی…','Checking…'):running?t('پایان رصد','Stop capture'):t('شروع رصد جدید','Start capture'),()=>void (running?debug.stop():debug.start()),debug.busy||(!running&&!debug.canStart))}
+      {debug.serverProblem&&<><Text style={noteStyle}>{serverReason(debug.serverProblem)} {t('رصد هنوز شروع نشده است؛ دوباره تلاش کن یا فقط مصرف گوشی را ثبت کن.','Capture has not started; retry or record phone traffic only.')}</Text>
+        {btn(t('شروع فقط رصد گوشی','Start local-only capture'),()=>void debug.start(true),debug.busy||!debug.canStart)}</>}
+      {!debug.hasAccount&&!running&&<Text style={noteStyle}>{serverReason('no-account')}</Text>}
       {!!debug.problem&&<Text style={noteStyle}>{debug.problem==='no-counter'?t('شمارندهٔ معتبر در دسترس نیست؛ اتصال را بررسی کن.','A valid counter is unavailable. Check the connection.'):t('اتصال در حین شروع تغییر کرد. دوباره تلاش کن.','The connection changed during start. Try again.')}</Text>}
       {!debug.canStart&&!running&&<Text style={noteStyle}>{t('این موتور هنوز شمارندهٔ قابل‌اعتماد برای رصد ندارد یا VPN وصل نیست.','This engine has no reliable capture counter yet, or the VPN is disconnected.')}</Text>}
       <Text style={noteStyle}>{t('Xray: بایت‌های ورودی VPN، شامل مسیرهای مستقیم داخل موتور؛ پروکسی محلی جداگانه شمرده نمی‌شود. WireGuard/AWG: شمارندهٔ انتقال همتا. زمان نمونه‌گیری بعضی موتورها چند ثانیه با دکمهٔ شروع/پایان تفاوت دارد؛ سربار و سیاست محاسبهٔ سرور هم ممکن است متفاوت باشد.','Xray: VPN inbound bytes, including direct routes inside the engine; standalone local proxy traffic is excluded. WireGuard/AWG: peer transfer counters. Some engines sample a few seconds apart; overhead and server accounting can differ.')}</Text>
@@ -174,6 +187,7 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
       {metric(t('مصرف اولیهٔ سرور','Server start total'),serverStart?size(serverStart.bytes):'—')}
       {metric(t('مصرف نهایی سرور','Server end total'),serverEnd?size(serverEnd.bytes):'—')}
       {!manual&&serverStart&&<Text style={noteStyle}>{t('زمان خواندن سرور','Server read time')}: {time(serverStart.at)} → {serverEnd?time(serverEnd.at):'—'}</Text>}
+      {r?.endError&&r.startError===null&&!manual&&<Text style={noteStyle}>{serverReason(r.endError)} {t('عدد انتها را از پنل در همان بازه وارد کن؛ مقدار حدسی ثبت نمی‌شود.','Enter the end total from the panel for the same window; no estimate is recorded.')}</Text>}
       {r?.status==='finished'&&btn(manual?t('استفاده از گزارش خودکار','Use automatic report'):t('وارد کردن دستی (بایت)','Enter manually (bytes)'),()=>setManual(v=>!v))}
       {manual&&<>
         <TextInput value={manualStart} onChangeText={setManualStart} keyboardType="number-pad" placeholder={t('مصرف تجمعی قبل (بایت)','Starting cumulative bytes')} placeholderTextColor={p.muted} maxLength={16} style={[styles.field,{color:p.ink,borderColor:p.line,backgroundColor:p.panelAlt}]}/>

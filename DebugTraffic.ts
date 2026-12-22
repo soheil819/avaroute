@@ -39,3 +39,29 @@ export function serverHeaderBytes(raw:string|null):number|null {
   }
   return byteValue(values.upload)&&byteValue(values.download)&&byteValue(values.upload+values.download)?values.upload+values.download:null;
 }
+
+export type ServerReadError = 'no-account'|'no-usage'|'network'|'tls'|'rejected'|'unavailable';
+export type ServerRead = {counter:ServerCounter;error:null}|{counter:null;error:ServerReadError};
+const transientCodes=new Set(['E_SUB_NETWORK','E_AVA_BUSY','E_AVA_REQUEST','E_SUB_HTTP']);
+/** A fresh observation only. Do not substitute cached plan totals or silently invent zero. */
+export async function freshServerCounter(
+  read:()=>Promise<unknown>, wait:(ms:number)=>Promise<unknown>,
+  now:()=>number=Date.now,
+):Promise<ServerRead>{
+  let error:ServerReadError='unavailable';
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const bytes=await read();
+      if(byteValue(bytes))return {counter:{bytes,at:now()},error:null};
+      error='no-usage';
+    }catch(reason){
+      const code=typeof reason==='object'&&reason!==null?(reason as {code?:unknown}).code:null;
+      if(code==='E_SUB_TLS')return {counter:null,error:'tls'};
+      if(code==='E_DEBUG_BRIDGE')return {counter:null,error:'unavailable'};
+      if(typeof code!=='string'||!transientCodes.has(code))return {counter:null,error:'rejected'};
+      error='network';
+    }
+    if(attempt===0)await wait(1200);
+  }
+  return {counter:null,error};
+}

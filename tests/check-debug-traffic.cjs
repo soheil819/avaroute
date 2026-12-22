@@ -36,3 +36,23 @@ assert.match(workspace,/useAvaDebug\(/);
 const native=fs.readFileSync('android/app/src/main/java/com/avatun/mobile/XrayVpnService.kt','utf8');
 assert.match(native,/XrayIpc.TRAFFIC_SNAPSHOT ->/);assert.match(native,/putLong\("upBytes", up\)/);assert.match(native,/generation == stamp/);
 console.log('Debug traffic: exact native byte deltas, invalid counters, reconnect/reset, server accounting and settings wiring PASS');
+(async()=>{
+  let reads=0, waits=0;
+  let v=await e.freshServerCounter(async()=>{
+    if(++reads===1)throw {code:'E_SUB_NETWORK',message:'private data'};
+    return 345;
+  },async ms=>{assert.equal(ms,1200);waits++;},()=>900);
+  assert.equal(v.counter.bytes,345);assert.equal(v.counter.at,900);
+  assert.equal(reads,2);assert.equal(waits,1);
+  reads=0;
+  v=await e.freshServerCounter(async()=>{reads++;return null;},async()=>{});
+  assert.equal(v.counter,null);assert.equal(v.error,'no-usage');assert.equal(reads,2);
+  reads=0;
+  v=await e.freshServerCounter(async()=>{reads++;throw {code:'E_SUB_TLS'};},async()=>{throw Error('must not retry TLS');});
+  assert.equal(v.error,'tls');assert.equal(reads,1);
+  v=await e.freshServerCounter(async()=>0,async()=>{},()=>100);
+  assert.equal(v.counter.bytes,0);
+  v=await e.freshServerCounter(async()=>{throw {code:'E_SUB_REDIRECT'};},async()=>{throw Error('must not retry redirect');});
+  assert.equal(v.error,'rejected');
+  console.log('Fresh server observations, transient retry, missing counters and fail-closed policy PASS');
+})().catch(err=>{console.error(err);process.exitCode=1;});
