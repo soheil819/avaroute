@@ -1,0 +1,99 @@
+#!/bin/bash
+# Exercise the real background monitor with an isolated fake clock/account transport.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+j=${JAVA_HOME:?}/bin/java
+cache=${GRADLE_USER_HOME:-"$HOME/.gradle"}/caches/modules-2/files-2.1
+lookup() { find "$cache/$1" -name "$2" -print -quit; }
+v=2.1.20
+std=$(lookup "org.jetbrains.kotlin/kotlin-stdlib/$v" "kotlin-stdlib-$v.jar")
+compiler="$std"
+for n in kotlin-compiler-embeddable kotlin-script-runtime kotlin-daemon-embeddable; do
+  compiler="$compiler:$(lookup "org.jetbrains.kotlin/$n/$v" "$n-$v.jar")"
+done
+compiler="$compiler:$(lookup org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm/1.8.0 kotlinx-coroutines-core-jvm-1.8.0.jar)"
+compiler="$compiler:$(lookup org.jetbrains/annotations/13.0 annotations-13.0.jar)"
+compiler="$compiler:$(lookup org.jetbrains.intellij.deps/trove4j trove4j-1.0.20200330.jar)"
+out=$(mktemp -d)
+trap 'rm -rf -- "$out"' EXIT
+cat > "$out/Context.kt" <<'KT'
+package android.content
+class Context{val applicationContext get()=this}
+KT
+cat > "$out/Clock.kt" <<'KT'
+package android.os
+object SystemClock{@Volatile var now=1000L;fun elapsedRealtime()=now}
+KT
+cat > "$out/Json.kt" <<'KT'
+package org.json
+class JSONObject(s:String){fun opt(key:String):Any?=null}
+KT
+cat > "$out/Check.kt" <<'KT'
+package com.avatun.mobile
+import android.content.Context
+import android.os.SystemClock
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
+internal object AvaTrafficHistory {
+    @Volatile var link:String?="https://example.test/fixture"
+    val rows=LinkedBlockingQueue<DailyComparisonAccumulator.Bucket>()
+    fun today()="2026-12-22"
+    fun claimComparison(c:Context,e:String,t:Long):String?=link.also{link=null}
+    fun writeComparison(c:Context,e:String,b:DailyComparisonAccumulator.Bucket){rows.add(b)}
+}
+object XraySubscription {
+    val responses=LinkedBlockingQueue<String>()
+    val queries=LinkedBlockingQueue<String>()
+    val returning=LinkedBlockingQueue<Unit>()
+    fun ordinaryUsage(url:String):String? {
+        queries.add(url)
+        val v=responses.poll(2,TimeUnit.SECONDS)?:error("Unexpected read")
+        returning.add(Unit)
+        if(v=="failed")error("Network unavailable")
+        return v
+    }
+    fun avaService(url:String):String=error("Unexpected wrapper")
+}
+fun checkMonitor(){
+    val c=Context()
+    fun sample(t:Long,up:Long,down:Long,session:String="a"){
+        SystemClock.now=t;AvaComparisonMonitor.observe(c,"xray",session,up,down,t)
+    }
+    fun next(value:String){
+        check(XraySubscription.queries.poll(2,TimeUnit.SECONDS)=="https://example.test/fixture")
+        XraySubscription.responses.add(value)
+        check(XraySubscription.returning.poll(2,TimeUnit.SECONDS)!=null)
+        // Let the worker complete the observation under the monitor lock.
+        Thread.sleep(100)
+    }
+    fun row()=AvaTrafficHistory.rows.poll(2,TimeUnit.SECONDS)?:error("Missing comparison")
+    sample(1000,0,0)
+    next("upload=100;download=200")
+    check(AvaTrafficHistory.rows.isEmpty())
+    sample(30_000,20,30)
+    check(XraySubscription.queries.poll(100,TimeUnit.MILLISECONDS)==null)
+    sample(61_000,40,60)
+    next("upload=180;download=250")
+    check(row()==DailyComparisonAccumulator.Bucket("2026-12-22",100,130,1,0))
+    sample(121_000,80,120)
+    next("failed")
+    check(row().gaps==1L)
+    sample(181_000,120,180)
+    next("upload=300;download=400")
+    check(AvaTrafficHistory.rows.isEmpty())
+    sample(241_000,140,200)
+    next("upload=310;download=420")
+    check(row()==DailyComparisonAccumulator.Bucket("2026-12-22",40,30,1,0))
+    AvaComparisonMonitor.finish("xray")
+    sample(301_000,150,210) // late observation from retired session
+    sample(302_000,0,0,"b") // new unassociated session
+    check(XraySubscription.queries.poll(300,TimeUnit.MILLISECONDS)==null)
+    println("Native background comparison: cadence, matching, failure, baseline recovery, finish and unknown account PASS")
+}
+fun main(){try{checkMonitor();exitProcess(0)}catch(e:Throwable){e.printStackTrace();exitProcess(1)}}
+KT
+"$j" -cp "$compiler" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect \
+  -classpath "$std" -d "$out/classes" \
+  android/app/src/main/java/com/avatun/mobile/DailyComparisonAccumulator.kt android/app/src/main/java/com/avatun/mobile/AvaComparisonMonitor.kt "$out/"*.kt
+"$j" -cp "$std:$out/classes" com.avatun.mobile.CheckKt

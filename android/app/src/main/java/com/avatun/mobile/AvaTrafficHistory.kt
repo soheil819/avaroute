@@ -18,6 +18,14 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.security.KeyStore
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import java.util.UUID
 
 /** Daily totals only, in the app's non-backed-up storage. No URLs, destinations, credentials or packet data. */
 internal object AvaTrafficHistory {
@@ -41,21 +49,32 @@ internal object AvaTrafficHistory {
         try {
             created.enableWriteAheadLogging()
             created.execSQL("CREATE TABLE IF NOT EXISTS daily (day TEXT NOT NULL, engine TEXT NOT NULL, up INTEGER NOT NULL, down INTEGER NOT NULL, samples INTEGER NOT NULL, gaps INTEGER NOT NULL, PRIMARY KEY(day,engine))")
+            created.execSQL("CREATE TABLE IF NOT EXISTS comparison (day TEXT NOT NULL, engine TEXT NOT NULL, phone INTEGER NOT NULL, server INTEGER NOT NULL, intervals INTEGER NOT NULL, gaps INTEGER NOT NULL, PRIMARY KEY(day,engine))")
+            created.execSQL("CREATE TABLE IF NOT EXISTS comparison_pending (id TEXT PRIMARY KEY, engine TEXT NOT NULL, created INTEGER NOT NULL, wall INTEGER NOT NULL, iv BLOB NOT NULL, encrypted BLOB NOT NULL)")
             db=created
             return created
         } catch(e:Exception){created.close();throw e}
     }
     private fun prune(d:SQLiteDatabase){
         val day=today()
-        if(prunedDay!=day){d.delete("daily","day < ?",arrayOf(oldest()));prunedDay=day}
+        if(prunedDay!=day){
+            d.delete("daily","day < ?",arrayOf(oldest()))
+            d.delete("comparison","day < ?",arrayOf(oldest()))
+            prunedDay=day
+        }
+        d.delete("comparison_pending","created < ? OR created > ? OR wall < ? OR wall > ?",arrayOf(
+            (SystemClock.elapsedRealtime()-120_000).toString(),SystemClock.elapsedRealtime().toString(),
+            (System.currentTimeMillis()-120_000).toString(),System.currentTimeMillis().toString()))
     }
     /** Fast native path: only memory arithmetic; disk I/O runs on a separate serialized worker. */
     @Synchronized fun observe(context:Context,engine:String,session:String,up:Long,down:Long,at:Long=SystemClock.elapsedRealtime(),force:Boolean=false){
         if(engine !in engines)return
+        AvaComparisonMonitor.observe(context,engine,session,up,down,at)
         val acc=accumulators.getOrPut(engine){DailyTrafficAccumulator()}
         write(context.applicationContext,engine,acc.sample(session,at,today(),up,down,force))
     }
     @Synchronized fun finish(context:Context,engine:String){
+        AvaComparisonMonitor.finish(engine)
         val acc=accumulators.remove(engine)?:return
         write(context.applicationContext,engine,acc.flush())
     }
@@ -77,6 +96,104 @@ internal object AvaTrafficHistory {
                     d.setTransactionSuccessful()
                 }finally{d.endTransaction()}
             }.onFailure { android.util.Log.w("AvaTrafficHistory","Daily counter write unavailable") }
+        }
+    }
+    private const val KEY_ALIAS="ava.comparison.handoff.v1"
+    private fun key(create:Boolean):SecretKey? {
+        val ks=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+        (ks.getKey(KEY_ALIAS,null) as? SecretKey)?.let{return it}
+        if(!create)return null
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").apply{
+            init(KeyGenParameterSpec.Builder(KEY_ALIAS,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+    private fun aad(id:String,engine:String,created:Long,wall:Long)=
+        "$id|$engine|$created|$wall".toByteArray(Charsets.UTF_8)
+    /** Replace any pending handoff; only a newly starting native session can consume it. */
+    private fun prepareOnWriter(context:Context,engine:String,url:String):String? {
+        val d=database(context)
+        d.delete("comparison_pending",null,null)
+        // Never send a background request with a plaintext bearer link.
+        if(engine !in engines||!url.startsWith("https://",ignoreCase=true)||url.length !in 10..8192)return null
+        val id=UUID.randomUUID().toString()
+        val created=SystemClock.elapsedRealtime();val wall=System.currentTimeMillis()
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key(true)!!)
+        cipher.updateAAD(aad(id,engine,created,wall))
+        val encrypted=cipher.doFinal(url.toByteArray(Charsets.UTF_8))
+        d.execSQL("INSERT INTO comparison_pending VALUES(?,?,?,?,?,?)",arrayOf(id,engine,created,wall,cipher.iv,encrypted))
+        return id
+    }
+    fun prepareComparison(context:Context,engine:String,url:String,promise:Promise){
+        writer.execute {promise.resolve(runCatching{prepareOnWriter(context,engine,url)}.getOrNull())}
+    }
+    /** Quick tile calls this off the main thread after verifying the stored profile fingerprint. */
+    fun prepareComparisonSync(context:Context,engine:String,url:String):String?=
+        runCatching { writer.submit<String?>{prepareOnWriter(context,engine,url)}.get() }.getOrNull()
+    fun cancelComparisonAsync(context:Context,id:String){
+        writer.execute {runCatching{database(context).delete("comparison_pending","id = ?",arrayOf(id))}}
+    }
+    fun cancelComparison(context:Context,id:String,promise:Promise){
+        writer.execute {
+            runCatching{database(context).delete("comparison_pending","id = ?",arrayOf(id))}
+            promise.resolve(null)
+        }
+    }
+    /** The worker is not the database writer. Take a single lease atomically across processes. */
+    fun claimComparison(context:Context,engine:String,sessionAt:Long):String? = runCatching {
+        writer.submit<String?> {
+            val d=database(context)
+            d.beginTransactionNonExclusive()
+            try {
+                prune(d)
+                var result:String?=null
+                d.rawQuery("SELECT id,created,wall,iv,encrypted FROM comparison_pending WHERE engine=? AND created<=?",arrayOf(engine,sessionAt.toString())).use{c->
+                    if(c.moveToFirst()){
+                        val id=c.getString(0);val created=c.getLong(1);val wall=c.getLong(2)
+                        d.delete("comparison_pending","id = ?",arrayOf(id))
+                        result=runCatching {
+                            val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+                            cipher.init(Cipher.DECRYPT_MODE,key(false)?:error("Missing key"),GCMParameterSpec(128,c.getBlob(3)))
+                            cipher.updateAAD(aad(id,engine,created,wall))
+                            cipher.doFinal(c.getBlob(4)).toString(Charsets.UTF_8)
+                        }.getOrNull()
+                    }
+                }
+                d.setTransactionSuccessful()
+                result
+            }finally{d.endTransaction()}
+        }.get()
+    }.getOrNull()
+    fun writeComparison(context:Context,engine:String,b:DailyComparisonAccumulator.Bucket){
+        writer.execute {
+            runCatching {
+                val d=database(context)
+                if(b.day<oldest()||b.day>today())return@runCatching
+                d.beginTransactionNonExclusive()
+                try {
+                    d.execSQL("INSERT OR IGNORE INTO comparison VALUES(?,?,0,0,0,0)",arrayOf(b.day,engine))
+                    d.execSQL("UPDATE comparison SET phone=phone+?,server=server+?,intervals=intervals+?,gaps=gaps+? WHERE day=? AND engine=?",arrayOf(b.phone,b.server,b.intervals,b.gaps,b.day,engine))
+                    prune(d)
+                    d.setTransactionSuccessful()
+                }finally{d.endTransaction()}
+            }.onFailure {android.util.Log.w("AvaTrafficHistory","Comparison write unavailable")}
+        }
+    }
+    fun comparisonReport(context:Context,from:String,to:String,promise:Promise){
+        if(!validRange(from,to)){promise.reject("E_HISTORY_RANGE","Choose an inclusive date range in the last 60 days.");return}
+        writer.execute {
+            try {
+                val d=database(context);prune(d)
+                val result=Arguments.createArray()
+                d.rawQuery("SELECT day,SUM(phone),SUM(server),SUM(intervals),SUM(gaps) FROM comparison WHERE day BETWEEN ? AND ? GROUP BY day ORDER BY day",arrayOf(from,to)).use{c->
+                    while(c.moveToNext())result.pushMap(Arguments.createMap().apply{
+                        putString("day",c.getString(0));putDouble("phone",c.getLong(1).toDouble());putDouble("server",c.getLong(2).toDouble())
+                        putDouble("intervals",c.getLong(3).toDouble());putDouble("gaps",c.getLong(4).toDouble())
+                    })
+                }
+                promise.resolve(result)
+            }catch(_:Exception){promise.reject("E_HISTORY_READ","Comparison history is unavailable.")}
         }
     }
     fun pruneOnAccess(context:Context) {
@@ -115,6 +232,9 @@ class AvaTrafficHistoryModule(private val context:ReactApplicationContext):React
         })
     }
     @ReactMethod fun report(from:String,to:String,promise:Promise)=AvaTrafficHistory.report(context,from,to,promise)
+    @ReactMethod fun prepareComparison(engine:String,url:String,promise:Promise)=AvaTrafficHistory.prepareComparison(context,engine,url,promise)
+    @ReactMethod fun cancelComparison(id:String,promise:Promise)=AvaTrafficHistory.cancelComparison(context,id,promise)
+    @ReactMethod fun comparisonReport(from:String,to:String,promise:Promise)=AvaTrafficHistory.comparisonReport(context,from,to,promise)
     @ReactMethod fun pickDate(initial:String,promise:Promise){
         val activity=context.currentActivity
         if(activity==null||activity.isFinishing){promise.resolve(null);return}

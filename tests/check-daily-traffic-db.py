@@ -9,7 +9,7 @@ src=(root/'android/app/src/main/java/com/avatun/mobile/AvaTrafficHistory.kt').re
 schema=re.search(r'created.execSQL\("([^"]+)"\)',src).group(1)
 insert=re.search(r'd.execSQL\("(INSERT OR IGNORE[^"]+)"',src).group(1)
 update=re.search(r'd.execSQL\("(UPDATE daily[^"]+)"',src).group(1)
-query=re.search(r'd.rawQuery\("([^"]+)"',src).group(1)
+query=re.search(r'd.rawQuery\("(SELECT day,engine,up,down,samples,gaps[^"]+)"',src).group(1)
 with tempfile.TemporaryDirectory() as t:
     db=t+'/history.db'
     a=sqlite3.connect(db)
@@ -33,3 +33,29 @@ with tempfile.TemporaryDirectory() as t:
         ('2026-10-24','xray',1,2,1,0)]
     b.close()
 print('Daily history SQL: persistence, aggregation, inclusive range, zero vs missing and retention PASS')
+
+# Compare only validated paired intervals, and distinguish missing from zero.
+cschema=re.search(r'created.execSQL\("(CREATE TABLE IF NOT EXISTS comparison \([^"]+)"\)',src).group(1)
+cinsert=re.search(r'd.execSQL\("(INSERT OR IGNORE INTO comparison VALUES[^"]+)"',src).group(1)
+cupdate=re.search(r'd.execSQL\("(UPDATE comparison SET[^"]+)"',src).group(1)
+cquery=re.search(r'd.rawQuery\("(SELECT day,SUM\(phone\)[^"]+)"',src).group(1)
+with tempfile.TemporaryDirectory() as t:
+    a=sqlite3.connect(t+'/comparison.db')
+    a.execute(cschema)
+    for day,eng,phone,server,intervals,gaps in [
+        ('2026-10-23','xray',9,10,1,0),
+        ('2026-12-20','xray',100,125,1,0),
+        ('2026-12-20','xray',25,20,1,0),
+        ('2026-12-20','wireguard',10,10,1,0),
+        ('2026-12-21','xray',0,0,0,1),
+        ('2026-12-22','xray',0,0,1,0),
+    ]:
+        with a:
+            a.execute(cinsert,(day,eng))
+            a.execute(cupdate,(phone,server,intervals,gaps,day,eng))
+    a.execute("DELETE FROM comparison WHERE day < ?",('2026-10-24',))
+    a.commit()
+    assert a.execute(cquery,('2026-12-19','2026-12-22')).fetchall()==[
+        ('2026-12-20',135,155,3,0),('2026-12-21',0,0,0,1),('2026-12-22',0,0,1,0)]
+    a.close()
+print('Comparison SQL: paired aggregation, gaps vs zero, range and pruning PASS')

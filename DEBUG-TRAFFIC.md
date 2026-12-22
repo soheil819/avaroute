@@ -45,9 +45,32 @@ dates (today plus the previous 59 days), sees daily and range totals, and can
 share the report. Rows are pruned on writes and app access; a dormant app
 cannot run a pruning task until it is active again. There is no retroactive
 history for traffic before installing this version. No account data, packet
-contents, destination or remotely collected telemetry is stored. Server
-account comparison remains an explicit Debug capture action, not automated
-daily polling of the subscription server.
+contents, destination or remotely collected telemetry is stored. The explicit Debug capture is still available. Automatic comparisons run in
+the existing native VPN process for a known HTTPS subscription, once every
+60 seconds while counter observations are fresh. A short-lived, single-use,
+Android Keystore-encrypted handoff binds the subscription link to the newly
+starting engine; the native process holds the link in memory during the
+session. No link, account identifier, or credentials are written in the
+comparison history. Quick tile Xray reconnects use the verified stored
+subscription selection; other quick/manual connections without a reliably
+associated account do not invent a server comparison. HTTP subscription
+links are not polled automatically. No requests are made for unsupported
+engines or after the sampler stops (an already in-flight request may finish).
+
+Comparison uses consecutive observations with a valid local counter and
+fresh server account total at each endpoint. A counter reset, missing
+server reading, stale local sample, session change or midnight-crossing
+interval does not generate a fabricated difference. A new valid baseline
+is required after a failure. The two independent readings may not be
+simultaneous and server usage reports may be delayed. Phone totals for the
+matched windows and corresponding server deltas are persisted as daily
+per-engine sums in the same private database. The difference is server
+minus phone; negative and positive differences are shown around a zero
+line, with a dot for verified zero and no marker for unknown days. The
+range report refreshes locally while open, includes coverage limitations,
+daily values and CSV sharing. Full on-device traffic is shown separately.
+The 60-day window never infers old server usage, untracked time or exact
+billing. Server usage may include activity on other devices.
 
 Native observations are buffered for at most approximately 10 seconds during
 normal active sampling, with final flush on normal teardown. An abrupt

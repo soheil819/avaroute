@@ -43,12 +43,14 @@ internal object QuickVpnActions {
         }
         inFlight=true
         var finished=false
+        val comparisonLease=java.util.concurrent.atomic.AtomicReference<String?>(null)
         lateinit var timeout:Runnable
         fun finish(error:String?=null) {
             if(finished) return
             finished=true
             inFlight=false
             main.removeCallbacks(timeout)
+            if(error!=null) comparisonLease.getAndSet(null)?.let{AvaTrafficHistory.cancelComparisonAsync(context,it)}
             if(error==null) QuickVpnTileState.publish(context,if(connected) null else engine)
             else toast(context,error)
             QuickVpnTileState.update(context)
@@ -110,6 +112,7 @@ internal object QuickVpnActions {
         if(plan == null || plan.token.isEmpty()) { finish(text.quickSetup);return }
         io.execute {
             try {
+                if(engine!="xray")AvaTrafficHistory.prepareComparisonSync(context,engine,"")
                 when(engine) {
                     "dns" -> {
                         val resolver=JustDnsVpn.parseResolver(plan.token) ?: throw NeedsApp()
@@ -132,6 +135,7 @@ internal object QuickVpnActions {
                         } else restored.source.trim()
                         if(profile.isNullOrEmpty() || digest(profile)!=plan.token) throw NeedsApp()
                         val options=QuickVpnTileState.xrayOptions(context,plan.token) ?: throw NeedsApp()
+                        comparisonLease.set(AvaTrafficHistory.prepareComparisonSync(context,"xray",if(restored.entry.kind=="subscription")restored.source else ""))
                         submit {
                             val intent=Intent(context,XrayVpnService::class.java).setAction(XrayIpc.ACTION)
                             ipc(context,intent,XrayIpc.START,Bundle().apply {

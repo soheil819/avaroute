@@ -45,9 +45,23 @@ fun main() {
     check(sum(rows)==178L)
     check(meter.flush().isEmpty())
     println("Daily cumulative traffic: batching, local date rollover, reset, duplicates, session change and final flush PASS")
+    val compare=DailyComparisonAccumulator()
+    fun point(day:String,at:Long,up:Long,down:Long,server:Long)=DailyComparisonAccumulator.Point(day,at,up,down,server)
+    check(compare.sample(point(d1,1000,0,0,100))==null)
+    check(compare.sample(point(d1,61000,100,200,500))==DailyComparisonAccumulator.Bucket(d1,300,400,1,0))
+    check(compare.sample(point(d1,121000,150,250,550))==DailyComparisonAccumulator.Bucket(d1,100,50,1,0))
+    check(compare.sample(point(d1,181000,150,250,550))==DailyComparisonAccumulator.Bucket(d1,0,0,1,0))
+    check(compare.sample(point(d2,241000,180,280,610))==DailyComparisonAccumulator.Bucket(d2,0,0,0,1))
+    check(compare.sample(point(d2,301000,181,281,10))==DailyComparisonAccumulator.Bucket(d2,0,0,0,1))
+    check(compare.gap(d2)==DailyComparisonAccumulator.Bucket(d2,0,0,0,1))
+    check(compare.sample(point(d2,361000,200,300,40))==null)
+    check(compare.sample(point(d2,601000,300,400,240))==DailyComparisonAccumulator.Bucket(d2,0,0,0,1))
+    check(compare.sample(point(d2,661000,1,1,250))==DailyComparisonAccumulator.Bucket(d2,0,0,0,1))
+    check(compare.sample(point(d2,721000,2,3,253))==DailyComparisonAccumulator.Bucket(d2,3,3,1,0))
+    println("Daily comparison: positive, negative, zero, midnight, reset, missing observation, stale sample and recovery PASS")
 }
 KT
 "$j" -cp "$compiler" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect \
   -classpath "$std" -d "$out/classes" \
-  android/app/src/main/java/com/avatun/mobile/DailyTrafficAccumulator.kt "$out/Check.kt"
+  android/app/src/main/java/com/avatun/mobile/DailyTrafficAccumulator.kt android/app/src/main/java/com/avatun/mobile/DailyComparisonAccumulator.kt "$out/Check.kt"
 "$j" -cp "$std:$out/classes" com.avatun.mobile.CheckKt

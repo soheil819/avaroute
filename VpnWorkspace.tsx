@@ -49,6 +49,14 @@ const protocolHint: Record<Engine,string> = {
 };
 export type Engine = 'wireguard' | 'ikev2' | 'xray' | 'anyconnect' | ExtraEngine;
 type RuntimeEngine=Engine|'mmdssh';
+const comparisonBridge=NativeModules.AvaTrafficHistory as undefined|{prepareComparison(engine:string,url:string):Promise<string|null>;cancelComparison(id:string):Promise<void>};
+async function armComparison(engine:RuntimeEngine,url:string):Promise<string|null>{
+  try{return await comparisonBridge?.prepareComparison(engine,url)??null;}catch{return null;}
+}
+async function cancelComparison(id:string|null){
+  if(id)try{await comparisonBridge?.cancelComparison(id);}catch{}
+}
+
 const engines = [['xray', 'Xray'], ['anyconnect', 'AnyConnect'], ['wireguard', 'WireGuard'], ['ikev2', 'IKEv2'], ...extraEngines] as const;
 const engineIds = engines.map(([id]) => id);
 const selectableUiEngine=(engine:SubscriptionSelectionEngine):Engine=>engine==='mmdssh'?'ssh':engine;
@@ -945,8 +953,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     setPending(true); setError(''); Keyboard.dismiss();
     setSelectedBeforeAttempt(null);
     let ocSavedForQuick=false;
+    let comparisonLease:string|null=null;
     try {
       await flushAppTraffic();
+      if(engine!=='xray')comparisonLease=await armComparison(engine,'');
       if (engine === 'wireguard') await native.wireguard!.connect(wireGuardConfig!);
       else if (engine === 'xray') {
         if (switchXray) {
@@ -957,6 +967,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           recentlySubmitted.current = null;
           setConnectedEntry(null);
         }
+        comparisonLease=await armComparison('xray',source==='subscription'?refetchUrl:'');
         try {
           await native.xray!.connect(xrayInput!, opts!);
         } catch (reason) {
@@ -1032,6 +1043,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       setStates(await fetchStatuses());
       if (!rowTap) go('home');
     } catch (reason) {
+      await cancelComparison(comparisonLease);
       viewport.current?.scrollTo({y:0,animated:true});
       const code = (reason as {code?: string})?.code || '';
       if(Object.prototype.hasOwnProperty.call(errors,code))setDebugNativeError({code,at:Date.now()});
@@ -1056,6 +1068,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     lock.current=true;
     setSelectedBeforeAttempt(null);
     setPending(true);setError('');Keyboard.dismiss();
+    let comparisonLease:string|null=null;
+    const arm=async()=>{comparisonLease=await armComparison(target,source==='subscription'?refetchUrl:'');};
     try{
       if(target==='mmdssh'){
         const bridge=native.mmdssh!;
@@ -1074,12 +1088,16 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         if(!proceed)return;
         const live=await fetchStatuses();
         if(runtimeEngineIds.some(id=>['connected','connecting','reconnecting'].includes(live[id])))return;
+        await arm();
         if(!await bridge.connect(args[0],port,args[2],args[3],fingerprint))throw Error();
       }
-      else if(target==='wireguard')await native.wireguard!.connect(args[0]);
-      else if(target==='anyconnect')await native.anyconnect!.connect(args[0],args[1],args[2]);
-      else if(target==='ikev2')await native.ikev2!.connect(args[0],args[1],args[2],args[3]);
-      else if(isExtraEngine(target))await extraNative[target]!.connect(...args);
+      else {
+        await arm();
+        if(target==='wireguard')await native.wireguard!.connect(args[0]);
+        else if(target==='anyconnect')await native.anyconnect!.connect(args[0],args[1],args[2]);
+        else if(target==='ikev2')await native.ikev2!.connect(args[0],args[1],args[2],args[3]);
+        else if(isExtraEngine(target))await extraNative[target]!.connect(...args);
+      }
       noteExitSession(target,null,flagCountry(row.name));
       recentlySubmitted.current={target,at:Date.now()};
       setDebugAccount(source==='subscription'&&refetchUrl?{engine:target,url:refetchUrl}:null);
@@ -1087,6 +1105,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       setStates(await fetchStatuses());
       go('home');
     }catch(reason){
+      await cancelComparison(comparisonLease);
       const code=(reason as {code?:string})?.code||'';
       if(Object.prototype.hasOwnProperty.call(errors,code))setDebugNativeError({code,at:Date.now()});
       if(target==='openvpn'&&['E_OVPN_AUTH','E_OVPN_CREDENTIALS'].includes(code)){

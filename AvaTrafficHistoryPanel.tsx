@@ -1,5 +1,6 @@
-import React,{useEffect,useState} from 'react';
-import {NativeModules,Pressable,Share,StyleSheet,View} from 'react-native';
+import React,{useEffect,useRef,useState} from 'react';
+import {AppState,NativeModules,Pressable,Share,StyleSheet,View} from 'react-native';
+import Svg,{Line,Rect,Circle} from 'react-native-svg';
 import {Text} from './AvaText';
 import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
@@ -7,8 +8,9 @@ import {byteValue} from './DebugTraffic';
 
 type Row={day:string;engine:string;up:number;down:number;samples:number;gaps:number};
 type Bounds={oldest:string;today:string};
+type Compared={day:string;phone:number;server:number;intervals:number;gaps:number};
 const bridge=NativeModules.AvaTrafficHistory as undefined|{
-  bounds():Promise<Bounds>;pickDate(start:string):Promise<string|null>;report(from:string,to:string):Promise<Row[]>;
+  bounds():Promise<Bounds>;pickDate(start:string):Promise<string|null>;report(from:string,to:string):Promise<Row[]>;comparisonReport?(from:string,to:string):Promise<Compared[]>;
 };
 const datePattern=/^\d{4}-\d{2}-\d{2}$/;
 const day=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -16,8 +18,10 @@ const engineLabels:Record<string,string>={xray:'Xray',wireguard:'WireGuard',amne
 export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme}:{language:AppLanguage;layoutTheme:LayoutTheme;colorScheme?:ColorScheme}){
   const [bounds,setBounds]=useState<Bounds|null>(null);
   const [from,setFrom]=useState(''),[to,setTo]=useState('');
-  const [result,setResult]=useState<{from:string;to:string;rows:Row[]}|null>(null);
+  const [result,setResult]=useState<{from:string;to:string;rows:Row[];compared:Compared[]}|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const reading=useRef(false),range=useRef('');
+  range.current=from+'|'+to;
   const p=getLayoutTokens(layoutTheme,colorScheme),rtl=isRtlLanguage(language),t=(fa:string,en:string)=>ui(language,fa,en);
   const textStyle={color:p.ink,textAlign:rtl?'right' as const:'left' as const};
   const noteStyle={...textStyle,color:p.muted,fontSize:12,lineHeight:20};
@@ -47,21 +51,33 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
     }catch{setError(true);}
   };
   const load=async()=>{
-    if(!bridge||!valid||busy)return;
-    setBusy(true);setError(false);setResult(null);
+    if(!bridge||!valid||reading.current||AppState.currentState!=='active')return;
+    const request=from+'|'+to;reading.current=true;setBusy(true);setError(false);
     try{
-      const rows=await bridge.report(from,to);
+      const [rows,compared]=await Promise.all([bridge.report(from,to),bridge.comparisonReport?.(from,to)??Promise.resolve([])]);
       if(!Array.isArray(rows)||rows.some(r=>!r||!datePattern.test(r.day)||r.day<from||r.day>to||!byteValue(r.up)||!byteValue(r.down)||!byteValue(r.samples)||!byteValue(r.gaps)||!(r.engine in engineLabels)))throw Error();
-      setResult({from,to,rows});
-    }catch{setError(true);}
-    finally{setBusy(false);}
+      if(!Array.isArray(compared)||compared.some(r=>!r||!datePattern.test(r.day)||r.day<from||r.day>to||!byteValue(r.phone)||!byteValue(r.server)||!byteValue(r.intervals)||!byteValue(r.gaps)))throw Error();
+      if(range.current===request)setResult({from,to,rows,compared});
+    }catch{if(range.current===request)setError(true);}
+    finally{reading.current=false;setBusy(false);}
   };
+  // Refresh only the local database while this screen is mounted.
+  useEffect(()=>{
+    if(!valid)return;
+    void load();
+    const timer=setInterval(()=>void load(),30_000);
+    const listener=AppState.addEventListener('change',state=>{if(state==='active')void load();});
+    return()=>{clearInterval(timer);listener.remove();};
+  },[from,to,valid]);
   const grouped=new Map<string,{up:number;down:number;samples:number;gaps:number;engines:string[]}>();
   for(const row of result?.rows??[]){
     const g=grouped.get(row.day)??{up:0,down:0,samples:0,gaps:0,engines:[]};
     g.up+=row.up;g.down+=row.down;g.samples+=row.samples;g.gaps+=row.gaps;g.engines.push(engineLabels[row.engine]);grouped.set(row.day,g);
   }
   const totals=[...grouped.values()].reduce((s,r)=>({up:s.up+r.up,down:s.down+r.down,gaps:s.gaps+r.gaps}),{up:0,down:0,gaps:0});
+  const paired=result?.compared.filter(r=>r.intervals>0)??[];
+  const pairedTotals=paired.reduce((s,r)=>({phone:s.phone+r.phone,server:s.server+r.server,intervals:s.intervals+r.intervals}),{phone:0,server:0,intervals:0});
+  const gaps=result?.compared.reduce((s,r)=>s+r.gaps,0)??0;
   const fmt=(n:number)=>n.toLocaleString(formatLocale(language))+' B ('+(n/1e9).toFixed(3)+' GB)';
   const button=(label:string,action:()=>void,disabled=false)=><Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled}
     onPress={action} style={[styles.button,{backgroundColor:p.panelAlt,borderColor:p.line,borderRadius:p.controlRadius,opacity:disabled ? .45 : 1}]}><Text style={{color:p.ink,textAlign:'center'}}>{label}</Text></Pressable>;
@@ -76,6 +92,7 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
     <View style={styles.row}>
       {button(t('امروز','Today'),()=>void preset(1),!bridge||busy)}
       {button(t('۷ روز','7 days'),()=>void preset(7),!bridge||busy)}
+      {button(t('۳۰ روز','30 days'),()=>void preset(30),!bridge||busy)}
       {button(t('۶۰ روز','60 days'),()=>void preset(60),!bridge||busy)}
     </View>
     {button(busy?t('در حال خواندن…','Loading…'):t('دریافت گزارش','Get report'),()=>void load(),!valid||busy)}
@@ -83,6 +100,30 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
     {error&&<Text style={noteStyle}>{t('خواندن تاریخچه ناموفق بود. دوباره تلاش کن.','Could not read the history. Try again.')}</Text>}
     {!bridge&&<Text style={noteStyle}>{t('تاریخچهٔ بومی در این بیلد در دسترس نیست.','Native history is unavailable in this build.')}</Text>}
     {result&&<>
+      <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('اختلاف مصرف گوشی و سرور','Phone vs server usage')}</Text>
+      <Text style={noteStyle}>{t('در اتصال‌های دارای لینک اشتراک HTTPS، شمارندهٔ سرور هر دقیقه در خود سرویس VPN خوانده می‌شود؛ بدون باز بودن صفحه. فقط بازه‌های دارای دو نمونهٔ معتبر با هم مقایسه می‌شوند.','For connections with a known HTTPS subscription, the VPN service reads the server counter every minute even with the screen closed. Only intervals with two valid observations are compared.')}</Text>
+      {!bridge?.comparisonReport&&<Text style={noteStyle}>{t('پایش اختلاف در این نسخه در دسترس نیست.','Comparison is unavailable in this build.')}</Text>}
+      {paired.length?<>
+        {metric(t('مصرف گوشی در نمونه‌های مشترک','Phone in matched intervals'),pairedTotals.phone)}
+        {metric(t('مصرف حساب سرور در نمونه‌های مشترک','Server account in matched intervals'),pairedTotals.server)}
+        {metric(t('اختلاف (سرور منهای گوشی)','Difference (server minus phone)'),pairedTotals.server-pairedTotals.phone)}
+        <Text style={noteStyle}>{pairedTotals.intervals} {t('بازهٔ معتبر','matched intervals')} · {gaps} {t('وقفهٔ ثبت‌شده','recorded gaps')}</Text>
+        <DifferenceChart from={result.from} to={result.to} rows={result.compared} ink={p.ink} muted={p.muted} line={p.line}/>
+        <Text style={noteStyle}>{t('بالای خط: سرور بیشتر؛ پایین خط: گوشی بیشتر؛ نقطه: اختلاف صفر؛ بدون علامت: دادهٔ مقایسه‌ای نداریم.','Above: server higher; below: phone higher; dot: zero difference; blank: no comparable data.')}</Text>
+        {button(t('اشتراک گزارش اختلاف','Share comparison report'),()=>void Share.share({message:[
+          'AvaRoute matched traffic (bytes) '+result.from+' – '+result.to,
+          'Date,Phone,Server,Server minus phone,Matched intervals,Gaps',
+          ...result.compared.map(r=>[r.day,r.intervals?r.phone:'',r.intervals?r.server:'',r.intervals?r.server-r.phone:'',r.intervals,r.gaps].join(','))
+        ].join('\n')}).catch(()=>undefined))}
+      </>:<Text style={noteStyle}>{t('هنوز نمونهٔ مشترک معتبری در این بازه ثبت نشده. اختلاف نامشخص است، نه صفر.','No valid matched intervals in this range. Difference is unknown, not zero.')}</Text>}
+      <Text style={noteStyle}>{t('گزارش فقط بخش مشترک نمونه‌هاست، نه کل مصرف روز. ترافیک قبل از اولین نمونه، پس از آخرین نمونه، قطعی‌ها یا موتور بدون شمارنده پوشش ندارد. اشتراک روی دستگاه دیگر، تأخیر سرور و سربار پروتکل ممکن است اختلاف ایجاد کند.','Only matched samples are reported, not the entire day. Traffic before the first or after the last sample, disconnects and unsupported engines are not covered. Shared accounts, delayed reporting and protocol overhead can cause differences.')}</Text>
+      {!!result.compared.length&&[...result.compared].reverse().map(r=><View key={'comparison:'+r.day} style={[styles.daily,{borderColor:p.line}]}>
+        <Text style={[textStyle,{fontWeight:'600'}]}>{r.day}</Text>
+        <Text style={noteStyle}>{r.intervals?`${t('گوشی','Phone')}: ${fmt(r.phone)} · ${t('سرور','Server')}: ${fmt(r.server)}`:t('مقایسه نامشخص','Comparison unavailable')}</Text>
+        {!!r.intervals&&<Text selectable style={textStyle}>{t('اختلاف','Difference')}: {fmt(r.server-r.phone)}</Text>}
+        {!!r.gaps&&<Text style={noteStyle}>{r.gaps} {t('وقفه','gaps')}</Text>}
+      </View>)}
+      <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('کل مصرف ثبت‌شدهٔ گوشی','All recorded phone traffic')}</Text>
       <Text style={noteStyle}>{result.from+' → '+result.to} · {grouped.size} {t('روز دارای نمونه','days with samples')}</Text>
       {grouped.size?<>
         {metric(t('ارسال در بازه','Upload in range'),totals.up)}
@@ -103,6 +144,29 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
       </>:<Text style={noteStyle}>{t('هیچ نمونه‌ای برای این بازه ثبت نشده؛ این به معنی مصرف صفر نیست.','No samples in this range; this does not mean zero usage.')}</Text>}
     </>}
     <Text style={noteStyle}>{t('روزها طبق تاریخ محلی گوشی هستند؛ نمونه‌ای که از نیمه‌شب عبور کند به روز پایان نمونه تعلق دارد. ثبت روی دیسک معمولاً تا ۱۰ ثانیه تأخیر دارد. قطع ناگهانی یا موتور بدون شمارنده (IKEv2، SSH مستقل، Just DNS) ممکن است پوشش را ناقص کند. ترافیک پیش از نصب این نسخه قابل بازیابی نیست.','Days use the phone’s local date; an interval crossing midnight is attributed to its ending day. Disk writes can lag by around 10 seconds. Abrupt termination or unsupported engines (IKEv2, standalone SSH, Just DNS) can leave gaps. Traffic before this build cannot be recovered.')}</Text>
+  </View>;
+}
+export function DifferenceChart({from,to,rows,ink,muted,line}:{from:string;to:string;rows:Compared[];ink:string;muted:string;line:string}){
+  const days:string[]=[];
+  const date=new Date(from+'T12:00:00');
+  while(day(date)<=to&&days.length<60){days.push(day(date));date.setDate(date.getDate()+1);}
+  const byDay=new Map(rows.filter(r=>r.intervals>0).map(r=>[r.day,r.server-r.phone]));
+  const max=Math.max(1,...Array.from(byDay.values(),Math.abs));
+  const width=320,half=52,center=64,step=width/Math.max(days.length,1);
+  return <View style={{gap:4}} accessibilityLabel="Daily difference chart">
+    <Text style={{color:muted,fontSize:11,writingDirection:'ltr'}}>+{(max/1e6).toFixed(2)} MB</Text>
+    <Svg viewBox="0 0 320 128" width="100%" height={128}>
+      <Line x1={0} x2={width} y1={center} y2={center} stroke={line} strokeWidth={1}/>
+      {days.map((d,i)=>{
+        const value=byDay.get(d);if(value===undefined)return null;
+        const x=i*step+step/2;
+        if(value===0)return <Circle key={d} cx={x} cy={center} r={Math.min(3,step/3)} fill={muted}/>;
+        const h=Math.max(1,Math.abs(value)/max*half);
+        return <Rect key={d} x={x-Math.max(1,step*.65)/2} y={value>0?center-h:center} width={Math.max(1,step*.65)} height={h} rx={1} fill={value>0?'#F0A35D':'#55C8A1'}/>;
+      })}
+    </Svg>
+    <Text style={{color:muted,fontSize:11,writingDirection:'ltr'}}>-{(max/1e6).toFixed(2)} MB</Text>
+    <View style={{flexDirection:'row',justifyContent:'space-between'}}><Text style={{color:ink,fontSize:11}}>{from}</Text><Text style={{color:ink,fontSize:11}}>{to}</Text></View>
   </View>;
 }
 const styles=StyleSheet.create({card:{borderWidth:1,padding:14,gap:12},heading:{fontWeight:'600',fontSize:17},row:{flexDirection:'row',flexWrap:'wrap',gap:8},button:{flexGrow:1,minHeight:44,borderWidth:1,padding:9,justifyContent:'center'},daily:{borderTopWidth:1,paddingTop:8,gap:4}});
