@@ -82,23 +82,7 @@ internal class XrayLibraryStore(context: Context) {
         val json = JSONObject().put("id", id).put("sourceHash", selectionDigest(record.source))
         if (record.entry.kind == "subscription" && rowsJson != null && rowsJson.length <= MAX_PLAINTEXT_BYTES) {
             val rows = JSONArray(rowsJson)
-            require(rows.length() <= 1024)
-            for (i in 0 until rows.length()) {
-                val row = rows.getJSONObject(i)
-                require(row.length() in 3..4 && row.has("profile") && row.getString("name").length <= 256 && row.getString("kind").length <= 256)
-                if (row.length()==4) {
-                    require(row.isNull("profile") && row.getString("kind") in setOf("SSH","OpenConnect","SSTP","IKEv2","WireGuard","AmneziaWG","OpenVPN TCP","OpenVPN UDP"))
-                    val value=row.getString("nativeConfig")
-                    require(value.length<=300000)
-                    val arguments=JSONArray(value)
-                    require(arguments.length() in 1..4)
-                    for(j in 0 until arguments.length())require(arguments.get(j) is String)
-                }
-                if (!row.isNull("profile")) {
-                    val profile = row.getString("profile")
-                    require(profile.length in 10..XrayIpc.MAX_CONFIG)
-                }
-            }
+            validateCachedSubscriptionRows(rows)
             // Large lists do not prevent the selected subscription ID from being retained.
             if (strictEncode(rowsJson).let { bytes -> try { bytes.size < MAX_PLAINTEXT_BYTES - 1024 } finally { bytes.fill(0) } }) {
                 json.put("rows", rows)

@@ -293,6 +293,24 @@ public class MixedCheck {
       need(rbL2tp.length()==4&&rbL2tp.getString(0).equals("vpn.example.test")&&rbL2tp.getString(1).equals("fixture user")&&rbL2tp.getString(2).equals(" literal + pass ")&&rbL2tp.getString(3).equals(" literal psK "),"Rebecca real L2TP schema preserves literal credentials; no internal port passed to engine");
       need(rbRows.get(12).getNativeConfig().contains("testing")&&!rbRows.get(12).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
       need(rbRows.get(13).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
+      // Serialize exactly what the RN bridge passes to encrypted selection storage;
+      // includes every imported native kind, including the new L2TP row.
+      var cacheRows=new org.json.JSONArray();
+      for(var row:rbRows){
+        var json=new org.json.JSONObject().put("name",row.getName()).put("kind",row.getKind())
+          .put("profile",row.getProfile()==null?org.json.JSONObject.NULL:row.getProfile());
+        if(row.getNativeConfig()!=null)json.put("nativeConfig",row.getNativeConfig());
+        cacheRows.put(json);
+      }
+      com.avatun.mobile.XraySelectionRowsKt.validateCachedSubscriptionRows(cacheRows);
+      var storedL2=new org.json.JSONObject().put("name","Fixture").put("kind","L2TP/IPsec").put("profile",org.json.JSONObject.NULL);
+      for(String invalid:List.of("[\"vpn.example.test\",\"alice\",\"fixture\"]","[\"vpn.example.test\",\"alice\",\"fixture\",\"\"]","[\"https://vpn.example.test\",\"alice\",\"fixture\",\"psk\"]")){
+        try{
+          com.avatun.mobile.XraySelectionRowsKt.validateCachedSubscriptionRows(new org.json.JSONArray().put(storedL2.put("nativeConfig",invalid)));
+          throw new AssertionError("Invalid cached L2TP must not persist");
+        }catch(IllegalArgumentException expected){}
+      }
+      System.out.println("Encrypted selection's production validation accepts all imported rows and rejects incomplete L2TP");
       System.out.println("Rebecca both feeds, L2TP/IPsec credential and port guards, WireGuard dedupe and HTTPS host guards passed");
       // Direct file and paste entry share the exact Kotlin importer exposed by AvaOpenVpn.prepareProfile.
       String ca="<ca>\nSYNTHETIC\n</ca>\n";
