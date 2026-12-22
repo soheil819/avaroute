@@ -52,6 +52,7 @@ internal object AvaTrafficHistory {
             created.execSQL("CREATE TABLE IF NOT EXISTS comparison (day TEXT NOT NULL, engine TEXT NOT NULL, phone INTEGER NOT NULL, server INTEGER NOT NULL, intervals INTEGER NOT NULL, gaps INTEGER NOT NULL, PRIMARY KEY(day,engine))")
             created.execSQL("CREATE TABLE IF NOT EXISTS comparison_pending (id TEXT PRIMARY KEY, engine TEXT NOT NULL, created INTEGER NOT NULL, wall INTEGER NOT NULL, iv BLOB NOT NULL, encrypted BLOB NOT NULL)")
             created.execSQL("CREATE TABLE IF NOT EXISTS comparison_live (engine TEXT PRIMARY KEY,status TEXT NOT NULL,phoneAt INTEGER NOT NULL,serverAt INTEGER NOT NULL,duration INTEGER NOT NULL,up INTEGER NOT NULL,down INTEGER NOT NULL,matchedPhone INTEGER NOT NULL,matchedServer INTEGER NOT NULL,intervals INTEGER NOT NULL,gaps INTEGER NOT NULL,localGaps INTEGER NOT NULL)")
+            created.execSQL("CREATE TABLE IF NOT EXISTS manual_server (from_day TEXT NOT NULL,to_day TEXT NOT NULL,server INTEGER NOT NULL,same_scope INTEGER NOT NULL,PRIMARY KEY(from_day,to_day))")
             db=created
             return created
         } catch(e:Exception){created.close();throw e}
@@ -61,6 +62,7 @@ internal object AvaTrafficHistory {
         if(prunedDay!=day){
             d.delete("daily","day < ?",arrayOf(oldest()))
             d.delete("comparison","day < ?",arrayOf(oldest()))
+            d.delete("manual_server","from_day < ?",arrayOf(oldest()))
             d.delete("comparison_live","phoneAt < ?",arrayOf((System.currentTimeMillis()-60L*86_400_000L).toString()))
             prunedDay=day
         }
@@ -222,6 +224,47 @@ internal object AvaTrafficHistory {
             }catch(_:Exception){promise.reject("E_HISTORY_READ","Comparison history is unavailable.")}
         }
     }
+    /** User-provided totals stay independent of all native/automatic counters.
+     * A whole range is looked up exactly; overlapping range entries are never summed.
+     */
+    fun manualReport(context:Context,from:String,to:String,promise:Promise){
+        if(!validRange(from,to)){promise.reject("E_HISTORY_RANGE","Choose an inclusive date range in the last 60 days.");return}
+        writer.execute {
+            try {
+                val d=database(context);prune(d)
+                val result=Arguments.createArray()
+                d.rawQuery("SELECT from_day,to_day,server,same_scope FROM manual_server WHERE (from_day=to_day AND from_day BETWEEN ? AND ?) OR (from_day=? AND to_day=?) ORDER BY from_day,to_day",arrayOf(from,to,from,to)).use{c->
+                    while(c.moveToNext())result.pushMap(Arguments.createMap().apply{
+                        putString("from",c.getString(0));putString("to",c.getString(1))
+                        putDouble("server",c.getLong(2).toDouble());putBoolean("sameScope",c.getInt(3)==1)
+                    })
+                }
+                promise.resolve(result)
+            }catch(_:Exception){promise.reject("E_MANUAL_READ","Manual usage is unavailable.")}
+        }
+    }
+    fun saveManual(context:Context,from:String,to:String,server:Double,sameScope:Boolean,promise:Promise){
+        if(!validRange(from,to)||!server.isFinite()||server<0||server>9007199254740991.0||server!=server.toLong().toDouble()){
+            promise.reject("E_MANUAL_INPUT","Choose a valid date range and nonnegative whole bytes.");return
+        }
+        writer.execute {
+            try {
+                if(!validRange(from,to)){promise.reject("E_HISTORY_RANGE","Date range has expired.");return@execute}
+                val d=database(context);prune(d)
+                d.execSQL("INSERT OR REPLACE INTO manual_server VALUES(?,?,?,?)",arrayOf<Any>(from,to,server.toLong(),if(sameScope)1 else 0))
+                promise.resolve(null)
+            }catch(_:Exception){promise.reject("E_MANUAL_WRITE","Could not save manual usage.")}
+        }
+    }
+    fun deleteManual(context:Context,from:String,to:String,promise:Promise){
+        if(!validRange(from,to)){promise.reject("E_HISTORY_RANGE","Choose an inclusive date range in the last 60 days.");return}
+        writer.execute {
+            try{
+                val d=database(context);prune(d)
+                d.delete("manual_server","from_day=? AND to_day=?",arrayOf(from,to));promise.resolve(null)
+            }catch(_:Exception){promise.reject("E_MANUAL_WRITE","Could not remove manual usage.")}
+        }
+    }
     fun pruneOnAccess(context:Context) {
         writer.execute { runCatching { prune(database(context)) } }
     }
@@ -262,6 +305,9 @@ class AvaTrafficHistoryModule(private val context:ReactApplicationContext):React
     @ReactMethod fun cancelComparison(id:String,promise:Promise)=AvaTrafficHistory.cancelComparison(context,id,promise)
     @ReactMethod fun comparisonReport(from:String,to:String,promise:Promise)=AvaTrafficHistory.comparisonReport(context,from,to,promise)
     @ReactMethod fun liveReport(engine:String,promise:Promise)=AvaTrafficHistory.liveReport(context,engine,promise)
+    @ReactMethod fun manualReport(from:String,to:String,promise:Promise)=AvaTrafficHistory.manualReport(context,from,to,promise)
+    @ReactMethod fun saveManual(from:String,to:String,server:Double,sameScope:Boolean,promise:Promise)=AvaTrafficHistory.saveManual(context,from,to,server,sameScope,promise)
+    @ReactMethod fun deleteManual(from:String,to:String,promise:Promise)=AvaTrafficHistory.deleteManual(context,from,to,promise)
     @ReactMethod fun pickDate(initial:String,promise:Promise){
         val activity=context.currentActivity
         if(activity==null||activity.isFinishing){promise.resolve(null);return}

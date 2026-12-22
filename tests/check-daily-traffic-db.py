@@ -74,3 +74,37 @@ with sqlite3.connect(':memory:') as a:
     assert a.execute(lquery,('wireguard',)).fetchone()[0]=='no-account'
     assert a.execute(lquery,('openvpn',)).fetchall()==[]
 print('Live SQL: one latest row per engine, closing and absent engine PASS')
+
+# Manual totals remain separate, ranges are exact and are never summed with
+# overlapping days. Replacement/deletion target a single inclusive range.
+mschema=re.search(r'created.execSQL\("(CREATE TABLE IF NOT EXISTS manual_server [^"]+)"\)',src).group(1)
+minsert=re.search(r'execSQL\("(INSERT OR REPLACE INTO manual_server VALUES[^"]+)"',src).group(1)
+mquery=re.search(r'd.rawQuery\("(SELECT from_day,to_day,server,same_scope[^"]+)"',src).group(1)
+with tempfile.TemporaryDirectory() as t:
+    file=t+'/manual.db'
+    a=sqlite3.connect(file)
+    a.execute(mschema)
+    for row in [('2026-10-23','2026-10-23',1,1),
+                ('2026-12-20','2026-12-20',9,1),
+                ('2026-12-20','2026-12-20',10,1),
+                ('2026-12-21','2026-12-21',0,0),
+                ('2026-12-20','2026-12-22',15,1),
+                ('2026-12-19','2026-12-22',28,1)]:
+        a.execute(minsert,row)
+    a.commit()
+    a.close()
+    b=sqlite3.connect(file)
+    b.execute("DELETE FROM manual_server WHERE from_day < ?",('2026-10-24',))
+    assert b.execute(mquery,('2026-12-20','2026-12-22')*2).fetchall()==[
+      ('2026-12-20','2026-12-20',10,1),
+      ('2026-12-20','2026-12-22',15,1),
+      ('2026-12-21','2026-12-21',0,0)]
+    assert b.execute(mquery,('2026-12-20','2026-12-21')*2).fetchall()==[
+      ('2026-12-20','2026-12-20',10,1),
+      ('2026-12-21','2026-12-21',0,0)]
+    b.execute("DELETE FROM manual_server WHERE from_day=? AND to_day=?",('2026-12-20','2026-12-22'))
+    assert b.execute(mquery,('2026-12-20','2026-12-22')*2).fetchall()==[
+      ('2026-12-20','2026-12-20',10,1),('2026-12-21','2026-12-21',0,0)]
+    assert b.execute(mquery,('2026-10-23','2026-10-24')*2).fetchall()==[]
+    b.close()
+print('Manual SQL: exact range, explicit zero, persistence, replacement, overlapping periods, deletion, pruning PASS')

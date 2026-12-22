@@ -5,6 +5,7 @@ import {Text} from './AvaText';
 import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
 import {byteValue} from './DebugTraffic';
+import AvaManualTrafficPanel from './AvaManualTrafficPanel';
 
 type Row={day:string;engine:string;up:number;down:number;samples:number;gaps:number};
 type Bounds={oldest:string;today:string};
@@ -151,6 +152,10 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
         </View>)}
       </>:<Text style={noteStyle}>{t('هیچ نمونه‌ای برای این بازه ثبت نشده؛ این به معنی مصرف صفر نیست.','No samples in this range; this does not mean zero usage.')}</Text>}
     </>}
+    {valid&&<AvaManualTrafficPanel key={from+'|'+to} from={from} to={to} phone={grouped} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme}
+      chart={rows=><ComparisonChart from={from} to={to} rows={rows} ink={p.ink} muted={p.muted} line={p.line}
+        phoneColor={layoutTheme==='atlas'?'#006D9E':'#55C7F6'} serverColor={layoutTheme==='atlas'?'#A95500':'#F8B85E'}
+        phoneLabel={t('گوشی (ثبت‌شده)','Phone (recorded)')} serverLabel={t('سرور (دستی)','Server (manual)')}/>}/>}
     <Text style={noteStyle}>{t('روزها طبق تاریخ محلی گوشی هستند؛ نمونه‌ای که از نیمه‌شب عبور کند به روز پایان نمونه تعلق دارد. ثبت روی دیسک معمولاً تا ۱۰ ثانیه تأخیر دارد. قطع ناگهانی یا موتور بدون شمارنده (IKEv2، SSH مستقل، Just DNS) ممکن است پوشش را ناقص کند. ترافیک پیش از نصب این نسخه قابل بازیابی نیست.','Days use the phone’s local date; an interval crossing midnight is attributed to its ending day. Disk writes can lag by around 10 seconds. Abrupt termination or unsupported engines (IKEv2, standalone SSH, Just DNS) can leave gaps. Traffic before this build cannot be recovered.')}</Text>
   </View>;
 }
