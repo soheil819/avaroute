@@ -44,8 +44,8 @@ screen and persist daily per-engine aggregates in SQLite under Android
 dates (today plus the previous 59 days), sees daily and range totals, and can
 share the report. Rows are pruned on writes and app access; a dormant app
 cannot run a pruning task until it is active again. There is no retroactive
-history for traffic before installing this version. No account data, packet
-contents, destination or remotely collected telemetry is stored. The explicit Debug capture is still available. Automatic comparisons run in
+history for traffic before installing this version. Historical rows store no account data, packet
+contents, destination or remotely collected telemetry. The explicit Debug capture is still available. Automatic comparisons run in
 the existing native VPN process for a known HTTPS subscription, once every
 60 seconds while counter observations are fresh. A short-lived, single-use,
 Android Keystore-encrypted handoff binds the subscription link to the newly

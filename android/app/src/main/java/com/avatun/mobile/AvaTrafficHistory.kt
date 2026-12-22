@@ -27,7 +27,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.util.UUID
 
-/** Daily totals only, in the app's non-backed-up storage. No URLs, destinations, credentials or packet data. */
+/** Daily totals in non-backed-up storage; a separate expiring, encrypted handoff carries the active subscription. No packet data or URLs in historical rows. */
 internal object AvaTrafficHistory {
     private val engines=setOf("xray","wireguard","amneziawg","openvpn","sstp","anyconnect","mmdssh")
     private val accumulators=mutableMapOf<String,DailyTrafficAccumulator>()
