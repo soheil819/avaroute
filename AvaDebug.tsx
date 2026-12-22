@@ -57,7 +57,7 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;active.current=null;source.current='';};},[]);
   const save=(value:Run)=>{active.current=value;if(mounted.current)setRun(value);};
   const interrupted=(value:Run)=>{
-    save({...value,status:'interrupted',ended:Date.now()});
+    save({...value,status:'interrupted'});
     source.current='';stopQueued.current=false;append('interrupted','counter/session changed or connection lost',value.engine);
   };
   const stillConnected=(which:string)=>current.current.engine===which&&current.current.phase==='connected';
