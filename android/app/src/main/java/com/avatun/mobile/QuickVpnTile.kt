@@ -13,7 +13,7 @@ import org.json.JSONObject
 
 internal object QuickVpnTileState {
     val labels = mapOf("xray" to "Xray", "openvpn" to "OpenVPN", "anyconnect" to "AnyConnect",
-        "wireguard" to "WireGuard", "ikev2" to "IKEv2", "sstp" to "SSTP",
+        "wireguard" to "WireGuard", "ikev2" to "IKEv2", "sstp" to "SSTP", "l2tp" to "L2TP/IPsec",
         "amneziawg" to "AmneziaWG", "ssh" to "SSH VPN", "dns" to "Just DNS")
     data class Plan(val engine: String, val token: String)
     @Volatile var active: String? = null

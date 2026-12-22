@@ -37,6 +37,7 @@ class MainApplication : Application(), ReactApplication {
               add(AmneziaWireGuardPackage())
               add(OpenVpnPackage())
               add(SstpPackage())
+              add(L2tpPackage())
               add(SshVpnPackage())
               add(MmdSshPackage())
               add(AvaLocalProxyPackage())

@@ -1,0 +1,7 @@
+Core source: Flo354/L2TP-IPSec-VPN-for-Android
+https://github.com/Flo354/L2TP-IPSec-VPN-for-Android
+Pinned commit: 33370f7bf2a1ba5119c8107a08961d9949b0d0c2
+License: MIT (copyright 2026 Florian Pradines); see LICENSE.
+Only core/src/main Kotlin sources vendored, not upstream Android app.
+AvaRoute changes: strict transport-mode/rekey policy, authenticated PPP, validated packet
+headers and exact tunnel payload byte accounting; see git diff and L2TP-IPSEC-NOTES.md.

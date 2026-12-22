@@ -34,6 +34,9 @@ internal object QuickVpnActions {
 
     fun toggle(context:Context) {
         if (inFlight) return
+        if (L2tpVpnService.busy() && L2tpVpnService.state != "connected") {
+            toast(context,AvaAppLanguage.read(context).quickSetup);return
+        }
         val plan=QuickVpnTileState.plan(context)
         val connected=QuickVpnTileState.isRunning(context)
         val engine=(if(connected) QuickVpnTileState.active ?: plan?.engine else plan?.engine)
@@ -83,6 +86,7 @@ internal object QuickVpnActions {
                     "openvpn" -> OpenVpnVpnService.cancel {finish()}
                     "anyconnect" -> AnyConnectVpnService.cancel {finish()}
                     "sstp" -> SstpVpnService.cancel {finish()}
+                    "l2tp" -> L2tpVpnService.cancel {finish()}
                     "xray" -> ipc(context,Intent(context,XrayVpnService::class.java).setAction(XrayIpc.ACTION),XrayIpc.STOP) {finish(if(it) null else text.quickFailed)}
                     "ssh" -> ipc(context,Intent(context,SshVpnService::class.java).setAction(SshVpnIpc.ACTION),SshVpnIpc.STOP) {finish(if(it) null else text.quickFailed)}
                     "amneziawg" -> ipc(context,Intent(context,AmneziaWireGuardWorker::class.java),AmneziaIpc.STOP) {finish(if(it) null else text.quickFailed)}

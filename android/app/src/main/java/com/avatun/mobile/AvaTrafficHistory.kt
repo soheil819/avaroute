@@ -29,7 +29,7 @@ import java.util.UUID
 
 /** Daily totals in non-backed-up storage; a separate expiring, encrypted handoff carries the active subscription. No packet data or URLs in historical rows. */
 internal object AvaTrafficHistory {
-    private val engines=setOf("xray","wireguard","amneziawg","openvpn","sstp","anyconnect","mmdssh")
+    private val engines=setOf("xray","wireguard","amneziawg","openvpn","sstp","l2tp","anyconnect","mmdssh")
     private val accumulators=mutableMapOf<String,DailyTrafficAccumulator>()
     private val writer=Executors.newSingleThreadExecutor()
     private var db:SQLiteDatabase?=null // writer thread only, separately in each service process
