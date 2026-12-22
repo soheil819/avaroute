@@ -19,8 +19,12 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.uimanager.ViewManager
 
 class Ikev2Package : ReactPackage {
+  // React Native reflects on every method of a registered module, including private
+  // signatures. VpnManager does not exist before API 30, so an in-method SDK guard
+  // cannot prevent NoClassDefFoundError when the JavaScript runtime looks up AvaIkev2.
   override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> =
-    listOf(Ikev2Module(context))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) listOf(Ikev2Module(context))
+    else emptyList()
   override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> =
     emptyList()
 }

@@ -236,7 +236,7 @@ const native = {
     rates(): Promise<Rate|null>; remembered(): Promise<RememberedAnyConnect | null>; saveRemembered(server: string, username: string, password: string): Promise<boolean>;
     connectRemembered(server: string, username: string): Promise<string>; forgetRemembered(): Promise<boolean>;
   },
-  ikev2: NativeModules.AvaIkev2 as undefined | {
+  ikev2: (Platform.OS === "android" && Number(Platform.Version) >= 30 ? NativeModules.AvaIkev2 : undefined) as undefined | {
     capability(): Promise<boolean>; connect(server: string, identity: string, username: string, password: string): Promise<string>; status(): Promise<Phase>; disconnect(): Promise<boolean>; diagnostic?():Promise<string|null>;
   },
 };
