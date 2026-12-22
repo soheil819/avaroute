@@ -3,7 +3,7 @@ import {AppState,NativeModules,StyleSheet,View} from 'react-native';
 import {Text} from './AvaText';
 import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
-import {byteValue} from './DebugTraffic';
+import {byteValue,trafficPercent,formatTrafficPercent} from './DebugTraffic';
 
 export type LiveSnapshot={status:string;phoneAt:number;serverAt:number;duration:number;up:number;down:number;matchedPhone:number;matchedServer:number;intervals:number;gaps:number;localGaps:number};
 const native=NativeModules.AvaTrafficHistory as undefined|{liveReport?:(engine:string)=>Promise<unknown>};
@@ -91,6 +91,8 @@ export default function AvaLiveTrafficPanel({engine,connected,supported,language
           {metric(t('سرور در بازه‌های مشترک','Server in matched intervals'),fmt(s.matchedServer))}
         </View>
         {metric(t('اختلاف سرور − گوشی','Server − phone difference'),fmt(s.matchedServer-s.matchedPhone))}
+        {metric(t('درصد اختلاف نسبت به گوشی','Percentage difference relative to phone'),formatTrafficPercent(trafficPercent(s.matchedPhone,s.matchedServer)))}
+        <Text style={noteStyle}>{t('اگر مصرف گوشی در بازه‌های مشترک صفر باشد، درصد اختلاف تعریف نمی‌شود.','If matched phone usage is zero, percentage difference is undefined.')}</Text>
         <Text style={noteStyle}>{s.intervals} {t('بازهٔ معتبر','matched intervals')} · {s.gaps} {t('وقفه','gaps')}</Text>
       </>:<Text style={noteStyle}>{t('اختلاف هنوز نامشخص است؛ صفر فرض نمی‌شود.','Difference is unknown, not assumed zero.')}</Text>}
     </>}

@@ -18,10 +18,24 @@ export function localDelta(start:Counter,end:Counter) {
   const up=end.upBytes-start.upBytes,down=end.downBytes-start.downBytes;
   return Number.isSafeInteger(up+down)?{up,down,total:up+down,elapsedMs:end.at-start.at}:null;
 }
+/** Signed difference relative to phone bytes in the same measured period.
+ * A zero/unknown denominator cannot produce a percentage, even if server is also zero.
+ */
+export function trafficPercent(phone:unknown,server:unknown):number|null {
+  if(!byteValue(phone)||!byteValue(server)||phone===0)return null;
+  return (server-phone)/phone*100;
+}
+export function formatTrafficPercent(percent:number|null):string {
+  if(percent===null||!Number.isFinite(percent))return '—';
+  if(percent===0)return '0.00%';
+  const sign=percent>0?'+':'−';
+  const magnitude=Math.abs(percent);
+  return sign+(magnitude<.01?'<0.01':magnitude.toFixed(2))+'%';
+}
 export function comparison(start:ServerCounter|null,end:ServerCounter|null,local:number) {
-  if(!start||!end||!byteValue(local)||end.at<start.at||end.bytes<start.bytes)return null;
+  if(!start||!end||!byteValue(local)||!byteValue(start.bytes)||!byteValue(end.bytes)||end.at<start.at||end.bytes<start.bytes)return null;
   const server=end.bytes-start.bytes;
-  return {server,difference:server-local,percent:local>0?(server-local)/local*100:null};
+  return {server,difference:server-local,percent:trafficPercent(local,server)};
 }
 export function manualBytes(input:string):number|null {
   const clean=input.trim().replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632));

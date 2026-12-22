@@ -6,7 +6,7 @@ import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
 import {isAvaIssuedLink,queryAvaAccount} from './AvaServiceAccount';
 import AvaTrafficHistoryPanel from './AvaTrafficHistoryPanel';
 import AvaLiveTrafficPanel from './AvaLiveTrafficPanel';
-import {nativeCounter,localDelta,comparison,manualBytes,serverHeaderBytes,freshServerCounter,type Counter,type ServerCounter,type ServerRead,type ServerReadError} from './DebugTraffic';
+import {nativeCounter,localDelta,comparison,formatTrafficPercent,manualBytes,serverHeaderBytes,freshServerCounter,type Counter,type ServerCounter,type ServerRead,type ServerReadError} from './DebugTraffic';
 
 const bridges:Record<string,string>={xray:'AvaXray',wireguard:'AvaWireGuard',amneziawg:'AvaAmneziaWG',openvpn:'AvaOpenVpn',sstp:'AvaSstp',anyconnect:'AvaAnyConnect',mmdssh:'AvaMmdSsh'};
 const engineLabels:Record<string,string>={xray:'Xray',wireguard:'WireGuard',amneziawg:'AmneziaWG',openvpn:'OpenVPN',sstp:'SSTP',anyconnect:'AnyConnect',mmdssh:'SSH (Xray)',ikev2:'IKEv2',ssh:'SSH',dns:'Just DNS'};
@@ -197,7 +197,9 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
       </>}
       {diff&&<>
         {metric(t('مصرف سرور در بازه','Server session usage'),size(diff.server))}
-        {metric(t('اختلاف (سرور منهای گوشی)','Difference (server minus phone)'),(diff.difference>0?'+':'')+fmt(diff.difference)+' B'+(diff.percent===null?'':' ('+diff.percent.toFixed(2)+'%)'))}
+        {metric(t('اختلاف (سرور منهای گوشی)','Difference (server minus phone)'),(diff.difference>0?'+':'')+fmt(diff.difference)+' B')}
+        {metric(t('درصد اختلاف نسبت به گوشی','Percentage difference relative to phone'),formatTrafficPercent(diff.percent))}
+        <Text style={noteStyle}>{t('اگر مصرف گوشی در بازه صفر باشد، درصد اختلاف تعریف نمی‌شود.','If phone usage in this period is zero, percentage difference is undefined.')}</Text>
       </>}
       {r?.status==='finished'&&!diff&&<Text style={noteStyle}>{t('برای مقایسه، دو مقدار معتبر از یک حساب لازم است. ریست یا کاهش شمارنده قابل مقایسه نیست.','Comparison requires two valid totals from the same account. Reset or decreased counters are not comparable.')}</Text>}
       <Text style={noteStyle}>{t('تأخیر ثبت مصرف سرور، دستگاه‌های دیگر روی همان ساب و سربار پروتکل می‌توانند اختلاف ایجاد کنند.','Server reporting delay, other devices on the same subscription and protocol overhead can create differences.')}</Text>
@@ -208,7 +210,7 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
       <Text style={noteStyle}>{t('۲۰۰ رویداد آخر اتصال، خطاهای رابط و رصد؛ فقط در حافظهٔ گوشی، بدون ثبت رمز، لینک ساب یا محتوای ترافیک.','Last 200 connection, UI-error and capture events; in memory on this phone only, without passwords, subscription links or traffic content.')}</Text>
       <View style={styles.actions}>{btn(t('اشتراک گزارش','Share report'),()=>void Share.share({message:[
         'AvaRoute debug',...debug.events.map(e=>new Date(e.at).toISOString()+' '+(engineLabels[e.engine]??'')+' '+eventText(e)),
-        ...(r&&local?['Traffic '+r.status+' '+(engineLabels[r.engine]??'')+' '+local.up+' B up / '+local.down+' B down / '+local.total+' B total; sampled duration '+(local.elapsedMs/1000).toFixed(1)+' s; '+new Date(r.started).toISOString()+' → '+new Date(r.ended).toISOString(),...(diff?['Server delta '+diff.server+' B; difference '+diff.difference+' B']:[])]:[])
+        ...(r&&local?['Traffic '+r.status+' '+(engineLabels[r.engine]??'')+' '+local.up+' B up / '+local.down+' B down / '+local.total+' B total; sampled duration '+(local.elapsedMs/1000).toFixed(1)+' s; '+new Date(r.started).toISOString()+' → '+new Date(r.ended).toISOString(),...(diff?['Server delta '+diff.server+' B; difference '+diff.difference+' B; percentage relative to phone '+formatTrafficPercent(diff.percent)]:[])]:[])
       ].join('\n')}).catch(()=>undefined),!debug.events.length&&!r)}
       {btn(t('پاک کردن لاگ','Clear logs'),debug.clear,!debug.events.length)}</View>
       {debug.events.slice().reverse().map((e,i)=><Text key={e.at+':'+i} selectable style={[noteStyle,{borderTopWidth:StyleSheet.hairlineWidth,borderColor:p.line,paddingTop:6}]}>{time(e.at)} · {engineLabels[e.engine]??''} · {eventText(e)}</Text>)}

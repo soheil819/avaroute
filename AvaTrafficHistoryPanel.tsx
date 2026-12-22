@@ -4,7 +4,7 @@ import Svg,{Line,Rect,Circle,Path} from 'react-native-svg';
 import {Text} from './AvaText';
 import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
-import {byteValue} from './DebugTraffic';
+import {byteValue,trafficPercent,formatTrafficPercent} from './DebugTraffic';
 import AvaManualTrafficPanel from './AvaManualTrafficPanel';
 
 type Row={day:string;engine:string;up:number;down:number;samples:number;gaps:number};
@@ -109,6 +109,11 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
         {metric(t('مصرف گوشی در نمونه‌های مشترک','Phone in matched intervals'),pairedTotals.phone)}
         {metric(t('مصرف حساب سرور در نمونه‌های مشترک','Server account in matched intervals'),pairedTotals.server)}
         {metric(t('اختلاف (سرور منهای گوشی)','Difference (server minus phone)'),pairedTotals.server-pairedTotals.phone)}
+        <View style={{gap:3}}>
+          <Text style={noteStyle}>{t('درصد اختلاف نسبت به گوشی','Percentage difference relative to phone')}</Text>
+          <Text selectable style={[textStyle,{fontWeight:'600',writingDirection:'ltr'}]}>{formatTrafficPercent(trafficPercent(pairedTotals.phone,pairedTotals.server))}</Text>
+        </View>
+        <Text style={noteStyle}>{t('درصد کل از مجموع نمونه‌های مشترک محاسبه می‌شود، نه میانگین درصدهای روزانه. با مصرف صفر گوشی، درصد تعریف نمی‌شود.','The range percentage is calculated from matched totals, not the average of daily percentages. With zero phone usage, the percentage is undefined.')}</Text>
         <Text style={noteStyle}>{pairedTotals.intervals} {t('بازهٔ معتبر','matched intervals')} · {gaps} {t('وقفهٔ ثبت‌شده','recorded gaps')}</Text>
         <ComparisonChart from={result.from} to={result.to} rows={result.compared} ink={p.ink} muted={p.muted} line={p.line}
           phoneColor={layoutTheme==='atlas'?'#006D9E':'#55C7F6'} serverColor={layoutTheme==='atlas'?'#A95500':'#F8B85E'}
@@ -121,15 +126,18 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
         </>}
         {button(t('اشتراک گزارش اختلاف','Share comparison report'),()=>void Share.share({message:[
           'AvaRoute matched traffic (bytes) '+result.from+' – '+result.to,
-          'Date,Phone,Server,Server minus phone,Matched intervals,Gaps',
-          ...result.compared.map(r=>[r.day,r.intervals?r.phone:'',r.intervals?r.server:'',r.intervals?r.server-r.phone:'',r.intervals,r.gaps].join(','))
+          'Date,Phone,Server,Server minus phone,Matched intervals,Gaps,Difference percent relative to phone',
+          ...result.compared.map(r=>[r.day,r.intervals?r.phone:'',r.intervals?r.server:'',r.intervals?r.server-r.phone:'',r.intervals,r.gaps,r.intervals?(trafficPercent(r.phone,r.server)??''):''].join(','))
         ].join('\n')}).catch(()=>undefined))}
       </>:<Text style={noteStyle}>{t('هنوز نمونهٔ مشترک معتبری در این بازه ثبت نشده. اختلاف نامشخص است، نه صفر.','No valid matched intervals in this range. Difference is unknown, not zero.')}</Text>}
       <Text style={noteStyle}>{t('گزارش فقط بخش مشترک نمونه‌هاست، نه کل مصرف روز. ترافیک قبل از اولین نمونه، پس از آخرین نمونه، قطعی‌ها یا موتور بدون شمارنده پوشش ندارد. اشتراک روی دستگاه دیگر، تأخیر سرور و سربار پروتکل ممکن است اختلاف ایجاد کند.','Only matched samples are reported, not the entire day. Traffic before the first or after the last sample, disconnects and unsupported engines are not covered. Shared accounts, delayed reporting and protocol overhead can cause differences.')}</Text>
       {!!result.compared.length&&[...result.compared].reverse().map(r=><View key={'comparison:'+r.day} style={[styles.daily,{borderColor:p.line}]}>
         <Text style={[textStyle,{fontWeight:'600'}]}>{r.day}</Text>
         <Text style={noteStyle}>{r.intervals?`${t('گوشی','Phone')}: ${fmt(r.phone)} · ${t('سرور','Server')}: ${fmt(r.server)}`:t('مقایسه نامشخص','Comparison unavailable')}</Text>
-        {!!r.intervals&&<Text selectable style={textStyle}>{t('اختلاف','Difference')}: {fmt(r.server-r.phone)}</Text>}
+        {!!r.intervals&&<>
+          <Text selectable style={textStyle}>{t('اختلاف','Difference')}: {fmt(r.server-r.phone)}</Text>
+          <Text selectable style={textStyle}>{t('درصد اختلاف نسبت به گوشی','Percentage difference relative to phone')}: <Text style={{writingDirection:'ltr'}}>{formatTrafficPercent(trafficPercent(r.phone,r.server))}</Text></Text>
+        </>}
         {!!r.gaps&&<Text style={noteStyle}>{r.gaps} {t('وقفه','gaps')}</Text>}
       </View>)}
       <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('کل مصرف ثبت‌شدهٔ گوشی','All recorded phone traffic')}</Text>

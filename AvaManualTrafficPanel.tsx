@@ -3,6 +3,7 @@ import {Alert,NativeModules,Pressable,Share,StyleSheet,Switch,View} from 'react-
 import {Text,TextInput} from './AvaText';
 import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
+import {trafficPercent,formatTrafficPercent} from './DebugTraffic';
 import {comparisonForManual,datesBetween,manualBytes,validManualRows,type ManualEntry,type ManualUnit,type PhoneDay} from './ManualTraffic';
 
 type PlotRow={day:string;phone:number;server:number;intervals:number;gaps:number};
@@ -96,7 +97,8 @@ export default function AvaManualTrafficPanel({from,to,phone,language,layoutThem
     {rangeEntry&&<View style={[styles.daily,{borderColor:p.line}]}>
       <Text style={[textStyle,{fontWeight:'600'}]}>{t('کل بازه (دستی)','Entire range (manual)')}: {fmt(rangeEntry.server)}</Text>
       {compare?<><Text style={note}>{t('مصرف ثبت‌شدهٔ گوشی','Recorded phone usage')}: {fmt(compare.phone)}</Text>
-        <Text selectable style={textStyle}>{t('اختلاف تخمینی دستی','Manual estimated difference')}: {fmt(compare.difference)}</Text></>:<Text style={note}>{t('اختلاف نامشخص؛ تأیید بازه و نمونهٔ گوشی در تمام روزها لازم است.','Difference unknown: matching scope and phone samples on every day are required.')}</Text>}
+        <Text selectable style={textStyle}>{t('اختلاف تخمینی دستی','Manual estimated difference')}: {fmt(compare.difference)}</Text>
+          <Text selectable style={textStyle}>{t('درصد اختلاف تخمینی نسبت به گوشی','Estimated percentage difference relative to phone')}: <Text style={{writingDirection:'ltr'}}>{formatTrafficPercent(trafficPercent(compare.phone,compare.server))}</Text></Text></>:<Text style={note}>{t('اختلاف نامشخص؛ تأیید بازه و نمونهٔ گوشی در تمام روزها لازم است.','Difference unknown: matching scope and phone samples on every day are required.')}</Text>}
     </View>}
     {!!daily.length&&<>
       <Text style={[textStyle,{fontWeight:'600'}]}>{t('مقادیر روزانهٔ دستی','Manual daily values')} · {daily.length}/{days.length}</Text>
@@ -104,10 +106,12 @@ export default function AvaManualTrafficPanel({from,to,phone,language,layoutThem
       {dailyCompared.map(({e,c})=><View key={e.from} style={[styles.daily,{borderColor:p.line}]}>
         <Text style={[textStyle,{fontWeight:'600'}]}>{e.from} · {t('سرور (دستی)','Server (manual)')}: {fmt(e.server)}</Text>
         {c?<><Text style={note}>{t('مصرف ثبت‌شدهٔ گوشی','Recorded phone usage')}: {fmt(c.phone)}</Text>
-          <Text selectable style={textStyle}>{t('اختلاف تخمینی دستی','Manual estimated difference')}: {fmt(c.difference)}</Text></>:<Text style={note}>{t('اختلاف نامشخص؛ حساب/بازه یا نمونهٔ گوشی تأیید نشده.','Difference unknown: matching scope or phone sample is unavailable.')}</Text>}
+          <Text selectable style={textStyle}>{t('اختلاف تخمینی دستی','Manual estimated difference')}: {fmt(c.difference)}</Text>
+          <Text selectable style={textStyle}>{t('درصد اختلاف تخمینی نسبت به گوشی','Estimated percentage difference relative to phone')}: <Text style={{writingDirection:'ltr'}}>{formatTrafficPercent(trafficPercent(c.phone,c.server))}</Text></Text></>:<Text style={note}>{t('اختلاف نامشخص؛ حساب/بازه یا نمونهٔ گوشی تأیید نشده.','Difference unknown: matching scope or phone sample is unavailable.')}</Text>}
       </View>)}
     </>}
-    {!!entries.length&&button(t('اشتراک گزارش دستی','Share manual report'),()=>void Share.share({message:['AvaRoute manual server usage (bytes)','From,To,Entered server,Confirmed scope,Recorded phone,Estimated difference',...entries.map(e=>{const c=comparisonForManual(e,phone);return [e.from,e.to,e.server,e.sameScope,c?.phone??'',c?.difference??''].join(',');})].join('\n')}).catch(()=>undefined),busy)}
+    {!!entries.length&&button(t('اشتراک گزارش دستی','Share manual report'),()=>void Share.share({message:['AvaRoute manual server usage (bytes)','From,To,Entered server,Confirmed scope,Recorded phone,Estimated difference,Estimated percent relative to phone',...entries.map(e=>{const c=comparisonForManual(e,phone);return [e.from,e.to,e.server,e.sameScope,c?.phone??'',c?.difference??'',c?(trafficPercent(c.phone,c.server)??''):''].join(',');})].join('\n')}).catch(()=>undefined),busy)}
+    <Text style={note}>{t('درصد اختلاف دستی با مصرف صفر گوشی تعریف نمی‌شود.','The manual difference percentage is undefined when phone usage is zero.')}</Text>
     <Text style={note}>{t('اختلاف دستی فقط تخمینی است و ممکن است نمونه‌های گوشی ناقص باشند. کل بازه مستقل از مقادیر روزانه است؛ بازه‌های هم‌پوشان جمع نمی‌شوند. فقط داده‌های ۶۰ روز اخیر روی گوشی ذخیره می‌شوند.','Manual differences are estimates; phone coverage may be incomplete. Entire-range values are independent of daily entries; overlapping periods are never added. Data is stored on this phone for the last 60 days only.')}</Text>
     </>}
   </View>;
