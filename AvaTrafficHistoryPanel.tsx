@@ -66,7 +66,7 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
   useEffect(()=>{
     if(!valid)return;
     void load();
-    const timer=setInterval(()=>void load(),30_000);
+    const timer=setInterval(()=>void load(),5000);
     const listener=AppState.addEventListener('change',state=>{if(state==='active')void load();});
     return()=>{clearInterval(timer);listener.remove();};
   },[from,to,valid]);

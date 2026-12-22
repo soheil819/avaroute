@@ -59,3 +59,18 @@ with tempfile.TemporaryDirectory() as t:
         ('2026-12-20',135,155,3,0),('2026-12-21',0,0,0,1),('2026-12-22',0,0,1,0)]
     a.close()
 print('Comparison SQL: paired aggregation, gaps vs zero, range and pruning PASS')
+
+lschema=re.search(r'created.execSQL\("(CREATE TABLE IF NOT EXISTS comparison_live [^"]+)"\)',src).group(1)
+linsert=re.search(r'execSQL\("(INSERT OR REPLACE INTO comparison_live VALUES[^"]+)"',src).group(1)
+lquery=re.search(r'd.rawQuery\("(SELECT status,phoneAt[^"]+)"',src).group(1)
+with sqlite3.connect(':memory:') as a:
+    a.execute(lschema)
+    a.execute(linsert,('xray','checking',1000,0,0,0,0,0,0,0,0,0))
+    a.execute(linsert,('xray','matched',62000,61000,61000,10,20,30,35,1,0,0))
+    a.execute(linsert,('wireguard','no-account',65000,0,5000,2,3,0,0,0,0,0))
+    assert a.execute(lquery,('xray',)).fetchall()==[('matched',62000,61000,61000,10,20,30,35,1,0,0)]
+    a.execute(linsert,('xray','closed',62000,61000,61000,10,20,30,35,1,0,0))
+    assert a.execute(lquery,('xray',)).fetchone()[0]=='closed'
+    assert a.execute(lquery,('wireguard',)).fetchone()[0]=='no-account'
+    assert a.execute(lquery,('openvpn',)).fetchall()==[]
+print('Live SQL: one latest row per engine, closing and absent engine PASS')

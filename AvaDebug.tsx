@@ -5,6 +5,7 @@ import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
 import {isAvaIssuedLink,queryAvaAccount} from './AvaServiceAccount';
 import AvaTrafficHistoryPanel from './AvaTrafficHistoryPanel';
+import AvaLiveTrafficPanel from './AvaLiveTrafficPanel';
 import {nativeCounter,localDelta,comparison,manualBytes,serverHeaderBytes,freshServerCounter,type Counter,type ServerCounter,type ServerRead,type ServerReadError} from './DebugTraffic';
 
 const bridges:Record<string,string>={xray:'AvaXray',wireguard:'AvaWireGuard',amneziawg:'AvaAmneziaWG',openvpn:'AvaOpenVpn',sstp:'AvaSstp',anyconnect:'AvaAnyConnect',mmdssh:'AvaMmdSsh'};
@@ -134,7 +135,7 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
     const listener=AppState.addEventListener('change',s=>{if(s==='active')tick();});
     return()=>{clearInterval(timer);listener.remove();};
   },[run?.status]);
-  return {events,run,busy,problem,serverProblem,hasAccount:!!subscription,canStart:!!engine&&phase==='connected'&&!!bridges[engine],engine,
+  return {events,run,busy,problem,serverProblem,hasAccount:!!subscription,canStart:!!engine&&phase==='connected'&&!!bridges[engine],connected:phase==='connected',supported:!!engine&&!!bridges[engine],engine,
     start,stop:()=>sample(true),clear:()=>setEvents([])};
 }
 type Debug=ReturnType<typeof useAvaDebug>;
@@ -163,6 +164,7 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
   const serverReason=(reason:ServerReadError|null)=>reason==='no-account'?t('حساب اتصال مشخص نیست؛ برای مقایسهٔ خودکار اتصال را از داخل همین ساب برقرار کن.','The connected account is unknown; connect from this subscription in the app.'):reason==='no-usage'?t('سرور شمارندهٔ معتبر مصرف نفرستاد.','The server did not return valid usage counters.'):reason==='network'?t('خواندن مصرف سرور پس از دو تلاش ناموفق بود.','Could not read server usage after two attempts.'):reason==='tls'?t('اعتبار گواهی سرور تأیید نشد.','Server certificate verification failed.'):reason==='rejected'?t('درخواست آمار سرور ناموفق بود.','Server usage request failed.'):t('دریافت خودکار در دسترس نیست.','Automatic usage is unavailable.');
   const eventText=(e:Event)=>e.kind==='server'?t('خطای خواندن مصرف سرور: ','Server usage error: ')+serverReason(e.detail.split(':')[1] as ServerReadError):e.kind==='phase'?(phaseLabel[e.detail]??e.detail):e.kind==='notice'?e.detail:e.kind==='start'?t('شروع رصد','Capture started'):e.kind==='stop'?t('پایان رصد','Capture stopped'):t('رصد ناقص: اتصال یا شمارنده تغییر کرد','Incomplete capture: connection/counter changed');
   return <View style={styles.stack}>
+    <AvaLiveTrafficPanel engine={debug.engine} connected={debug.connected} supported={debug.supported} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme}/>
     <View style={[styles.card,card]}>
       <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('رصد حجم واقعی گوشی','On-device traffic monitor')}</Text>
       <Text style={noteStyle}>{t('اختلاف شمارندهٔ تجمعی موتور VPN، نه تخمین سرعت یا کل مصرف اینترنت گوشی. ابتدا VPN را وصل کن.','Delta of the VPN engine’s cumulative counters, not a speed estimate or whole-device data. Connect the VPN first.')}</Text>

@@ -10,6 +10,11 @@ import java.util.concurrent.Executors
  * No React timer or new persistent service. The subscription link is claimed
  * once from a short-lived encrypted handoff and retained only in memory.
  */
+internal data class LiveTrafficSnapshot(
+    val status:String,val phoneAt:Long,val serverAt:Long,val duration:Long,
+    val up:Long,val down:Long,val matchedPhone:Long,val matchedServer:Long,
+    val intervals:Long,val gaps:Long,val localGaps:Long
+)
 internal object AvaComparisonMonitor {
     private const val PERIOD=60_000L
     private const val MAX=9007199254740991L
@@ -21,6 +26,18 @@ internal object AvaComparisonMonitor {
         var next=0L
         var generation=0L
         val accumulator=DailyComparisonAccumulator()
+        val started=latest.at
+        var status="checking"
+        var phoneAt=System.currentTimeMillis()-(SystemClock.elapsedRealtime()-latest.at).coerceAtLeast(0)
+        var serverAt=0L
+        var lastPublished=-10_000L
+        var up=0L
+        var down=0L
+        var matchedPhone=0L
+        var matchedServer=0L
+        var intervals=0L
+        var gaps=0L
+        var localGaps=0L
     }
     private val sessions=mutableMapOf<String,State>()
     private val retired=mutableMapOf<String,String>()
@@ -33,6 +50,7 @@ internal object AvaComparisonMonitor {
         if(s==null||s.session!=session){
             val fresh=State(session,point)
             sessions[engine]=fresh
+            publish(app,engine,fresh,true)
             worker.execute {
                 if(synchronized(this){sessions[engine]!==fresh})return@execute
                 val url=AvaTrafficHistory.claimComparison(app,engine,point.at)
@@ -41,40 +59,83 @@ internal object AvaComparisonMonitor {
                     fresh.url=url
                     fresh.checking=false
                     if(url!=null) poll(app,engine,fresh)
+                    else {fresh.status="no-account";publish(app,engine,fresh,true)}
                 }
             }
             return
         }
         if(at<=s.latest.at)return
         if(up<s.latest.up||down<s.latest.down){
+            s.localGaps++
             s.generation++
-            if(s.url!=null) AvaTrafficHistory.writeComparison(app,engine,s.accumulator.gap(point.day))
+            if(s.url!=null){
+                s.status="missing"
+                record(app,engine,s,s.accumulator.gap(point.day))
+            }
+        }else{
+            val du=up-s.latest.up;val dd=down-s.latest.down
+            if(du<=MAX-s.up&&dd<=MAX-s.down&&s.up+du<=MAX-s.down-dd){
+                s.up+=du;s.down+=dd
+            }else s.localGaps++
         }
         s.latest=point
+        s.phoneAt=System.currentTimeMillis()-(SystemClock.elapsedRealtime()-point.at).coerceAtLeast(0)
+        publish(app,engine,s)
         if(s.url!=null&&!s.checking&&SystemClock.elapsedRealtime()>=s.next)poll(app,engine,s)
     }
     /** Called under the monitor lock. Never block a packet/rate sampler with network I/O. */
     private fun poll(context:Context,engine:String,s:State){
         val url=s.url?:return
         s.checking=true
+        s.status="checking"
+        publish(context,engine,s,true)
         s.next=SystemClock.elapsedRealtime()+PERIOD
         val generation=s.generation
         worker.execute {
+            if(synchronized(this){sessions[engine]!==s})return@execute
             val server=runCatching { read(url) }.getOrNull()
             synchronized(this){
                 if(sessions[engine]!==s)return@synchronized
                 s.checking=false
-                if(s.generation!=generation)return@synchronized
+                if(s.generation!=generation){s.status="missing";publish(context,engine,s,true);return@synchronized}
                 val p=s.latest
                 val age=SystemClock.elapsedRealtime()-p.at
-                val bucket=if(server==null||age !in 0..15_000)
+                val bucket=if(server==null||age !in 0..15_000){
+                    s.status="missing"
                     s.accumulator.gap(AvaTrafficHistory.today())
-                else s.accumulator.sample(DailyComparisonAccumulator.Point(p.day,p.at,p.up,p.down,server))
-                bucket?.let { AvaTrafficHistory.writeComparison(context,engine,it) }
+                }else{
+                    s.serverAt=System.currentTimeMillis()
+                    val b=s.accumulator.sample(DailyComparisonAccumulator.Point(p.day,p.at,p.up,p.down,server))
+                    s.status=if(b!=null&&b.intervals>0)"matched" else "waiting"
+                    b
+                }
+                bucket?.let { record(context,engine,s,it) }
+                publish(context,engine,s,true)
             }
         }
     }
-    @Synchronized fun finish(engine:String){sessions.remove(engine)?.let{retired[engine]=it.session}}
+    private fun record(context:Context,engine:String,s:State,b:DailyComparisonAccumulator.Bucket){
+        AvaTrafficHistory.writeComparison(context,engine,b)
+        if(b.phone<=MAX-s.matchedPhone&&b.server<=MAX-s.matchedServer){
+            s.matchedPhone+=b.phone;s.matchedServer+=b.server;s.intervals+=b.intervals
+        }else s.gaps++
+        s.gaps+=b.gaps
+    }
+    /** Bounded private local writes; no additional account requests. */
+    private fun publish(context:Context,engine:String,s:State,force:Boolean=false){
+        val now=SystemClock.elapsedRealtime()
+        if(!force&&now-s.lastPublished<3_000)return
+        s.lastPublished=now
+        AvaTrafficHistory.writeLive(context,engine,LiveTrafficSnapshot(
+            s.status,s.phoneAt,s.serverAt,(s.latest.at-s.started).coerceAtLeast(0),
+            s.up,s.down,s.matchedPhone,s.matchedServer,s.intervals,s.gaps,s.localGaps
+        ))
+    }
+    @Synchronized fun finish(context:Context,engine:String){
+        sessions.remove(engine)?.let{
+            retired[engine]=it.session;it.status="closed";publish(context.applicationContext,engine,it,true)
+        }
+    }
     private fun read(url:String):Long?{
         if(Regex("^https://[^/@?#\\s]+/ava/(?:mmd/)?sub/[A-Za-z0-9_-]{43}$").matches(url)){
             val raw=JSONObject(XraySubscription.avaService(url)).opt("used_bytes")

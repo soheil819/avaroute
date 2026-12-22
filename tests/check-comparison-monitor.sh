@@ -38,6 +38,8 @@ import kotlin.system.exitProcess
 internal object AvaTrafficHistory {
     @Volatile var link:String?="https://example.test/fixture"
     val rows=LinkedBlockingQueue<DailyComparisonAccumulator.Bucket>()
+    @Volatile var latest:LiveTrafficSnapshot?=null
+    fun writeLive(c:Context,e:String,s:LiveTrafficSnapshot){latest=s}
     fun today()="2026-12-22"
     fun claimComparison(c:Context,e:String,t:Long):String?=link.also{link=null}
     fun writeComparison(c:Context,e:String,b:DailyComparisonAccumulator.Bucket){rows.add(b)}
@@ -76,16 +78,19 @@ fun checkMonitor(){
     sample(61_000,40,60)
     next("upload=180;download=250")
     check(row()==DailyComparisonAccumulator.Bucket("2026-12-22",100,130,1,0))
+    check(AvaTrafficHistory.latest?.let{it.status=="matched"&&it.up==40L&&it.down==60L&&it.matchedPhone==100L&&it.matchedServer==130L&&it.intervals==1L}==true)
     sample(121_000,80,120)
     next("failed")
     check(row().gaps==1L)
+    check(AvaTrafficHistory.latest?.let{it.status=="missing"&&it.intervals==1L&&it.gaps==1L}==true)
     sample(181_000,120,180)
     next("upload=300;download=400")
     check(AvaTrafficHistory.rows.isEmpty())
     sample(241_000,140,200)
     next("upload=310;download=420")
     check(row()==DailyComparisonAccumulator.Bucket("2026-12-22",40,30,1,0))
-    AvaComparisonMonitor.finish("xray")
+    AvaComparisonMonitor.finish(c,"xray")
+    check(AvaTrafficHistory.latest?.let{it.status=="closed"&&it.matchedPhone==140L&&it.matchedServer==160L&&it.intervals==2L&&it.up==140L&&it.down==200L}==true)
     sample(301_000,150,210) // late observation from retired session
     sample(302_000,0,0,"b") // new unassociated session
     check(XraySubscription.queries.poll(300,TimeUnit.MILLISECONDS)==null)

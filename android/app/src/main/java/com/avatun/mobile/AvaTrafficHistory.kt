@@ -51,6 +51,7 @@ internal object AvaTrafficHistory {
             created.execSQL("CREATE TABLE IF NOT EXISTS daily (day TEXT NOT NULL, engine TEXT NOT NULL, up INTEGER NOT NULL, down INTEGER NOT NULL, samples INTEGER NOT NULL, gaps INTEGER NOT NULL, PRIMARY KEY(day,engine))")
             created.execSQL("CREATE TABLE IF NOT EXISTS comparison (day TEXT NOT NULL, engine TEXT NOT NULL, phone INTEGER NOT NULL, server INTEGER NOT NULL, intervals INTEGER NOT NULL, gaps INTEGER NOT NULL, PRIMARY KEY(day,engine))")
             created.execSQL("CREATE TABLE IF NOT EXISTS comparison_pending (id TEXT PRIMARY KEY, engine TEXT NOT NULL, created INTEGER NOT NULL, wall INTEGER NOT NULL, iv BLOB NOT NULL, encrypted BLOB NOT NULL)")
+            created.execSQL("CREATE TABLE IF NOT EXISTS comparison_live (engine TEXT PRIMARY KEY,status TEXT NOT NULL,phoneAt INTEGER NOT NULL,serverAt INTEGER NOT NULL,duration INTEGER NOT NULL,up INTEGER NOT NULL,down INTEGER NOT NULL,matchedPhone INTEGER NOT NULL,matchedServer INTEGER NOT NULL,intervals INTEGER NOT NULL,gaps INTEGER NOT NULL,localGaps INTEGER NOT NULL)")
             db=created
             return created
         } catch(e:Exception){created.close();throw e}
@@ -60,6 +61,7 @@ internal object AvaTrafficHistory {
         if(prunedDay!=day){
             d.delete("daily","day < ?",arrayOf(oldest()))
             d.delete("comparison","day < ?",arrayOf(oldest()))
+            d.delete("comparison_live","phoneAt < ?",arrayOf((System.currentTimeMillis()-60L*86_400_000L).toString()))
             prunedDay=day
         }
         d.delete("comparison_pending","created < ? OR created > ? OR wall < ? OR wall > ?",arrayOf(
@@ -74,7 +76,7 @@ internal object AvaTrafficHistory {
         write(context.applicationContext,engine,acc.sample(session,at,today(),up,down,force))
     }
     @Synchronized fun finish(context:Context,engine:String){
-        AvaComparisonMonitor.finish(engine)
+        AvaComparisonMonitor.finish(context,engine)
         val acc=accumulators.remove(engine)?:return
         write(context.applicationContext,engine,acc.flush())
     }
@@ -180,6 +182,30 @@ internal object AvaTrafficHistory {
             }.onFailure {android.util.Log.w("AvaTrafficHistory","Comparison write unavailable")}
         }
     }
+    fun writeLive(context:Context,engine:String,s:LiveTrafficSnapshot){
+        writer.execute {
+            runCatching {
+                database(context).execSQL("INSERT OR REPLACE INTO comparison_live VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    arrayOf<Any>(engine,s.status,s.phoneAt,s.serverAt,s.duration,s.up,s.down,s.matchedPhone,s.matchedServer,s.intervals,s.gaps,s.localGaps))
+            }.onFailure {android.util.Log.w("AvaTrafficHistory","Live snapshot unavailable")}
+        }
+    }
+    fun liveReport(context:Context,engine:String,promise:Promise){
+        if(engine !in engines){promise.resolve(null);return}
+        writer.execute {
+            try {
+                val fields=listOf("phoneAt","serverAt","duration","up","down","matchedPhone","matchedServer","intervals","gaps","localGaps")
+                val d=database(context)
+                d.rawQuery("SELECT status,phoneAt,serverAt,duration,up,down,matchedPhone,matchedServer,intervals,gaps,localGaps FROM comparison_live WHERE engine=?",arrayOf(engine)).use{c->
+                    if(!c.moveToFirst())promise.resolve(null)
+                    else promise.resolve(Arguments.createMap().apply{
+                        putString("status",c.getString(0))
+                        fields.forEachIndexed{i,name->putDouble(name,c.getLong(i+1).toDouble())}
+                    })
+                }
+            }catch(_:Exception){promise.reject("E_HISTORY_READ","Live history is unavailable.")}
+        }
+    }
     fun comparisonReport(context:Context,from:String,to:String,promise:Promise){
         if(!validRange(from,to)){promise.reject("E_HISTORY_RANGE","Choose an inclusive date range in the last 60 days.");return}
         writer.execute {
@@ -235,6 +261,7 @@ class AvaTrafficHistoryModule(private val context:ReactApplicationContext):React
     @ReactMethod fun prepareComparison(engine:String,url:String,promise:Promise)=AvaTrafficHistory.prepareComparison(context,engine,url,promise)
     @ReactMethod fun cancelComparison(id:String,promise:Promise)=AvaTrafficHistory.cancelComparison(context,id,promise)
     @ReactMethod fun comparisonReport(from:String,to:String,promise:Promise)=AvaTrafficHistory.comparisonReport(context,from,to,promise)
+    @ReactMethod fun liveReport(engine:String,promise:Promise)=AvaTrafficHistory.liveReport(context,engine,promise)
     @ReactMethod fun pickDate(initial:String,promise:Promise){
         val activity=context.currentActivity
         if(activity==null||activity.isFinishing){promise.resolve(null);return}

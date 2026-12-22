@@ -99,3 +99,22 @@ The last successful read time is shown, and remaining time is recomputed
 locally every 30 seconds from the server-provided expiry (with days/hours or
 hours/minutes). Unknown or unlimited expiry is not converted into a fictitious
 countdown. No profile or routes are changed by refreshing.
+
+## Automatic live monitor
+
+The Debug screen now reads the latest local snapshot about every two seconds
+while connected. The native sampler writes it at most every three seconds,
+and immediately after a server observation or a normal disconnect. The
+snapshot includes observed session duration, phone upload/download, paired
+phone/server totals, difference, and independent sample timestamps. It is
+one latest row per engine, not another packet log; no raw URLs or identifiers
+are stored. The same existing native server observer still reads the account
+once per minute. The daily chart refreshes from the local database every
+five seconds while its screen is open. No additional account polling or
+background service is introduced. Disconnected, stale, resetting, waiting
+and missing observations are labeled explicitly; the last valid paired
+values do not masquerade as a current server difference.
+
+Offline checks: `bash tests/check-comparison-monitor.sh`,
+`node tests/check-live-monitor.cjs`, and
+`python3 tests/check-daily-traffic-db.py`.
