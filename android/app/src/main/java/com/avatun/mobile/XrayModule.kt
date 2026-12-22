@@ -45,6 +45,7 @@ internal object XrayIpc {
     const val PROBE_BATCH = 5
     const val PROBE_CONNECTED = 6
     const val RATES = 7
+    const val TRAFFIC_SNAPSHOT = 8
     const val PROBE_ACTION = "com.avatun.mobile.XRAY_PROBE_ONLY"
     const val CONSENT = 6743
     const val MAX_CONFIG = 32768
@@ -340,6 +341,9 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
     @ReactMethod
     fun rates(promise: Promise) { main.post { request(XrayIpc.RATES, promise) } }
 
+    @ReactMethod
+    fun trafficSnapshot(promise: Promise) { main.post { request(XrayIpc.TRAFFIC_SNAPSHOT, promise) } }
+
     private fun request(operation: Int, promise: Promise, profile: String? = null, options: String? = null, profiles: ArrayList<String>? = null) {
         val intent = Intent(context, XrayVpnService::class.java).setAction(XrayIpc.ACTION)
         var finished = false
@@ -353,10 +357,12 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
             main.removeCallbacks(timeout)
             if (bound) runCatching { context.unbindService(connection) }
             if (error != null) promise.reject(error, "Xray operation did not complete.")
-            else if (operation == XrayIpc.RATES) promise.resolve(metrics?.let {
+            else if (operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) promise.resolve(metrics?.let {
                 Arguments.createMap().apply {
-                    putDouble("up", it.getDouble("up"))
-                    putDouble("down", it.getDouble("down"))
+                    if (it.containsKey("up")) putDouble("up", it.getDouble("up"))
+                    if (it.containsKey("down")) putDouble("down", it.getDouble("down"))
+                    if (it.containsKey("upBytes")) putDouble("upBytes", it.getLong("upBytes").toDouble())
+                    if (it.containsKey("downBytes")) putDouble("downBytes", it.getLong("downBytes").toDouble())
                     putDouble("at", it.getLong("at").toDouble())
                     putString("session", it.getString("session"))
                 }
@@ -396,9 +402,9 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
         }
         try {
             if (operation == XrayIpc.START) androidx.core.content.ContextCompat.startForegroundService(context, intent)
-            bound = context.bindService(intent, connection, if (operation == XrayIpc.RATES) 0 else Context.BIND_AUTO_CREATE)
-            if (!bound) finish(null, if (operation == XrayIpc.RATES) null else "E_XRAY_RUNTIME")
-            else main.postDelayed(timeout, if (operation == XrayIpc.STATUS || operation == XrayIpc.RATES) 3000 else 25000)
+            bound = context.bindService(intent, connection, if (operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) 0 else Context.BIND_AUTO_CREATE)
+            if (!bound) finish(null, if (operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) null else "E_XRAY_RUNTIME")
+            else main.postDelayed(timeout, if (operation == XrayIpc.STATUS || operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) 3000 else 25000)
         } catch (_: Exception) { finish(null, "E_XRAY_RUNTIME") }
     }
 

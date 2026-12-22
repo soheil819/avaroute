@@ -15,6 +15,7 @@ import Svg, {Path} from 'react-native-svg';
 import { getLatencyColors, getLatencyValueColor, getLayoutTokens, latencyToneForMs, type ColorScheme, type LatencyTone, type LayoutTheme } from './AvaTheme';
 import SharedSettings, {type ThemeSettingsProps} from './SharedSettings';
 import AvaAccountStrip from './AvaAccountStrip';
+import {AvaDebugPanel,useAvaDebug} from './AvaDebug';
 import {useOrdinaryUsageRefresh} from './useOrdinaryUsageRefresh';
 import {AvaAppUpdateBanner,AvaAppUpdateSettings,useAvaAppUpdates} from './AvaAppUpdates';
 import {isAvaIssuedLink,isAvaServiceLink,queryAvaSubscriptionUsername,type AvaImportResult} from './AvaServiceAccount';
@@ -432,6 +433,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [states, setStates] = useState<Record<RuntimeEngine, Phase>>(initialStates);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [debugNativeError,setDebugNativeError]=useState<{code:string;at:number}|null>(null);
+  const [debugAccount,setDebugAccount]=useState<{engine:RuntimeEngine;url:string}|null>(null);
   const lock = useRef(false);
   const visibleRef = useRef(visible);
   useEffect(() => {visibleRef.current = visible;},[visible]);
@@ -1024,12 +1027,14 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       ):null;
       noteExitSession(engine,opts,configFlag);
       recentlySubmitted.current = {target:engine,at:Date.now()};
+      setDebugAccount(engine==='xray'&&source==='subscription'&&refetchUrl?{engine,url:refetchUrl}:null);
       setMmdConnected(null);
       setStates(await fetchStatuses());
       if (!rowTap) go('home');
     } catch (reason) {
       viewport.current?.scrollTo({y:0,animated:true});
       const code = (reason as {code?: string})?.code || '';
+      if(Object.prototype.hasOwnProperty.call(errors,code))setDebugNativeError({code,at:Date.now()});
       if (!/CANCEL(?:L)?ED$/.test(code)) setError(lookupError(code) || tr("شروع VPN ناموفق بود. تنظیمات، گواهی و دسترسی سرور را بررسی کنید."));
     } finally {
       if (!activeSaved || source !== 'single') setProfile(''); setSecret(''); setOcSecret('');
@@ -1077,11 +1082,13 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       else if(isExtraEngine(target))await extraNative[target]!.connect(...args);
       noteExitSession(target,null,flagCountry(row.name));
       recentlySubmitted.current={target,at:Date.now()};
+      setDebugAccount(source==='subscription'&&refetchUrl?{engine:target,url:refetchUrl}:null);
       setMmdConnected({target,name:row.name,row});
       setStates(await fetchStatuses());
       go('home');
     }catch(reason){
       const code=(reason as {code?:string})?.code||'';
+      if(Object.prototype.hasOwnProperty.call(errors,code))setDebugNativeError({code,at:Date.now()});
       if(target==='openvpn'&&['E_OVPN_AUTH','E_OVPN_CREDENTIALS'].includes(code)){
         // Keep the exact TCP/UDP profile chosen by the user. Do not retry
         // rejected credentials or silently use credentials from another profile.
@@ -1102,6 +1109,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       setMmdConnected(null);
       setConnectedEntry(null);
       setExitSession(null);
+      setDebugAccount(null);
       setStates(await fetchStatuses());
     } catch { setError(tr("قطع VPN تأیید نشد. وضعیت VPN را در تنظیمات اندروید بررسی کنید.")); }
     finally { lock.current = false; setPending(false); }
@@ -1228,6 +1236,11 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     : engine === 'anyconnect' ? canUseSavedOc : engine === 'openvpn' && !!savedOvpn?.canConnect);
   const activeLabel = dnsLive ? 'Just DNS' : currentEngine==='mmdssh'?'SSH Proxy':engines.find(([id]) => id === currentEngine)?.[1];
   const isConnected = dns.phase === 'connected' || !!activeEngine && currentPhase === 'connected';
+  useEffect(()=>{
+    if(debugAccount&&states[debugAccount.engine]!=='connected'&&states[debugAccount.engine]!=='connecting'&&states[debugAccount.engine]!=='reconnecting'&&!pending&&!recentlySubmitted.current)setDebugAccount(null);
+  },[debugAccount,states,pending]);
+  const debug=useAvaDebug(dnsLive?'dns':activeEngine??currentEngine,dnsLive?dns.phase:currentPhase,
+    debugAccount?.engine===activeEngine?debugAccount?.url??'':'',error,debugNativeError);
   const mapVisible=mapBackground&&visible&&screen==='home';
   const mapConnected=mapVisible&&isConnected&&!dnsLive&&!!activeEngine;
   const eligibleExitSession=exitLocation&&mapConnected&&exitSession&&
@@ -1332,7 +1345,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     let current=true;
     setIkeDiagnostic(null);
     if(visible&&currentEngine==='ikev2'&&currentPhase==='failed'){
-      void native.ikev2?.diagnostic?.().then(code=>{if(current)setIkeDiagnostic(code);}).catch(()=>{});
+      void native.ikev2?.diagnostic?.().then(code=>{if(current){setIkeDiagnostic(code);if(code&&['authentication','proposal','network'].includes(code))setDebugNativeError({code:'IKEv2 '+code,at:Date.now()});}}).catch(()=>{});
     }
     return ()=>{current=false;};
   },[visible,currentEngine,currentPhase]);
@@ -1948,7 +1961,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     {qrOutput && <XrayQrPreview language={language} data={qrOutput} onClose={() => setQrOutput(null)} layoutTheme={layoutTheme} colorScheme={colorScheme} />}
     {ocEditOpen && <AnyConnectEditor language={language} visible={ocEditOpen} onClose={() => setOcEditOpen(false)} layoutTheme={layoutTheme} colorScheme={colorScheme}
       onSaved={saved => {setOcRemembered(saved); setOcServer(saved.server); setOcUsername(saved.username); setOcSecret(''); setOcNotice(tr("اتصال ذخیره‌شده به‌روزرسانی شد."));setError('');}} />}
-    <SharedSettings appTraffic={<XrayAppTrafficPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />} visible={visible && settingsOpen} initialSection={settingsFromUpdate?'connection':undefined} onClose={() => {setSettingsOpen(false);setSettingsFromUpdate(false);}} layoutTheme={layoutTheme} colorScheme={colorScheme} onSelectTheme={onSelectTheme} language={language} onSelectLanguage={onSelectLanguage}
+    <SharedSettings debugPanel={<AvaDebugPanel debug={debug} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />} appTraffic={<XrayAppTrafficPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />} visible={visible && settingsOpen} initialSection={settingsFromUpdate?'connection':undefined} onClose={() => {setSettingsOpen(false);setSettingsFromUpdate(false);}} layoutTheme={layoutTheme} colorScheme={colorScheme} onSelectTheme={onSelectTheme} language={language} onSelectLanguage={onSelectLanguage}
       appearanceExtras={<><View style={styles.mapSettingDivider}>
         <View style={styles.fill}>
           <Text style={styles.settingTitle}>{tx('نقشهٔ پس‌زمینه','Map background')}</Text>

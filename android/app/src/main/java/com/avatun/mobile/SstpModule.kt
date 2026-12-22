@@ -79,6 +79,8 @@ class SstpModule(private val context: ReactApplicationContext) : ReactContextBas
                     putDouble("down", rate.down)
                     putDouble("at", rate.at.toDouble())
                     putString("session", rate.session)
+                    putDouble("upBytes", rate.upBytes.toDouble())
+                    putDouble("downBytes", rate.downBytes.toDouble())
                 }
             })
         }

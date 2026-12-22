@@ -2,7 +2,7 @@ package kittoku.osc.terminal
 
 import java.util.concurrent.atomic.AtomicLong
 
-internal data class SstpRates(val up: Double, val down: Double, val at: Long, val session: String)
+internal data class SstpRates(val up: Double, val down: Double, val at: Long, val session: String, val upBytes: Long, val downBytes: Long)
 
 /** Counts inner IP bytes only. Writers are tunnel workers; sampling is main-looper only. */
 internal class SstpTrafficMeter(private val session: String) {
@@ -23,7 +23,7 @@ internal class SstpTrafficMeter(private val session: String) {
         prior = now
         // Do not average traffic over an arbitrarily long pause in UI polling.
         latest = if (old == null || window > 5000) null
-        else SstpRates((now.up - old.up) * 1000.0 / window, (now.down - old.down) * 1000.0 / window, at, session)
+        else SstpRates((now.up - old.up) * 1000.0 / window, (now.down - old.down) * 1000.0 / window, at, session, now.up, now.down)
         return latest
     }
 }

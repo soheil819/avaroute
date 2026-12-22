@@ -123,6 +123,17 @@ open class XrayVpnService : VpnService() {
             XrayIpc.PROBE_CONNECTED -> probeActive(replyTo, message.data.getString("options"))
             XrayIpc.STATUS -> send(replyTo)
             XrayIpc.RATES -> send(replyTo, metrics = homeRates?.takeIf { state == "connected" && !revoked && SystemClock.elapsedRealtime() - it.getLong("at") <= 5000 })
+            XrayIpc.TRAFFIC_SNAPSHOT -> {
+                val stamp = generation
+                val session = trafficSession
+                if (state != "connected" || revoked || session.isEmpty()) send(replyTo)
+                else worker.execute {
+                    val snapshot = readTrafficSnapshot(session)
+                    main.post {
+                        send(replyTo, metrics = snapshot?.takeIf { state == "connected" && !revoked && generation == stamp && trafficSession == session })
+                    }
+                }
+            }
             XrayIpc.START -> {
                 val profile = message.data.getString("profile")
                 val options = message.data.getString("options")
@@ -277,6 +288,19 @@ open class XrayVpnService : VpnService() {
         lastTrafficText = null
         homeRates = null
     }
+
+    private fun readTrafficSnapshot(session: String): Bundle? = try {
+        val data = invoke("getVpnTraffic").getJSONObject("data")
+        val up = data.getLong("uplinkBytes")
+        val down = data.getLong("downlinkBytes")
+        check(up >= 0L && down >= 0L)
+        Bundle().apply {
+            putLong("upBytes", up)
+            putLong("downBytes", down)
+            putLong("at", SystemClock.elapsedRealtime())
+            putString("session", session)
+        }
+    } catch (_: Exception) { null } catch (_: LinkageError) { null }
 
     private fun trafficText(): String {
         val strings = AvaAppLanguage.read(this)

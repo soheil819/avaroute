@@ -70,6 +70,8 @@ class AmneziaWireGuardWorker : Service() {
                             result.putDouble("latestHandshakeMs", if (handshaken) time.toDouble() else 0.0)
                             result.putDouble("rxBytes", stats.totalRx().toDouble())
                             result.putDouble("txBytes", stats.totalTx().toDouble())
+                            result.putString("session", rateSession)
+                            result.putLong("at", SystemClock.elapsedRealtime())
                             if (operation == AmneziaIpc.RATES) {
                                 if (!handshaken) rates.reset()
                                 else {

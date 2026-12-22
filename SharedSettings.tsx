@@ -21,11 +21,12 @@ type Props = ThemeSettingsProps & {
   visible: boolean;
   onClose: () => void;
   language?: AppLanguage;
-  initialSection?: 'connection' | 'apps' | 'appearance' | 'language';
+  initialSection?: 'connection' | 'apps' | 'appearance' | 'language' | 'debug';
   onSelectLanguage?: (language: AppLanguage) => void;
   children?: React.ReactNode;
   appearanceExtras?: React.ReactNode;
   appTraffic?: React.ReactNode;
+  debugPanel?: React.ReactNode;
 };
 
 const layouts = [
@@ -34,18 +35,19 @@ const layouts = [
   { id: 'glass', fa: 'شیشه‌ای', en: 'Glass', subFa: 'تیره و نیمه‌شفاف', subEn: 'Frosted glass' },
 ] as const;
 
-export default function SharedSettings({ visible, onClose, layoutTheme, colorScheme = defaultColorScheme, onSelectTheme, language = 'fa', onSelectLanguage, children, initialSection, appearanceExtras, appTraffic }: Props) {
+export default function SharedSettings({ visible, onClose, layoutTheme, colorScheme = defaultColorScheme, onSelectTheme, language = 'fa', onSelectLanguage, children, initialSection, appearanceExtras, appTraffic, debugPanel }: Props) {
   const rtl = isRtlLanguage(language);
   const reduce = useReduceMotion();
   const { width, fontScale } = useWindowDimensions();
   const wrapLayouts = width < 340 || fontScale > 1.25;
   const tr = (fa: string, en: string) => adminUi(language, fa, en);
-  const [section,setSection] = React.useState<'connection'|'apps'|'appearance'|'language'>(() => children ? 'connection' : 'appearance');
-  const sections: Array<'connection'|'apps'|'appearance'|'language'> = [
+  const [section,setSection] = React.useState<'connection'|'apps'|'appearance'|'language'|'debug'>(() => children ? 'connection' : 'appearance');
+  const sections: Array<'connection'|'apps'|'appearance'|'language'|'debug'> = [
     ...(children ? ['connection' as const] : []),
     ...(appTraffic ? ['apps' as const] : []),
     'appearance',
     ...(onSelectLanguage ? ['language' as const] : []),
+    ...(debugPanel ? ['debug' as const] : []),
   ];
   const scroll = React.useRef<ScrollView>(null);
   React.useEffect(() => { if (visible && initialSection) { setSection(initialSection); scroll.current?.scrollTo({y:0,animated:false}); } }, [visible, initialSection]);
@@ -80,13 +82,14 @@ export default function SharedSettings({ visible, onClose, layoutTheme, colorSch
             style={({pressed}) => [...choiceStyle(section===key, pressed), styles.tabChoice, twoByTwoTabs && styles.tabChoiceGrid]}>
             <ControlLabel numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}
               style={{color:section===key?theme.accent:theme.ink,fontWeight:section===key?'600':'500',fontSize:13.5}}>
-              {key==='connection' ? tr('اتصال و دسترسی‌ها', 'Connection') : key==='apps' ? componentText(language, 'ترافیک برنامه‌ها') : key === 'appearance' ? tr('ظاهر و رنگ', 'Appearance') : tr('زبان','Language')}
+              {key==='connection' ? tr('اتصال و دسترسی‌ها', 'Connection') : key==='apps' ? componentText(language, 'ترافیک برنامه‌ها') : key === 'appearance' ? tr('ظاهر و رنگ', 'Appearance') : key === 'debug' ? tr('دیباگ','Debug') : tr('زبان','Language')}
             </ControlLabel>
           </Pressable>)}
         </View>}
         <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {!!children && <View style={[styles.sectionContent,section!=='connection' && styles.hidden]}>{children}</View>}
           {!!appTraffic && <View style={[styles.sectionContent,section!=='apps' && styles.hidden]}>{appTraffic}</View>}
+          {!!debugPanel && <View style={[styles.sectionContent,section!=='debug' && styles.hidden]}>{debugPanel}</View>}
           {onSelectLanguage && section === 'language' && <View style={[styles.card, surface]}>
             <Text accessibilityRole="header" style={heading}>{tr('زبان برنامه', 'App language')}</Text>
             <View accessibilityRole="radiogroup" style={[styles.swatches, rtl && styles.rowRtl]}>

@@ -71,7 +71,7 @@ class AnyConnectVpnService : VpnService() {
     private val disconnects = mutableListOf<() -> Unit>()
     private var startResult: OcRequest? = null
     private val deadline = Runnable { if (startResult != null) { timedOut = true; requestStop() } }
-    internal data class HomeRates(val up:Double,val down:Double,val at:Long,val session:String)
+    internal data class HomeRates(val up:Double,val down:Double,val at:Long,val session:String,val upBytes:Long,val downBytes:Long)
     private var homeRates:HomeRates? = null // main thread only
     private var trafficSinceMs = 0L // main thread only
     private var lastTrafficText: String? = null
@@ -125,7 +125,7 @@ class AnyConnectVpnService : VpnService() {
         }
         val rate = trafficBaseline?.let(sample::rateSince)
         trafficBaseline = sample
-        homeRates = rate?.let { HomeRates(it.up,it.down,sample.atMs,trafficSinceMs.toString()) }
+        homeRates = rate?.let { HomeRates(it.up,it.down,sample.atMs,trafficSinceMs.toString(),sample.up,sample.down) }
         val strings = AvaAppLanguage.read(this)
         publishTraffic(if (rate == null) strings.measuring
             else "↓ ${strings.download} ${formatRate(rate.down, strings.rtl)}  ·  ↑ ${strings.upload} ${formatRate(rate.up, strings.rtl)}")

@@ -22,16 +22,16 @@ fun main() {
     val rx = Thread { repeat(20) { meter.downloaded(200) } }
     tx.start(); rx.start(); tx.join(); rx.join()
     check(meter.sample(5100) == null)
-    check(meter.sample(5500) == SstpRates(4000.0, 8000.0, 5500, "first"))
-    check(meter.sample(5501) == SstpRates(4000.0, 8000.0, 5500, "first"))
-    check(meter.sample(6500) == SstpRates(0.0, 0.0, 6500, "first"))
+    check(meter.sample(5500) == SstpRates(4000.0, 8000.0, 5500, "first", 2000, 4000))
+    check(meter.sample(5501) == SstpRates(4000.0, 8000.0, 5500, "first", 2000, 4000))
+    check(meter.sample(6500) == SstpRates(0.0, 0.0, 6500, "first", 2000, 4000))
     meter.uploaded(500)
     check(meter.sample(13000) == null)
     meter.downloaded(10)
-    check(meter.sample(14000) == SstpRates(0.0, 10.0, 14000, "first"))
+    check(meter.sample(14000) == SstpRates(0.0, 10.0, 14000, "first", 2500, 4010))
     val next = SstpTrafficMeter("second")
     check(next.sample(14500) == null)
-    check(next.sample(15000) == SstpRates(0.0, 0.0, 15000, "second"))
+    check(next.sample(15000) == SstpRates(0.0, 0.0, 15000, "second", 0, 0))
     println("SSTP byte-rate fixture passed")
 }
 KOTLIN

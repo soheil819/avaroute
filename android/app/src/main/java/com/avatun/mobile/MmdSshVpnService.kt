@@ -257,13 +257,16 @@ class MmdSshVpnService : VpnService() {
             traffic.reset()
             return null
         }
-        val rate = traffic.sample(SystemClock.elapsedRealtime(),
-            data.optLong("uplinkBytes", -1L), data.optLong("downlinkBytes", -1L)) ?: return null
+        val up = data.optLong("uplinkBytes", -1L)
+        val down = data.optLong("downlinkBytes", -1L)
+        val rate = traffic.sample(SystemClock.elapsedRealtime(), up, down) ?: return null
         return Bundle().apply {
             putDouble("up", rate.up)
             putDouble("down", rate.down)
             putLong("at", rate.at)
             putString("session", trafficSession)
+            putLong("upBytes", up)
+            putLong("downBytes", down)
         }
     }
 

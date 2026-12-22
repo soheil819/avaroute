@@ -216,6 +216,8 @@ class AmneziaWireGuardModule(private val context: ReactApplicationContext) :
                     putDouble("latestHandshakeMs", result.getDouble("latestHandshakeMs"))
                     putDouble("rxBytes", result.getDouble("rxBytes"))
                     putDouble("txBytes", result.getDouble("txBytes"))
+                    putString("session", result.getString("session"))
+                    putDouble("at", result.getLong("at").toDouble())
                 })
             }
         }

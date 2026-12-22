@@ -188,6 +188,8 @@ class MmdSshModule(private val context: ReactApplicationContext) : ReactContextB
                     putDouble("down", sample.getDouble("down"))
                     putDouble("at", sample.getLong("at").toDouble())
                     putString("session", sample.getString("session"))
+                    if (sample.containsKey("upBytes")) putDouble("upBytes", sample.getLong("upBytes").toDouble())
+                    if (sample.containsKey("downBytes")) putDouble("downBytes", sample.getLong("downBytes").toDouble())
                 }
             })
             else if (error != null) promise.reject(error, "SSH tunnel operation did not complete.")

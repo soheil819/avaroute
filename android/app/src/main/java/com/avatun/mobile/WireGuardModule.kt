@@ -256,6 +256,8 @@ class WireGuardModule(private val context: ReactApplicationContext) :
                 output.putDouble("latestHandshakeMs", if (latest > 0L && latest >= sessionStartMillis - 2_000L) latest.toDouble() else 0.0)
                 output.putDouble("rxBytes", stats.totalRx().toDouble())
                 output.putDouble("txBytes", stats.totalTx().toDouble())
+                output.putString("session", sessionStartMillis.toString())
+                output.putDouble("at", android.os.SystemClock.elapsedRealtime().toDouble())
                 promise.resolve(output)
             } catch (_: Exception) {
                 promise.resolve(null)

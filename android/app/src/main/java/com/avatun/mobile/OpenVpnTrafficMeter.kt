@@ -1,6 +1,6 @@
 package com.avatun.mobile
 
-internal data class OpenVpnRates(val up: Double, val down: Double, val at: Long, val session: String)
+internal data class OpenVpnRates(val up: Double, val down: Double, val at: Long, val session: String, val upBytes: Long, val downBytes: Long)
 
 internal class OpenVpnTrafficMeter {
     private data class Snapshot(val up: Long, val down: Long, val at: Long, val session: String)
@@ -18,6 +18,6 @@ internal class OpenVpnTrafficMeter {
         if (old != null && old.session == session && elapsed <= 0) return null
         prior = Snapshot(up, down, at, session)
         if (old == null || old.session != session || elapsed > 5000 || old.up > up || old.down > down) return null
-        return OpenVpnRates((up - old.up) * 1000.0 / elapsed, (down - old.down) * 1000.0 / elapsed, at, session)
+        return OpenVpnRates((up - old.up) * 1000.0 / elapsed, (down - old.down) * 1000.0 / elapsed, at, session, up, down)
     }
 }
