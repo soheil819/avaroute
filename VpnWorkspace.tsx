@@ -465,7 +465,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [refetchUrl, setRefetchUrl] = useState('');
   const [usage,setUsage]=useState<{url:string;value:string}|null>(null);
   const ordinaryUsage=useOrdinaryUsageRefresh(source==='subscription'&&!isAvaIssuedLink(refetchUrl)?refetchUrl:'',
-    usage?.url===refetchUrl?usage.value:null);
+    usage?.url===refetchUrl?usage.value:null,visible&&screen==='home');
   const [savedOpen, setSavedOpen] = useState(false);
   const [saved, setSaved] = useState<StoredSource[]>([]);
   const [activeSaved, setActiveSaved] = useState<string | null>(null);
@@ -1623,7 +1623,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       {dashboardHome&&<>
         <View onLayout={e=>setDashboardPreludeHeight(e.nativeEvent.layout.height)}>
           {!!refetchUrl&&source==='subscription'&&<View testID="ava-dashboard-top-account">
-            <AvaAccountStrip key={activeSaved||'subscription'} url={refetchUrl} language={language} palette={palette} translucent={mapBackground}
+            <AvaAccountStrip key={activeSaved||'subscription'} url={refetchUrl} language={language} palette={palette} translucent={mapBackground} enabled={visible}
               ordinary={!isAvaIssuedLink(refetchUrl)?ordinaryUsage:undefined}/>
           </View>}
           {notices}

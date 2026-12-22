@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {AppState,NativeModules,Pressable,Share,StyleSheet,View} from 'react-native';
-import Svg,{Line,Rect,Circle} from 'react-native-svg';
+import Svg,{Line,Rect,Circle,Path} from 'react-native-svg';
 import {Text} from './AvaText';
 import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
@@ -20,6 +20,7 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
   const [from,setFrom]=useState(''),[to,setTo]=useState('');
   const [result,setResult]=useState<{from:string;to:string;rows:Row[];compared:Compared[]}|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const [showDifference,setShowDifference]=useState(false);
   const reading=useRef(false),range=useRef('');
   range.current=from+'|'+to;
   const p=getLayoutTokens(layoutTheme,colorScheme),rtl=isRtlLanguage(language),t=(fa:string,en:string)=>ui(language,fa,en);
@@ -108,8 +109,15 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
         {metric(t('مصرف حساب سرور در نمونه‌های مشترک','Server account in matched intervals'),pairedTotals.server)}
         {metric(t('اختلاف (سرور منهای گوشی)','Difference (server minus phone)'),pairedTotals.server-pairedTotals.phone)}
         <Text style={noteStyle}>{pairedTotals.intervals} {t('بازهٔ معتبر','matched intervals')} · {gaps} {t('وقفهٔ ثبت‌شده','recorded gaps')}</Text>
-        <DifferenceChart from={result.from} to={result.to} rows={result.compared} ink={p.ink} muted={p.muted} line={p.line}/>
-        <Text style={noteStyle}>{t('بالای خط: سرور بیشتر؛ پایین خط: گوشی بیشتر؛ نقطه: اختلاف صفر؛ بدون علامت: دادهٔ مقایسه‌ای نداریم.','Above: server higher; below: phone higher; dot: zero difference; blank: no comparable data.')}</Text>
+        <ComparisonChart from={result.from} to={result.to} rows={result.compared} ink={p.ink} muted={p.muted} line={p.line}
+          phoneColor={layoutTheme==='atlas'?'#006D9E':'#55C7F6'} serverColor={layoutTheme==='atlas'?'#A95500':'#F8B85E'}
+          phoneLabel={t('مصرف گوشی','Phone usage')} serverLabel={t('مصرف سرور','Server usage')}/>
+        <Text style={noteStyle}>{t('هر دو خط روی یک مقیاس حجمی قرار دارند. روز بدون نمونهٔ مشترک، در نمودار خالی می‌ماند؛ خط صفر یعنی مصرف ثبت‌شده صفر بوده است.','Both lines share the same usage scale. Days without matched samples are blank; zero is shown only for measured zero usage.')}</Text>
+        {button(showDifference?t('پنهان کردن نمودار اختلاف','Hide difference chart'):t('نمایش نمودار اختلاف','Show difference chart'),()=>setShowDifference(v=>!v))}
+        {showDifference&&<>
+          <DifferenceChart from={result.from} to={result.to} rows={result.compared} ink={p.ink} muted={p.muted} line={p.line}/>
+          <Text style={noteStyle}>{t('بالای خط: سرور بیشتر؛ پایین خط: گوشی بیشتر؛ نقطه: اختلاف صفر؛ بدون علامت: دادهٔ مقایسه‌ای نداریم.','Above: server higher; below: phone higher; dot: zero difference; blank: no comparable data.')}</Text>
+        </>}
         {button(t('اشتراک گزارش اختلاف','Share comparison report'),()=>void Share.share({message:[
           'AvaRoute matched traffic (bytes) '+result.from+' – '+result.to,
           'Date,Phone,Server,Server minus phone,Matched intervals,Gaps',
@@ -144,6 +152,58 @@ export default function AvaTrafficHistoryPanel({language,layoutTheme,colorScheme
       </>:<Text style={noteStyle}>{t('هیچ نمونه‌ای برای این بازه ثبت نشده؛ این به معنی مصرف صفر نیست.','No samples in this range; this does not mean zero usage.')}</Text>}
     </>}
     <Text style={noteStyle}>{t('روزها طبق تاریخ محلی گوشی هستند؛ نمونه‌ای که از نیمه‌شب عبور کند به روز پایان نمونه تعلق دارد. ثبت روی دیسک معمولاً تا ۱۰ ثانیه تأخیر دارد. قطع ناگهانی یا موتور بدون شمارنده (IKEv2، SSH مستقل، Just DNS) ممکن است پوشش را ناقص کند. ترافیک پیش از نصب این نسخه قابل بازیابی نیست.','Days use the phone’s local date; an interval crossing midnight is attributed to its ending day. Disk writes can lag by around 10 seconds. Abrupt termination or unsupported engines (IKEv2, standalone SSH, Just DNS) can leave gaps. Traffic before this build cannot be recovered.')}</Text>
+  </View>;
+}
+/** Both series share exactly the same matched windows, dates and scale. */
+export function ComparisonChart({from,to,rows,ink,muted,line,phoneColor,serverColor,phoneLabel,serverLabel}:{
+  from:string;to:string;rows:Compared[];ink:string;muted:string;line:string;phoneColor:string;serverColor:string;phoneLabel:string;serverLabel:string;
+}){
+  const days:string[]=[];
+  const date=new Date(from+'T12:00:00');
+  while(day(date)<=to&&days.length<60){days.push(day(date));date.setDate(date.getDate()+1);}
+  const byDay=new Map(rows.filter(r=>r.intervals>0).map(r=>[r.day,r]));
+  const peak=Math.max(0,...Array.from(byDay.values(),r=>Math.max(r.phone,r.server)));
+  // Use decimal units and a shared zero-based axis; preserve measured zeros.
+  const unit=peak>=1e9?1e9:peak>=1e6?1e6:peak>=1e3?1e3:1;
+  const unitLabel=unit===1e9?'GB':unit===1e6?'MB':unit===1e3?'KB':'B';
+  const magnitude=Math.max(1,peak/unit);
+  const power=10**Math.floor(Math.log10(magnitude));
+  const upper=([1,2,5,10].find(v=>v*power>=magnitude)??10)*power*unit;
+  const label=(value:number)=>Number((value/unit).toPrecision(3))+' '+unitLabel;
+  const left=12,right=308,top=10,bottom=130,step=(right-left)/Math.max(1,days.length-1);
+  const x=(i:number)=>days.length===1?(left+right)/2:left+i*step;
+  const y=(v:number)=>bottom-(bottom-top)*v/upper;
+  const radius=Math.min(3,Math.max(1.4,step*.3));
+  const points=(which:'phone'|'server')=>{
+    let pen=false;
+    const path:string[]=[];
+    const marks:{x:number;y:number;day:string}[]=[];
+    days.forEach((d,i)=>{
+      const row=byDay.get(d);
+      if(!row){pen=false;return;}
+      const xx=x(i),yy=y(row[which]);
+      path.push((pen?'L':'M')+xx.toFixed(2)+' '+yy.toFixed(2));
+      marks.push({x:xx,y:yy,day:d});pen=true;
+    });
+    return {d:path.join(' '),marks};
+  };
+  const phone=points('phone'),server=points('server');
+  const legend=(color:string,name:string,dashed:boolean)=><View style={{flexDirection:'row',alignItems:'center',gap:6}}>
+    <Svg width={22} height={11} accessible={false}><Line x1={0} x2={22} y1={5} y2={5} stroke={color} strokeWidth={2.5} strokeDasharray={dashed?[4,3]:undefined}/></Svg>
+    <Text style={{color:ink,fontSize:12,fontWeight:'600'}}>{name}</Text>
+  </View>;
+  return <View accessibilityLabel={phoneLabel+' / '+serverLabel} style={{gap:6}}>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:16}}>{legend(phoneColor,phoneLabel,false)}{legend(serverColor,serverLabel,true)}</View>
+    <Text style={{color:muted,fontSize:11,writingDirection:'ltr'}}>{label(upper)}</Text>
+    <Svg viewBox="0 0 320 142" width="100%" height={142}>
+      {[top,(top+bottom)/2,bottom].map(yy=><Line key={yy} x1={left} x2={right} y1={yy} y2={yy} stroke={line} strokeWidth={1}/>)}
+      <Path d={phone.d} stroke={phoneColor} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+      <Path d={server.d} stroke={serverColor} strokeWidth={2.3} strokeDasharray={[5,3]} strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+      {phone.marks.map(m=><Circle key={'p:'+m.day} cx={m.x} cy={m.y} r={radius} fill={phoneColor}/>)}
+      {server.marks.map(m=><Circle key={'s:'+m.day} cx={m.x} cy={m.y} r={radius+1} fill="none" stroke={serverColor} strokeWidth={1.4}/>)}
+    </Svg>
+    <Text style={{color:muted,fontSize:11,writingDirection:'ltr'}}>0 {unitLabel}</Text>
+    <View style={{flexDirection:'row',justifyContent:'space-between'}}><Text style={{color:ink,fontSize:11}}>{from}</Text><Text style={{color:ink,fontSize:11}}>{to===from?'':to}</Text></View>
   </View>;
 }
 export function DifferenceChart({from,to,rows,ink,muted,line}:{from:string;to:string;rows:Compared[];ink:string;muted:string;line:string}){

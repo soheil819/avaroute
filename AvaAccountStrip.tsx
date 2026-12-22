@@ -24,33 +24,42 @@ const copy:Record<AppLanguage,Copy>={
   'zh-Hans':['Ava 服务','剩余时间','剩余流量','天','已过期','永不过期','不限量','未知','正在检查订阅…','上次获取的信息','无法获取订阅信息','正常','已停用','受限','等待中'],
 };
 
-export default function AvaAccountStrip({url,language,palette,ordinary,translucent=true}:{
-  url:string;language:AppLanguage;palette:ActiveLayoutPalette;ordinary?:{header:string|null;checking:boolean;failed:boolean};translucent?:boolean;
+export default function AvaAccountStrip({url,language,palette,ordinary,translucent=true,enabled=true}:{
+  url:string;language:AppLanguage;palette:ActiveLayoutPalette;ordinary?:{header:string|null;checking:boolean;failed:boolean;checkedAt?:number|null};translucent?:boolean;enabled?:boolean;
 }){
-  const [snapshot,setSnapshot]=React.useState<{key:string;account:AvaAccount|null;failed:boolean}|null>(null);
+  const [snapshot,setSnapshot]=React.useState<{key:string;account:AvaAccount|null;failed:boolean;checkedAt:number|null}|null>(null);
   const {width,fontScale,height}=useWindowDimensions();
   const readOnly=ordinary!==undefined;
   React.useEffect(()=>{
-    if(readOnly||!isAvaIssuedLink(url))return;
+    if(!enabled||readOnly||!isAvaIssuedLink(url))return;
     let live=true,busy=false;
     const refresh=async()=>{
       if(!live||busy||AppState.currentState!=='active')return;
       busy=true;
       try{
         const account=await queryAvaAccount(url);
-        if(live)setSnapshot({key:url,account,failed:false});
+        if(live)setSnapshot({key:url,account,failed:false,checkedAt:Date.now()});
       }catch{
-        if(live)setSnapshot(prior=>({key:url,account:prior?.key===url?prior.account:null,failed:true}));
+        if(live)setSnapshot(prior=>({key:url,account:prior?.key===url?prior.account:null,failed:true,checkedAt:prior?.key===url?prior.checkedAt:null}));
       }finally{busy=false;}
     };
     void refresh();
     const timer=setInterval(()=>void refresh(),60000);
     const watcher=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});
     return()=>{live=false;clearInterval(timer);watcher.remove();};
-  },[url,readOnly]);
+  },[url,readOnly,enabled]);
   const m=!readOnly&&snapshot?.key===url?snapshot:null;
   const account=ordinary?(ordinary.header===null?null:ordinarySubscriptionUsage(ordinary.header)):m?.account;
   const failed=ordinary?.failed??m?.failed??false;
+  const checkedAt=readOnly?ordinary?.checkedAt:m?.checkedAt;
+  const [now,setNow]=React.useState(()=>Date.now());
+  React.useEffect(()=>{
+    if(!enabled)return;
+    const tick=()=>{if(AppState.currentState==='active')setNow(Date.now());};
+    tick();const timer=setInterval(tick,30_000);
+    const watcher=AppState.addEventListener('change',s=>{if(s==='active')tick();});
+    return()=>{clearInterval(timer);watcher.remove();};
+  },[enabled]);
   const checking=ordinary?.checking??(!account&&!failed);
   const rtl=isRtlLanguage(language);
   const align=rtl?'right':'left';
@@ -62,10 +71,17 @@ export default function AvaAccountStrip({url,language,palette,ordinary,transluce
   const [name,time,data,dayUnit,expired,noExpiry,unlimited,unknown,looking,outdated,unavailable,active,disabled,limited,onHold]=copy[language];
   const subscriptionTitle:Record<AppLanguage,string>={en:'Subscription',fa:'اشتراک',tr:'Abonelik',lrc:'اشتراک',ckb:'ئابوونە',ru:'Подписка','zh-Hans':'订阅'};
   const format=(n:number)=>new Intl.NumberFormat(formatLocale(language),{maximumFractionDigits:2}).format(n);
-  const remaining=account?remainingAvaAccount(account):null;
+  const remaining=account?remainingAvaAccount(account,now):null;
+  const timeUnits:Record<AppLanguage,[string,string,string]>={en:['h','min','Updated'],fa:['ساعت','دقیقه','آخرین بروزرسانی'],tr:['sa','dk','Güncellendi'],lrc:['ساعت','دقیقه','آخرین بروزرسانی'],ckb:['کاتژمێر','خولەک','نوێکرایەوە'],ru:['ч.','мин.','Обновлено'],'zh-Hans':['小时','分钟','已更新']};
+  const [hourUnit,minuteUnit,updatedLabel]=timeUnits[language];
   const days=account?.first_connection_days!=null?format(account.first_connection_days)+' '+dayUnit:
     !remaining||remaining.days===null?(account?.expires_at||account?.expiry_unlimited===false?unknown:noExpiry):
-    remaining.days===0?expired:format(remaining.days)+' '+dayUnit;
+    remaining.days===0?expired:
+    remaining.minutes!==null&&remaining.minutes<1440?[
+      Math.floor(remaining.minutes/60)>0?format(Math.floor(remaining.minutes/60))+' '+hourUnit:'',
+      remaining.minutes%60>0?format(remaining.minutes%60)+' '+minuteUnit:''
+    ].filter(Boolean).join(' '):
+    [format(Math.floor((remaining.minutes??remaining.days*1440)/1440))+' '+dayUnit,Math.floor(((remaining.minutes??0)%1440)/60)>0?format(Math.floor(((remaining.minutes??0)%1440)/60))+' '+hourUnit:''].filter(Boolean).join(' ');
   const bytes=!remaining?'':remaining.unlimited?unlimited:remaining.bytes===null?unknown:
     remaining.bytes>=1073741824?format(remaining.bytes/1073741824)+' GB':format(remaining.bytes/1048576)+' MB';
   const status=account?({active,disabled,limited,expired,on_hold:onHold} as Record<string,string>)[account.status]||unknown:'';
@@ -110,6 +126,9 @@ export default function AvaAccountStrip({url,language,palette,ordinary,transluce
         {metric('time',time,days,remaining?.days===0?palette.danger:palette.ink)}
         {metric('data',data,bytes,ratio===0?palette.danger:palette.accent)}
       </View>}
+      {!!checkedAt&&<Text style={[styles.label,{color:palette.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>
+        {updatedLabel}: {new Date(checkedAt).toLocaleTimeString(formatLocale(language),{hour:'2-digit',minute:'2-digit'})}
+      </Text>}
       {checking&&<View style={[styles.loadingRow,{flexDirection:row}]} accessibilityLiveRegion="polite">
         <ActivityIndicator size="small" color={palette.accent}/>
         <Text style={[styles.label,{color:palette.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>{looking}</Text>

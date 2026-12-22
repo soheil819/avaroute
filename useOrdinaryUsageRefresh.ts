@@ -1,26 +1,27 @@
 import {useEffect,useState} from 'react';
 import {AppState,NativeModules} from 'react-native';
 
-type Snapshot={url:string;header:string|null;checking:boolean;failed:boolean};
+type Snapshot={url:string;header:string|null;checking:boolean;failed:boolean;checkedAt:number|null};
 const bridge=NativeModules.AvaXray as {queryOrdinarySubscriptionUsage?:(url:string)=>Promise<string|null>}|undefined;
 
 /** Refresh just the active subscription's counters; never change its routes or connection. */
-export function useOrdinaryUsageRefresh(url:string,cachedHeader:string|null) {
+export function useOrdinaryUsageRefresh(url:string,cachedHeader:string|null,enabled=true) {
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   useEffect(()=>{
-    if(!url)return;
+    if(!url||!enabled)return;
     let live=true,busy=false,queued=false;
     const refresh=async()=>{
       if(!live||AppState.currentState!=='active')return;
       if(busy){queued=true;return;}
       busy=true;
-      setSnapshot(prior=>({url,header:prior?.url===url?prior.header:cachedHeader,checking:true,failed:false}));
+      setSnapshot(prior=>({url,header:prior?.url===url?prior.header:cachedHeader,checking:true,failed:prior?.url===url?prior.failed:false,checkedAt:prior?.url===url?prior.checkedAt:null}));
       try {
         if(!bridge?.queryOrdinarySubscriptionUsage)throw new Error('Usage bridge unavailable');
         const header=await bridge.queryOrdinarySubscriptionUsage(url);
-        if(live)setSnapshot({url,header,checking:false,failed:header===null});
+        if(header===null)throw Error('Usage unavailable');
+        if(live)setSnapshot({url,header,checking:false,failed:false,checkedAt:Date.now()});
       }catch{
-        if(live)setSnapshot(prior=>({url,header:prior?.url===url?prior.header:cachedHeader,checking:false,failed:true}));
+        if(live)setSnapshot(prior=>({url,header:prior?.url===url?prior.header:cachedHeader,checking:false,failed:true,checkedAt:prior?.url===url?prior.checkedAt:null}));
       }finally{
         busy=false;
         if(queued){queued=false;void refresh();}
@@ -33,7 +34,9 @@ export function useOrdinaryUsageRefresh(url:string,cachedHeader:string|null) {
       if(entering)void refresh();
     });
     void refresh();
-    return()=>{live=false;listener.remove();};
-  },[url,cachedHeader]);
-  return snapshot?.url===url?snapshot:{header:cachedHeader,checking:!!url,failed:false};
+    // The home card is visible only in the foreground; no additional background polling.
+    const timer=setInterval(()=>{if(!busy)void refresh();},60_000);
+    return()=>{live=false;clearInterval(timer);listener.remove();};
+  },[url,cachedHeader,enabled]);
+  return snapshot?.url===url?snapshot:{header:cachedHeader,checking:!!url&&enabled,failed:false,checkedAt:null};
 }

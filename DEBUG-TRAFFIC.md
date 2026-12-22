@@ -66,9 +66,13 @@ simultaneous and server usage reports may be delayed. Phone totals for the
 matched windows and corresponding server deltas are persisted as daily
 per-engine sums in the same private database. The difference is server
 minus phone; negative and positive differences are shown around a zero
-line, with a dot for verified zero and no marker for unknown days. The
-range report refreshes locally while open, includes coverage limitations,
-daily values and CSV sharing. Full on-device traffic is shown separately.
+line in the optional difference view, with a dot for verified zero and
+no marker for unknown days. The default chart overlays phone and server
+daily usage on one zero-based scale, with a solid cyan line and dashed
+amber line. It breaks both lines across missing paired days, and shows
+markers for a single date or identical/zero consumption. The range report
+refreshes locally while open, includes coverage limitations, daily
+values and CSV sharing. Full on-device traffic is shown separately.
 The 60-day window never infers old server usage, untracked time or exact
 billing. Server usage may include activity on other devices.
 
@@ -82,3 +86,16 @@ no observations is unknown, not zero. No wake lock or permanent background
 service is added; native samplers only run with their existing VPN engine.
 
 Offline native accumulator test: `bash tests/check-daily-traffic.sh`.
+
+## Home subscription card
+
+For the selected subscription on the visible Home screen, remaining data is
+refreshed from the original server once every 60 seconds and on return to
+the foreground. Duplicate requests within the refresh hook are suppressed.
+This is independent of the VPN service's background comparison sampling;
+no additional background timer is started for the Home card. A failed or
+empty response retains the last valid values with an outdated badge.
+The last successful read time is shown, and remaining time is recomputed
+locally every 30 seconds from the server-provided expiry (with days/hours or
+hours/minutes). Unknown or unlimited expiry is not converted into a fictitious
+countdown. No profile or routes are changed by refreshing.

@@ -34,6 +34,7 @@ export function remainingAvaAccount(a:AvaAccount,now=Date.now()) {
   const expiry=a.expires_at ? Date.parse(a.expires_at) : NaN;
   return {
     days:Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-now)/86400000)):null,
+    minutes:Number.isFinite(expiry)?Math.max(0,Math.ceil((expiry-now)/60000)):null,
     unlimited:a.limit_bytes===0,
     bytes:a.limit_bytes===null||a.limit_bytes===0||a.used_bytes===null?null:Math.max(0,a.limit_bytes-a.used_bytes),
   };

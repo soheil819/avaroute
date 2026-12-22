@@ -4,7 +4,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const ts=require('typescript');
 const ex={};
-let snapshot=null, deps, cleanup, listener;
+let snapshot=null, deps, cleanup, listener, timer, timerMs;
 const AppState={currentState:'active',addEventListener(_,f){listener=f;return {remove(){listener=null;}}}};
 const pending=[];
 const react={
@@ -14,7 +14,8 @@ const react={
 const NativeModules={AvaXray:{queryOrdinarySubscriptionUsage(url){return new Promise((resolve,reject)=>pending.push({url,resolve,reject}));}}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../useOrdinaryUsageRefresh.ts'),'utf8'),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}
-}).outputText,{exports:ex,require:n=>n==='react'?react:{NativeModules,AppState}});
+}).outputText,{exports:ex,require:n=>n==='react'?react:{NativeModules,AppState},Date,
+  setInterval:(fn,ms)=>{timer=fn;timerMs=ms;return 1;},clearInterval:()=>{timer=null;}});
 const render=ex.useOrdinaryUsageRefresh;
 const state=s=>{AppState.currentState=s;listener?.(s);};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -26,13 +27,23 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   pending.shift().resolve('fresh');
   await tick();
   assert.equal(snapshot.header,'fresh');
+  assert.ok(snapshot.checkedAt>0);
+  assert.equal(timerMs,60_000);
+  timer();
+  assert.equal(pending.length,1,'auto refresh while the card is visible');
+  timer();assert.equal(pending.length,1,'no overlapping periodic request');
+  pending.shift().resolve('automatic');await tick();
+  assert.equal(snapshot.header,'automatic');
+  timer();pending.shift().resolve(null);await tick();
+  assert.equal(snapshot.header,'automatic','missing server data preserves last good values');
+  assert.equal(snapshot.failed,true);
   state('active');
   assert.equal(pending.length,0,'duplicate active events do not fetch');
-  state('background');state('active');
+  state('background');timer();assert.equal(pending.length,0,'no background card request');state('active');
   assert.equal(pending.length,1,'refresh upon returning to the app');
   pending.shift().reject(new Error('offline'));
   await tick();
-  assert.equal(snapshot.header,'fresh');
+  assert.equal(snapshot.header,'automatic');
   assert.equal(snapshot.failed,true,'retained values are identified as not fresh');
   state('background');state('active');
   const old=pending.shift();
@@ -45,7 +56,10 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   await tick();
   assert.equal(snapshot.checking,false);
   assert.equal(snapshot.failed,true);
+  render('https://example.test/b',null,false);
+  assert.equal(timer,null,'hidden card cancels periodic work');
+  assert.equal(pending.length,0);
   render('',null);
   assert.equal(pending.length,0,'no selected subscription means no request');
-  console.log('Cold entry, foreground, offline fallback, profile switch and missing usage verified.');
+  console.log('Cold entry, 60-second refresh, no overlap/background/hidden requests, stale fallback and profile switch verified.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
