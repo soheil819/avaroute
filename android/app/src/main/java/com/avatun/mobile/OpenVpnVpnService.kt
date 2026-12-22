@@ -58,6 +58,8 @@ class OpenVpnVpnService : VpnService() {
     private val meter = OpenVpnTrafficMeter() // main looper only
     private var rates: OpenVpnRates? = null
     private var session = ""
+    private val historySession = java.util.UUID.randomUUID().toString()
+    private var historyStarted = false
     private val worker = Executors.newSingleThreadExecutor()
     private var builder: Builder? = null // synchronous JNI callbacks, worker only
     private var connectedResult: OpenVpnRequest? = null
@@ -123,6 +125,7 @@ class OpenVpnVpnService : VpnService() {
         connectedResult = null
         state = if (cancelled && !timedOut) "disconnected" else "failed"
         owner = null
+        AvaTrafficHistory.finish(this,"openvpn")
         clearTraffic()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
@@ -134,6 +137,7 @@ class OpenVpnVpnService : VpnService() {
     private fun requestStop(done: (() -> Unit)? = null) {
         if (done != null) disconnects.add(done)
         cancelled = true
+        AvaTrafficHistory.finish(this,"openvpn")
         clearTraffic()
         runCatching { OpenVpnNative.nativeStop() }
     }
@@ -155,6 +159,10 @@ class OpenVpnVpnService : VpnService() {
                 1 -> {
                     clearTraffic()
                     session = "openvpn-" + SystemClock.elapsedRealtime()
+                    if(!historyStarted){
+                        AvaTrafficHistory.observe(this,"openvpn",historySession,0,0)
+                        historyStarted=true
+                    }
                     state = "connected"
                     main.removeCallbacks(deadline)
                     connectedResult?.success()
@@ -177,6 +185,7 @@ class OpenVpnVpnService : VpnService() {
         val at = SystemClock.elapsedRealtime()
         main.post {
             if (owner !== this || cancelled || state != "connected") return@post
+            AvaTrafficHistory.observe(this,"openvpn",historySession,up,down,at)
             rates = meter.read(up, down, at, session)
         }
     }

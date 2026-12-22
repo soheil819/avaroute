@@ -4,6 +4,7 @@ import {Text,TextInput} from './AvaText';
 import {ui,isRtlLanguage,formatLocale,type AppLanguage} from './AppLanguage';
 import {getLayoutTokens,type LayoutTheme,type ColorScheme} from './AvaTheme';
 import {isAvaIssuedLink,queryAvaAccount} from './AvaServiceAccount';
+import AvaTrafficHistoryPanel from './AvaTrafficHistoryPanel';
 import {byteValue,nativeCounter,localDelta,comparison,manualBytes,serverHeaderBytes,type Counter,type ServerCounter} from './DebugTraffic';
 
 const bridges:Record<string,string>={xray:'AvaXray',wireguard:'AvaWireGuard',amneziawg:'AvaAmneziaWG',openvpn:'AvaOpenVpn',sstp:'AvaSstp',anyconnect:'AvaAnyConnect',mmdssh:'AvaMmdSsh'};
@@ -185,6 +186,7 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
       {r?.status==='finished'&&!diff&&<Text style={noteStyle}>{t('برای مقایسه، دو مقدار معتبر از یک حساب لازم است. ریست یا کاهش شمارنده قابل مقایسه نیست.','Comparison requires two valid totals from the same account. Reset or decreased counters are not comparable.')}</Text>}
       <Text style={noteStyle}>{t('تأخیر ثبت مصرف سرور، دستگاه‌های دیگر روی همان ساب و سربار پروتکل می‌توانند اختلاف ایجاد کنند.','Server reporting delay, other devices on the same subscription and protocol overhead can create differences.')}</Text>
     </View>
+    <AvaTrafficHistoryPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />
     <View style={[styles.card,card]}>
       <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('لاگ برنامه','App logs')}</Text>
       <Text style={noteStyle}>{t('۲۰۰ رویداد آخر اتصال، خطاهای رابط و رصد؛ فقط در حافظهٔ گوشی، بدون ثبت رمز، لینک ساب یا محتوای ترافیک.','Last 200 connection, UI-error and capture events; in memory on this phone only, without passwords, subscription links or traffic content.')}</Text>

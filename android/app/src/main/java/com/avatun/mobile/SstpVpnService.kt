@@ -66,6 +66,17 @@ class SstpVpnService : VpnService() {
     private var pending: SstpRequest? = null
     private var stopRequested = false
     private var sessionStartId = 0
+    private val historySession = java.util.UUID.randomUUID().toString()
+    private fun recordHistory(force:Boolean=false){
+        controller?.trafficTotals()?.let{(up,down)->AvaTrafficHistory.observe(this,"sstp",historySession,up,down,force=force)}
+    }
+    private val historyTicker = object:Runnable{
+        override fun run(){
+            if(owner!==this@SstpVpnService||stopRequested||state!="connected")return
+            recordHistory()
+            main.postDelayed(this,2_000)
+        }
+    }
     private val connectionDeadline = Runnable {
         if (pending != null) requestStop("E_SSTP_TIMEOUT")
     }
@@ -113,6 +124,8 @@ class SstpVpnService : VpnService() {
     private fun requestStop(error: String? = null) {
         if (stopRequested) return
         stopRequested = true
+        main.removeCallbacks(historyTicker)
+        recordHistory(true)
         main.removeCallbacks(connectionDeadline)
         val active = controller
         if (active != null) scope.launch { active.close(error) } else finish(error)
@@ -125,6 +138,8 @@ class SstpVpnService : VpnService() {
             pending = null
             main.removeCallbacks(connectionDeadline)
             state = "connected"
+            AvaTrafficHistory.observe(this,"sstp",historySession,0,0)
+            main.post(historyTicker)
             value.trafficRates(SystemClock.elapsedRealtime()) // baseline, before JS begins polling
             runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(true)) }
             request.promise.resolve("connected")
@@ -136,6 +151,9 @@ class SstpVpnService : VpnService() {
     }
 
     private fun finish(error: String?) {
+        main.removeCallbacks(historyTicker)
+        recordHistory(true)
+        AvaTrafficHistory.finish(this,"sstp")
         main.removeCallbacks(connectionDeadline)
         pending?.reject(error ?: "E_SSTP_CANCELLED")
         pending = null
@@ -149,6 +167,9 @@ class SstpVpnService : VpnService() {
     override fun onRevoke() { main.post { requestStop() } }
 
     override fun onDestroy() {
+        main.removeCallbacks(historyTicker)
+        recordHistory(true)
+        AvaTrafficHistory.finish(this,"sstp")
         main.removeCallbacks(connectionDeadline)
         // Close descriptors before cancelling the worker pool, including controller startup failures.
         controller?.close()

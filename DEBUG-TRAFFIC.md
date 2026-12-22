@@ -31,3 +31,27 @@ verified sample. No server delta is calculated for incomplete runs.
 
 Offline fixture: `node tests/check-debug-traffic.cjs`; native rate fixtures
 remain under `tests/check-*-rates.sh`.
+
+## 60-day on-device usage history
+
+Native VPN services collect their own counter deltas independently of the React
+screen and persist daily per-engine aggregates in SQLite under Android
+`noBackupFilesDir`. The user chooses an inclusive range of local calendar
+dates (today plus the previous 59 days), sees daily and range totals, and can
+share the report. Rows are pruned on writes and app access; a dormant app
+cannot run a pruning task until it is active again. There is no retroactive
+history for traffic before installing this version. No account data, packet
+contents, destination or remotely collected telemetry is stored. Server
+account comparison remains an explicit Debug capture action, not automated
+daily polling of the subscription server.
+
+Native observations are buffered for at most approximately 10 seconds during
+normal active sampling, with final flush on normal teardown. An abrupt
+process death, unsupported engine, failed native sample or database error can
+leave an incomplete history. Counter resets are marked, never treated as
+negative usage. An interval crossing midnight is attributed to the local day
+of its ending sample (not fabricated as a fractional estimate). A date with
+no observations is unknown, not zero. No wake lock or permanent background
+service is added; native samplers only run with their existing VPN engine.
+
+Offline native accumulator test: `bash tests/check-daily-traffic.sh`.

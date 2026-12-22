@@ -30,7 +30,7 @@ class WireGuardPackage : ReactPackage {
 
 internal object WireGuardRuntime {
     private const val MAX_CONFIG_CHARS = 262144
-    val worker = Executors.newSingleThreadExecutor()
+    val worker = Executors.newSingleThreadScheduledExecutor()
     private var currentBackend: GoBackend? = null
     fun backend(context: Context): GoBackend = currentBackend ?: GoBackend(context.applicationContext)
         .also { currentBackend=it }
@@ -39,6 +39,28 @@ internal object WireGuardRuntime {
         override fun onStateChange(newState: Tunnel.State) = Unit
     }
     var sessionStartMillis=0L
+    private var historyTask:java.util.concurrent.ScheduledFuture<*>?=null
+    private fun historySample(context:Context,force:Boolean=false):Boolean {
+        val b=backend(context)
+        if(sessionStartMillis==0L||b.getState(tunnel)!=Tunnel.State.UP)return false
+        val s=b.getStatistics(tunnel)
+        AvaTrafficHistory.observe(context,"wireguard",sessionStartMillis.toString(),s.totalTx(),s.totalRx(),force=force)
+        return true
+    }
+    fun startHistory(context:Context){
+        historyTask?.cancel(false)
+        val app=context.applicationContext
+        AvaTrafficHistory.observe(app,"wireguard",sessionStartMillis.toString(),0,0)
+        historyTask=worker.scheduleWithFixedDelay({
+            val live=runCatching{historySample(app)}.getOrNull()
+            if(live==false){historyTask?.cancel(false);historyTask=null;AvaTrafficHistory.finish(app,"wireguard")}
+        },0L,2L,java.util.concurrent.TimeUnit.SECONDS)
+    }
+    fun stopHistory(context:Context){
+        historyTask?.cancel(false);historyTask=null
+        runCatching{historySample(context,true)}
+        AvaTrafficHistory.finish(context,"wireguard")
+    }
     fun readDocument(context:Context, uri: Uri): String {
         require(uri.scheme == "content")
         return context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -327,6 +349,7 @@ class WireGuardModule(private val context: ReactApplicationContext) :
                 promise.reject("E_WG_RUNTIME", "Could not start WireGuard.")
                 return
             }
+            WireGuardRuntime.startHistory(context)
             promise.resolve("connecting")
         } catch (_: Exception) {
             sessionStartMillis = 0
@@ -363,6 +386,7 @@ class WireGuardModule(private val context: ReactApplicationContext) :
             pending = null
             try {
                 if (backend.getState(tunnel) == Tunnel.State.UP) {
+                    WireGuardRuntime.stopHistory(context)
                     backend.setState(tunnel, Tunnel.State.DOWN, null)
                 }
                 sessionStartMillis = 0L

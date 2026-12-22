@@ -73,6 +73,8 @@ class AnyConnectVpnService : VpnService() {
     private val deadline = Runnable { if (startResult != null) { timedOut = true; requestStop() } }
     internal data class HomeRates(val up:Double,val down:Double,val at:Long,val session:String,val upBytes:Long,val downBytes:Long)
     private var homeRates:HomeRates? = null // main thread only
+    private val historySession = java.util.UUID.randomUUID().toString()
+    private var historyStarted = false
     private var trafficSinceMs = 0L // main thread only
     private var lastTrafficText: String? = null
     private var trafficBaseline: OcTrafficSample? = null
@@ -123,6 +125,7 @@ class AnyConnectVpnService : VpnService() {
             publishTraffic(AvaAppLanguage.read(this@AnyConnectVpnService).unavailable)
             return
         }
+        AvaTrafficHistory.observe(this,"anyconnect",historySession,sample.up,sample.down,sample.atMs)
         val rate = trafficBaseline?.let(sample::rateSince)
         trafficBaseline = sample
         homeRates = rate?.let { HomeRates(it.up,it.down,sample.atMs,trafficSinceMs.toString(),sample.up,sample.down) }
@@ -178,6 +181,7 @@ class AnyConnectVpnService : VpnService() {
     private fun requestStop(done: (() -> Unit)? = null) {
         if (done != null) disconnects.add(done)
         cancelled = true
+        AvaTrafficHistory.finish(this,"anyconnect")
         stopTraffic()
         synchronized(guard) {
             reconnectAttempt?.let { main.removeCallbacksAndMessages(it) }
@@ -200,6 +204,10 @@ class AnyConnectVpnService : VpnService() {
         stopTraffic()
         if (next == "connected") {
             trafficSinceMs = SystemClock.elapsedRealtime()
+            if(!historyStarted){
+                AvaTrafficHistory.observe(this,"anyconnect",historySession,0,0)
+                historyStarted=true
+            }
             publishTraffic(AvaAppLanguage.read(this).measuring)
             main.post(trafficTicker)
         } else {
@@ -451,6 +459,7 @@ class AnyConnectVpnService : VpnService() {
                 val code = if (timedOut) "E_OC_TIMEOUT" else if (cancelled) "E_OC_CANCELLED" else error
                 startResult?.reject(code ?: "E_OC_START")
                 startResult = null
+                AvaTrafficHistory.finish(this,"anyconnect")
                 owner = null
                 state = if (cancelled && !timedOut) "disconnected" else if (code != null) "failed" else "disconnected"
                 disconnects.toList().also { disconnects.clear() }.forEach { it() }

@@ -33,6 +33,7 @@ internal class Controller(private val bridge: SharedBridge) {
     private var chap: ChapMSCHAPV2Client? = null
     private var ipcp: IpcpClient? = null
 
+    internal fun trafficTotals() = bridge.traffic.totals()
     internal fun trafficRates(at: Long) = if (stopped.get()) null else bridge.traffic.sample(at)
 
     internal fun start() {

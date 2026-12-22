@@ -98,6 +98,7 @@ class MmdSshVpnService : VpnService() {
                             else if (error == null) {
                                 state = "connected" // The authenticated SSH session and Android TUN are both running.
                                 trafficSession = java.util.UUID.randomUUID().toString()
+                                AvaTrafficHistory.observe(this,"mmdssh",trafficSession,0,0)
                                 main.post(watch)
                                 send(reply, state)
                             } else {
@@ -259,7 +260,9 @@ class MmdSshVpnService : VpnService() {
         }
         val up = data.optLong("uplinkBytes", -1L)
         val down = data.optLong("downlinkBytes", -1L)
-        val rate = traffic.sample(SystemClock.elapsedRealtime(), up, down) ?: return null
+        val at = SystemClock.elapsedRealtime()
+        AvaTrafficHistory.observe(this,"mmdssh",trafficSession,up,down,at)
+        val rate = traffic.sample(at, up, down) ?: return null
         return Bundle().apply {
             putDouble("up", rate.up)
             putDouble("down", rate.down)
@@ -272,7 +275,13 @@ class MmdSshVpnService : VpnService() {
 
     private fun clearTunnel() {
         traffic.reset()
-        if (tun != null) runCatching { runCore("stopXray") }
+        if(tun != null) {
+            runCatching { runCore("getVpnTraffic").getJSONObject("data") }.getOrNull()?.let { data ->
+                AvaTrafficHistory.observe(this,"mmdssh",trafficSession,data.optLong("uplinkBytes",-1),data.optLong("downlinkBytes",-1),force=true)
+            }
+            AvaTrafficHistory.finish(this,"mmdssh")
+            runCatching { runCore("stopXray") }
+        }
         transport?.let {
             runCatching { it.request(MmdSshTransport.STOP, seconds = 2) }
             it.close()

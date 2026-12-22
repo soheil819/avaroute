@@ -27,11 +27,29 @@ internal object AmneziaIpc {
 
 /** Native runtime boundary. This service and the vendor's VpnService live only in :amnezia. */
 class AmneziaWireGuardWorker : Service() {
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = Executors.newSingleThreadScheduledExecutor()
     private var engine: GoBackend? = null
     private fun backend(): GoBackend = engine ?: GoBackend(applicationContext).also { engine = it }
     private var started = 0L
     private var rateSession: String? = null // worker thread only
+    private var historyTask:java.util.concurrent.ScheduledFuture<*>?=null
+    private fun historySample(force:Boolean=false):Boolean{
+        val b=engine?:return false
+        val session=rateSession?:return false
+        if(b.getState(tunnel)!=Tunnel.State.UP)return false
+        val s=b.getStatistics(tunnel)
+        AvaTrafficHistory.observe(this,"amneziawg",session,s.totalTx(),s.totalRx(),force=force)
+        return true
+    }
+    private fun startHistory(){
+        historyTask?.cancel(false)
+        rateSession?.let{AvaTrafficHistory.observe(this,"amneziawg",it,0,0)}
+        historyTask=worker.scheduleWithFixedDelay({
+            if(runCatching{historySample()}.getOrNull()==false){
+                historyTask?.cancel(false);historyTask=null;AvaTrafficHistory.finish(this,"amneziawg")
+            }
+        },0L,2L,java.util.concurrent.TimeUnit.SECONDS)
+    }
     private val rates = AmneziaTrafficMeter() // worker thread only
     private val tunnel = object : Tunnel {
         override fun getName() = "avaAmnezia"
@@ -54,6 +72,7 @@ class AmneziaWireGuardWorker : Service() {
                         if (backend().setState(tunnel, Tunnel.State.UP, config) != Tunnel.State.UP) throw AmneziaFailure("E_AWG_RUNTIME")
                         rates.reset()
                         rateSession = UUID.randomUUID().toString()
+                        startHistory()
                         result.putString("state", "connecting")
                     }
                     AmneziaIpc.STATUS, AmneziaIpc.METRICS, AmneziaIpc.RATES -> {
@@ -114,6 +133,9 @@ class AmneziaWireGuardWorker : Service() {
     } catch (_: Exception) { throw AmneziaFailure("E_AWG_CONFIG") }
 
     private fun stopTunnel() {
+        historyTask?.cancel(false);historyTask=null
+        runCatching{historySample(true)}
+        AvaTrafficHistory.finish(this,"amneziawg")
         val backend = engine
         if (backend != null && backend.getState(tunnel) == Tunnel.State.UP) backend.setState(tunnel, Tunnel.State.DOWN, null)
         started = 0L

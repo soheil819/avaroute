@@ -261,6 +261,7 @@ open class XrayVpnService : VpnService() {
     private fun startTrafficUpdates() {
         if (!foregroundStarted || revoked || state != "connected" || trafficTicker != null) return
         trafficSession = java.util.UUID.randomUUID().toString()
+        AvaTrafficHistory.observe(this,"xray",trafficSession,0,0)
         val ticker = object : Runnable {
             override fun run() {
                 if (trafficTicker !== this || revoked || state != "connected") return
@@ -319,6 +320,7 @@ open class XrayVpnService : VpnService() {
             homeRates = null
             return strings.unavailable
         }
+        AvaTrafficHistory.observe(this,"xray",trafficSession,sample.up,sample.down,sample.atMs)
         val previous = trafficBaseline
         trafficBaseline = sample
         if (previous == null || sample.atMs <= previous.atMs || sample.up < previous.up || sample.down < previous.down) {
@@ -451,7 +453,13 @@ open class XrayVpnService : VpnService() {
     private fun close() {
         activeProfile = null
         trafficBaseline = null
-        if (tun != null) runCatching { invoke("stopXray") }
+        if (tun != null) {
+            readTrafficSnapshot(trafficSession)?.let { sample ->
+                AvaTrafficHistory.observe(this,"xray",trafficSession,sample.getLong("upBytes"),sample.getLong("downBytes"),sample.getLong("at"),true)
+            }
+            AvaTrafficHistory.finish(this,"xray")
+            runCatching { invoke("stopXray") }
+        }
         tun?.let { runCatching { it.close() } }
         tun = null
         if (dnsConfigured) runCatching { LibXray.resetDNS() }

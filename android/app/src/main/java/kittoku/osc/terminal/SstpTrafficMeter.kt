@@ -12,6 +12,8 @@ internal class SstpTrafficMeter(private val session: String) {
     private var prior: Snapshot? = null
     private var latest: SstpRates? = null
 
+    fun totals():Pair<Long,Long> = up.get() to down.get()
+
     fun uploaded(bytes: Int) { up.addAndGet(bytes.toLong()) }
     fun downloaded(bytes: Int) { down.addAndGet(bytes.toLong()) }
 
