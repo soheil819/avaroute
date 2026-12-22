@@ -121,6 +121,20 @@ class OpenVpnModule(private val context: ReactApplicationContext) : ReactContext
         }
     }
 
+    /** Validate a user-selected or pasted file before showing it as ready. */
+    @ReactMethod
+    fun prepareProfile(config: String, promise: Promise) {
+        profileWorker.execute {
+            val profile = importOpenVpnProfile(config)
+            if (profile == null) promise.reject("E_OVPN_PROFILE", "Use a self-contained OpenVPN TUN profile.")
+            else promise.resolve(Arguments.createMap().apply {
+                putString("config", profile.config)
+                putString("username", profile.username)
+                putString("password", profile.password)
+            })
+        }
+    }
+
     @ReactMethod
     fun saveProfile(config: String, username: String, password: String, promise: Promise) = accessProfile(promise) {
         savedMetadata(profileStore.save(config, username, password))

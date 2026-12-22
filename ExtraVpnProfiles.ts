@@ -18,7 +18,7 @@ export function extraProfileArgs(engine: ExtraEngine, raw: ExtraInputs): string[
   const {host,username,config,sshPort,hostKey,localCidr,localIpv6Cidr,dns,remoteTun,privateKey} =
     Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,v.trim()])) as ExtraInputs;
   if (engine === 'amneziawg') return config && config.length <= 262144 ? [config] : null;
-  if (engine === 'openvpn') return config && config.length <= 262144 ? [config,username,password] : null;
+  if (engine === 'openvpn') return config && config.length <= 262144 ? [config,raw.username,password] : null;
   if (!host || !username) return null;
   if (engine === 'sstp') return password ? [host,username,password] : null;
   const port = sshPort ? Number(sshPort) : 22;

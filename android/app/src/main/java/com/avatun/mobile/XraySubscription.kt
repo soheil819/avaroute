@@ -384,71 +384,10 @@ internal object XraySubscription {
     }
 
     private fun wgMateOpenVpn(input:String,index:Int):Row? {
-        if(input.length !in 1..131072 || '\u0000' in input) return null
-        val text=input.trimStart('\uFEFF').replace("\r\n","\n")
-        if('\r' in text) return null
-        val lines=ArrayList<String>()
-        var block:String?=null
-        var username=""
-        var password=""
-        var connections=0
-        for(raw in text.lineSequence()) {
-            val line=raw.trim()
-            val open=Regex("^<([a-z0-9-]+)>$").matchEntire(line)?.groupValues?.get(1)
-            val close=Regex("^</([a-z0-9-]+)>$").matchEntire(line)?.groupValues?.get(1)
-            if(block!=null) {
-                if(close==block) {
-                    if(block!="connection"&&block!="auth-user-pass") lines += line
-                    block=null
-                    continue
-                }
-                if('<' in line || '>' in line) return null
-                when(block) {
-                    "connection" -> if(line.isNotEmpty()&&!line.startsWith("#")&&!line.startsWith(";")) {
-                        if(!line.startsWith("remote ")&&!line.startsWith("explicit-exit-notify"))return null
-                        lines += line
-                    }
-                    "auth-user-pass" -> {
-                        if(line.isEmpty()) continue
-                        if(username.isEmpty()) username=line else if(password.isEmpty())password=line else return null
-                    }
-                    else -> lines += line
-                }
-                continue
-            }
-            if(open!=null) {
-                if(open !in setOf("connection","auth-user-pass","ca","cert","key","tls-auth","tls-crypt","tls-crypt-v2","extra-certs"))return null
-                if(open=="connection")connections++
-                if(open=="auth-user-pass"&&(username.isNotEmpty()||password.isNotEmpty()))return null
-                block=open; lines += line; continue
-            }
-            lines += raw
-        }
-        if(block!=null || connections==0 || username.isEmpty() || password.isEmpty()) {
-            android.util.Log.i("AvaSubImport","WG-Mate OpenVPN rejected at credentials or block parsing")
-            return null
-        }
-        var normalized=lines.joinToString("\n")
-            .replace(Regex("(?m)^<connection>\\s*$"),"")
-            .replace(Regex("(?m)^</connection>\\s*$"),"")
-            .replace(Regex("(?m)^<auth-user-pass>\\s*$"),"auth-user-pass")
-            .replace(Regex("(?m)^</auth-user-pass>\\s*$"),"")
-        if(!Regex("(?im)^\\s*(remote-cert-tls|peer-fingerprint)\\b").containsMatchIn(normalized))
-            normalized += "\nremote-cert-tls server\n"
-        val safe=validateOpenVpnProfile(normalized) { reason ->
-            android.util.Log.i("AvaSubImport","WG-Mate OpenVPN validator rejected: $reason")
-        } ?: run {
-            return null
-        }
-        val remote=Regex("(?m)^\\s*remote\\s+([^\\s#;]+)(?:\\s+(\\d+))?(?:\\s+(\\w+))?").find(safe) ?: return null
-        val endpoint=remote.groupValues[1]
-        val title="OpenVPN · ${endpoint.take(160)}"
-        val args=JSONArray().put(safe).put(username).put(password).toString()
-        val configuredProto=Regex("(?im)^\\s*proto\\s+(udp\\w*|tcp\\w*)\\b").find(safe)?.groupValues?.get(1)
-        val remoteProto=remote.groupValues[3].takeIf(String::isNotBlank)
-        val proto=(configuredProto?:remoteProto).orEmpty()
-        val kind=if(proto.startsWith("tcp",true))"OpenVPN TCP" else "OpenVPN UDP"
-        return Row(title,kind,null,args)
+        val profile = importOpenVpnProfile(input, requireServerRoleIfMissing = true) ?: return null
+        val title="OpenVPN · ${profile.remotes.first().host.take(160)}"
+        val args=JSONArray().put(profile.config).put(profile.username).put(profile.password).toString()
+        return Row(title,profile.kind,null,args)
     }
 
     /** Imports this panel's six share links plus its separately rendered OpenVPN/WireGuard/AWG files. */
@@ -585,45 +524,13 @@ internal object XraySubscription {
     }
 
     private fun panelOpenVpn(input:String,filename:String,panelBaseName:String):Row? {
-        if(input.length !in 1..262144||'\u0000' in input)return null
-        val text=input.trimStart('\uFEFF').replace("\r\n","\n")
-        if('\r' in text)return null
-        val out=ArrayList<String>()
-        var authBlock=false
-        var username=""
-        var password=""
-        var hasAuthBlock=false
-        for(raw in text.lineSequence()) {
-            val line=raw.trim()
-            if(authBlock) {
-                if(line=="</auth-user-pass>") {
-                    authBlock=false
-                    out+="auth-user-pass"
-                    continue
-                }
-                if('<' in line||'>' in line)return null
-                if(line.isEmpty())continue
-                if(username.isEmpty())username=line else if(password.isEmpty())password=line else return null
-                continue
-            }
-            if(line=="<auth-user-pass>") {
-                if(hasAuthBlock)return null
-                hasAuthBlock=true;authBlock=true;continue
-            }
-            out+=raw
-        }
-        if(authBlock||(hasAuthBlock&&(username.isEmpty()||password.isEmpty()))||
-            (hasAuthBlock&&(!validOpenVpnSecret(username,256)||!validOpenVpnSecret(password,1024))))return null
-        val safeInput=out.joinToString("\n")
-        val endpoint=Regex("(?m)^\\s*remote\\s+([^\\s#;]+)").find(safeInput)?.groupValues?.get(1)?:return null
-        val protocol=Regex("(?im)^\\s*proto\\s+(udp\\w*|tcp\\w*)").find(safeInput)?.groupValues?.get(1)?.lowercase().orEmpty()
-        val kind=if(protocol.startsWith("tcp"))"OpenVPN TCP" else "OpenVPN UDP"
+        val profile=importOpenVpnProfile(input)
+        val kind=profile?.kind ?: "OpenVPN"
         val label=clean(filename.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._ -]"),""))
         val displayName=label.ifBlank { panelBaseName.ifBlank { kind } }
-        val safe=validateOpenVpnProfile(safeInput)
-        if(safe==null)return Row(displayName.ifEmpty { kind },kind,null)
-        val args=JSONArray().put(safe).put(username).put(password).toString()
-        return Row(displayName.ifEmpty { kind },kind,null,args)
+        if(profile==null)return Row(displayName,kind,null)
+        val args=JSONArray().put(profile.config).put(profile.username).put(profile.password).toString()
+        return Row(displayName,kind,null,args)
     }
 
     private fun rowEndpoint(row:Row):String? = row.nativeConfig?.let { raw ->
@@ -708,6 +615,11 @@ internal object XraySubscription {
 
     private fun clean(value: String): String = value.replace(controls, "").trim().take(100)
 
+    private fun standaloneOpenVpn(input: String): Row? = importOpenVpnProfile(input)?.let { profile ->
+        val args = JSONArray().put(profile.config).put(profile.username).put(profile.password).toString()
+        Row("OpenVPN · ${profile.remotes.first().host.take(80)}", profile.kind, null, args)
+    }
+
     fun parse(body: String): List<Row> = parseWith(body) { null }
 
     private fun parseWith(body: String, substitute: (String) -> String?): List<Row> {
@@ -719,6 +631,7 @@ internal object XraySubscription {
         val text = body.trim().trimStart('\uFEFF').trim()
         if (text.isEmpty()) throw ImportError("E_SUB_EMPTY")
         if (text.length > MAX_BODY) throw ImportError("E_SUB_SIZE")
+        standaloneOpenVpn(body)?.let { return listOf(it) }
         val decoded = if (!text.startsWith("[") && !text.startsWith("{") && !text.contains("://")) {
             val encoded = text.filterNot(Char::isWhitespace)
             if (!base64Chars.matches(encoded)) throw ImportError("E_SUB_FORMAT")
@@ -729,6 +642,7 @@ internal object XraySubscription {
             }
         } else text
         val content = decoded.trim().trimStart('\uFEFF').trim()
+        if (decoded != text) standaloneOpenVpn(decoded)?.let { return listOf(it) }
         val rows = if (content.startsWith("[") || content.startsWith("{")) {
             try {
                 when (val json = JSONTokener(content).nextValue()) {

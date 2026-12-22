@@ -13,8 +13,6 @@ internal object RebeccaSubscription {
     private val path = Regex("^/sub/[A-Za-z0-9_-]{16,128}/?$")
     private val safeTag = Regex("[A-Za-z0-9._-]{1,160}")
     private val remoteHost = Regex("[A-Za-z0-9_.:\\[\\]-]{1,253}")
-    private val ovAuthOpen = "<auth-user-pass>"
-    private val ovAuthClose = "</auth-user-pass>"
 
     fun infoUrl(link: HttpUrl): HttpUrl? =
         link.takeIf { it.isHttps && it.query == null && path.matches(it.encodedPath) }
@@ -66,37 +64,9 @@ internal object RebeccaSubscription {
     }
 
     internal fun openVpn(name: String, config: String): MmdSubscription.Profile {
-        val normalized = config.replace("\r\n", "\n")
-        val mode = Regex("(?m)^proto[ \\t]+(udp|tcp)(?:[46])?(?:-client)?[ \\t]*$").find(normalized)
-            ?.groupValues?.get(1) ?: return MmdSubscription.Profile("OpenVPN", name, null)
-        val kind = "OpenVPN ${mode.uppercase()}"
-        val unavailable = MmdSubscription.Profile(kind, name, null)
-        val lines = normalized.split('\n')
-        val starts = lines.indices.filter { lines[it].trim().equals(ovAuthOpen, true) }
-        val ends = lines.indices.filter { lines[it].trim().equals(ovAuthClose, true) }
-        var user = ""
-        var pass = ""
-        val start = starts.singleOrNull()
-        val end = ends.singleOrNull()
-        if (starts.isNotEmpty() || ends.isNotEmpty()) {
-            if (start == null || end != start + 3 ||
-                lines.any { it.trim().startsWith("auth-user-pass") }) return unavailable
-            user = lines[start + 1]
-            pass = lines[start + 2]
-            if (user.isBlank() || pass.isBlank() || user.length > 256 || pass.length > 1024 ||
-                controls.containsMatchIn(user) || controls.containsMatchIn(pass)) return unavailable
-        }
-        val clean = lines.mapIndexedNotNull { i, line ->
-            when {
-                start != null && end != null && i in (start + 1)..end -> null
-                i == start -> "auth-user-pass"
-                // Windows-only DNS handling and a desktop socket performance hint.
-                line.trim() in setOf("block-outside-dns", "fast-io") -> null
-                else -> line
-            }
-        }.joinToString("\n")
-        val verified = validateOpenVpnProfile(clean) ?: return unavailable
-        return MmdSubscription.Profile(kind, name, listOf(verified, user, pass))
+        val profile = importOpenVpnProfile(config)
+            ?: return MmdSubscription.Profile("OpenVPN", name, null)
+        return MmdSubscription.Profile(profile.kind, name, listOf(profile.config, profile.username, profile.password))
     }
 
     private fun wireGuardConfig(body: String?): String? = body
@@ -145,7 +115,7 @@ internal object RebeccaSubscription {
             }
             for (rec in ovRecords) {
                 val name = title(rec, "OpenVPN")
-                val profile = body(rec, "ov", ".ovpn")?.let { openVpn(name, it) }
+                val profile = (textMultiline(rec, "body") ?: body(rec, "ov", ".ovpn"))?.let { openVpn(name, it) }
                 add(profile ?: MmdSubscription.Profile("OpenVPN", name, null))
             }
         }

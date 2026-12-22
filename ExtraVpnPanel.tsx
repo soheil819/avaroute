@@ -10,6 +10,7 @@ import {emptyExtraProfile,extraProfileArgs,type ExtraEngine,type ExtraInputs} fr
 const filePicker = NativeModules.AvaVpnFilePicker as {pickConfig(): Promise<string|null>} | undefined;
 type SavedOpenVpn = {config:string; username:string; hasPassword:boolean};
 const openVpnStorage = NativeModules.AvaOpenVpn as {
+  prepareProfile?(config:string): Promise<{config:string;username:string;password:string}>;
   loadSavedProfile?(): Promise<SavedOpenVpn|null>;
   saveProfile?(config:string,username:string,password:string): Promise<SavedOpenVpn>;
   forgetProfile?(): Promise<boolean>;
@@ -67,14 +68,22 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
   },[id]);
   const locked = busy || pickBusy || storageBusy;
   const matchingSecret = id==='openvpn' && !!saved?.hasPassword &&
-    saved.config.trim() === values.config.trim() && saved.username === values.username.trim() && !values.password;
+    saved.config.trim() === values.config.trim() && saved.username === values.username && !values.password;
+  const prepareOpenVpnArgs = async (args:string[]) => {
+    if (!openVpnStorage?.prepareProfile) return args;
+    const imported=await openVpnStorage.prepareProfile(args[0]);
+    // Credentials from a pasted inline block belong to that profile. Never mix them
+    // with values previously typed for another config.
+    return [imported.config,imported.username || args[1],imported.password || args[2]];
+  };
   const save = async () => {
     if (locked || storageLocked.current || importing.current || !openVpnStorage?.saveProfile) return;
     const args=extraProfileArgs('openvpn',values);
     if (!args) { setError(t("فیلدهای لازم رو کامل کن.")); return; }
     storageLocked.current=true;setStorageBusy(true);setError('');setStorageMessage('');Keyboard.dismiss();
     try {
-      const current=await openVpnStorage.saveProfile(args[0],args[1],args[2]);
+      const prepared=await prepareOpenVpnArgs(args);
+      const current=await openVpnStorage.saveProfile(prepared[0],prepared[1],prepared[2]);
       if (!live.current) return;
       setSaved(current);setHasSavedSlot(true);onSavedChanged?.();
       setValues(v=>({...v,config:current.config,username:current.username,password:''}));
@@ -105,17 +114,30 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
     try {
       const loaded = await filePicker.pickConfig();
       if (loaded !== null && live.current) {
-        setValues(v=>({...v,config:loaded,password:id==='openvpn' ? '' : v.password}));
-        if (id==='openvpn') setShowConfig(false);
+        if (id==='openvpn' && openVpnStorage?.prepareProfile) {
+          const parsed=await openVpnStorage.prepareProfile(loaded);
+          if (!live.current) return;
+          setValues(v=>({...v,config:parsed.config,username:parsed.username,password:parsed.password}));
+          setShowConfig(false);
+        } else {
+          setValues(v=>({...v,config:loaded,password:id==='openvpn' ? '' : v.password,username:id==='openvpn'?'':v.username}));
+          if(id==='openvpn')setShowConfig(false);
+        }
       }
-    } catch { if(live.current) setError(t("فایل خوانده نشد یا بیش از حد بزرگه.")); }
+    } catch (issue) { if(live.current) setError(t((issue as {code?:string})?.code==='E_OVPN_PROFILE' ? "فایل OpenVPN معتبر نیست یا پشتیبانی نمی‌شود." : "فایل خوانده نشد یا بیش از حد بزرگه.")); }
     finally { importing.current=false;if(live.current)setPickBusy(false); }
   };
   const submit = async () => {
     if (locked || storageLocked.current || importing.current) return;
-    const args = extraProfileArgs(id,values);
+    let args = extraProfileArgs(id,values);
     if (!args) { setError(id==='ssh' ? t("آدرس، اثرانگشت SHA256، آدرس تونل و اطلاعات ورود رو بررسی کن.") : t("فیلدهای لازم رو کامل کن.")); return; }
     Keyboard.dismiss(); setError('');
+    if(id==='openvpn') {
+      storageLocked.current=true;setStorageBusy(true);
+      try { args=await prepareOpenVpnArgs(args); if(!live.current)return; }
+      catch { if(live.current)setError(t("فایل OpenVPN معتبر نیست یا پشتیبانی نمی‌شود."));return; }
+      finally { storageLocked.current=false;if(live.current)setStorageBusy(false); }
+    }
     if (id==='openvpn' && rememberOnConnect && openVpnStorage?.saveProfile) {
       storageLocked.current=true;setStorageBusy(true);setStorageMessage('');
       try {
@@ -135,21 +157,21 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
       } finally { storageLocked.current=false;if(live.current)setStorageBusy(false); }
     }
     try { await onConnect(matchingSecret ? [...args,'use-openvpn-saved'] : args); }
-    finally { if (live.current) setValues(v=>({...v,password:'',privateKey:'',config:id==='openvpn' ? v.config : ''})); }
+    finally { if (live.current) setValues(v=>({...v,password:'',privateKey:'',config:id==='openvpn' ? args[0] : '',username:id==='openvpn'?args[1]:v.username})); }
   };
   const note = {color:palette.muted,lineHeight:22,textAlign:rtl?'right' as const:'left' as const};
   const field = (key:keyof ExtraInputs,label:string,opts:{secret?:boolean;multiple?:boolean;max?:number;number?:boolean}={}) => <View style={styles.group}>
     <Text style={note}>{label}</Text>
     <TextInput value={values[key]} onChangeText={value=>{
       if (storageLocked.current || importing.current) return;
-      setValues(v=>({...v,[key]:value,...(id==='openvpn' && (key==='config'||key==='username') && v[key]!==value ? {password:''} : {})}));
+      setValues(v=>({...v,[key]:value,...(id==='openvpn' && (key==='config'||key==='username') && v[key]!==value ? {password:'',...(key==='config'?{username:''}:{})} : {})}));
       setError('');setStorageMessage('');
     }}
       accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} importantForAutofill="no"
       textContentType="none" secureTextEntry={!!opts.secret} editable={!locked} spellCheck={false}
       keyboardType={opts.number?'number-pad':'default'} multiline={!!opts.multiple} maxLength={opts.max??1024}
       style={[styles.field,{color:palette.ink,backgroundColor:palette.field,borderColor:palette.line,
-        borderRadius:palette.controlRadius},opts.multiple&&styles.multiline,id==='openvpn'&&key==='config'&&styles.technicalConfig]}/>
+        borderRadius:palette.controlRadius},opts.multiple&&styles.multiline,(['host','config','sshPort','hostKey','localCidr','localIpv6Cidr','dns','remoteTun','privateKey'] as Array<keyof ExtraInputs>).includes(key)&&styles.technicalInput,id==='openvpn'&&key==='config'&&styles.technicalConfig]}/>
   </View>;
   const button = (label:string,action:()=>void,primary=false,danger=false) => <Pressable accessibilityRole="button"
     accessibilityState={{disabled:locked}} disabled={locked} onPress={action}
@@ -208,7 +230,8 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
 const styles = StyleSheet.create({
   group:{gap:10}, field:{minHeight:48,padding:12,borderWidth:1,textAlign:'left'},
   multiline:{minHeight:140,textAlignVertical:'top'},
-  technicalConfig:{height:150,maxHeight:150,fontFamily:'monospace',writingDirection:'ltr'},
+  technicalInput:{fontFamily:'monospace',writingDirection:'ltr',textAlign:'left'},
+  technicalConfig:{height:150,maxHeight:150},
   remember:{direction:'ltr',minHeight:48,gap:12,alignItems:'center',paddingHorizontal:12,paddingVertical:8,borderWidth:1},
   checkbox:{width:20,height:20,borderRadius:6,borderWidth:1.5,alignItems:'center',justifyContent:'center',flexShrink:0},
   action:{minHeight:48,borderWidth:1,padding:12,alignItems:'center',justifyContent:'center'},

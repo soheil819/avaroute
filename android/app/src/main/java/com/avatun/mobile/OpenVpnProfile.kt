@@ -87,6 +87,176 @@ internal fun validateOpenVpnProfile(input: String, onReject: ((String) -> Unit)?
     return normalized
 }
 
+/** Canonicalize self-contained exported profiles before the existing strict engine gate.
+ * Do not interpret credential text as directives or change TLS/authentication policy. */
+internal class ImportedOpenVpn(val config: String, val username: String, val password: String,
+                               val remotes: List<OpenVpnRemote>) {
+    val kind: String get() = if (remotes.all { it.proto.startsWith("tcp") }) "OpenVPN TCP" else "OpenVPN UDP"
+}
+internal data class OpenVpnRemote(val host: String, val port: Int, val proto: String)
+
+internal fun importOpenVpnProfile(input: String, expectedProtocol: String? = null,
+                                 requireServerRoleIfMissing: Boolean = true): ImportedOpenVpn? {
+    if (input.length !in 1..131072 || input.any { it.code < 32 && it !in "\r\n\t" || it.code == 127 }) return null
+    val text = input.trimStart('\uFEFF').replace("\r\n", "\n")
+    if ('\r' in text) return null
+    val output = mutableListOf<String>()
+    val credentialLines = mutableListOf<String>()
+    var block: String? = null
+    var inlineAuth = false
+    var bareAuth = false
+    var inlineReference = false
+    var authPosition: Int? = null
+    var connectionRemote = false
+    var connectionProto: String? = null
+    val simples = mutableListOf<String>()
+    val inlineTags = mutableSetOf<String>()
+    val inlineRefs = mutableSetOf<String>()
+    var inlineKeyDirection: String? = null
+    var remoteBlockCount = 0
+    val connectionExitOptions = mutableListOf<String?>()
+    val opening = Regex("^<([a-z0-9-]+)>$")
+    val closing = Regex("^</([a-z0-9-]+)>$")
+    val cosmetic = Regex("""^setenv[ \t]+FRIENDLY_NAME[ \t]+"(?:[^"\\]|\\["\\])*"$""")
+    val separator = Regex("[ \t]+")
+    for (raw in text.lineSequence()) {
+        val line = raw.trim()
+        if (line.length > 8192) return null
+        if (block != null) {
+            if (closing.matchEntire(line)?.groupValues?.get(1) == block) {
+                when (block) {
+                    "auth-user-pass" -> if (credentialLines.size != 2) return null
+                    "connection" -> {
+                        if (!connectionRemote) return null
+                        val remote = simples.singleOrNull { it.startsWith("remote ") } ?: return null
+                        val words = remote.split(separator)
+                        if (connectionProto != null && words.size == 4 && words[3] != connectionProto) return null
+                        if (connectionProto != null && words.size != 4) {
+                            // Explicit per-remote protocol requires a port in OpenVPN syntax.
+                            if (words.size != 3) return null
+                            output += "$remote $connectionProto"
+                        } else output += remote
+                        connectionExitOptions += simples.filter { it.startsWith("explicit-exit-notify") }.let { options ->
+                            if (options.size > 1) return null
+                            options.singleOrNull()
+                        }
+                        remoteBlockCount++
+                        simples.clear()
+                        connectionRemote = false
+                        connectionProto = null
+                    }
+                    else -> output += raw
+                }
+                block = null
+                continue
+            }
+            // Authentication blocks carry two literal lines; do not strip spaces from secrets.
+            if (block == "auth-user-pass") {
+                if (credentialLines.size >= 2 || raw.isBlank() || '<' in raw || '>' in raw) return null
+                credentialLines += raw
+            } else if (block == "connection") {
+                if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) continue
+                if ('<' in line || '>' in line) return null
+                val words = line.split(separator)
+                when (words[0]) {
+                    "remote" -> { if (connectionRemote) return null; connectionRemote = true; simples += words.joinToString(" ") }
+                    "proto" -> {
+                        if (connectionProto != null || words.size != 2 || !validOpenVpnProto(words[1])) return null
+                        connectionProto = words[1]
+                    }
+                    "explicit-exit-notify" -> {
+                        if (words.size !in 1..2 || words.size == 2 && words[1].toIntOrNull()?.let { it in 0..10 } != true) return null
+                        simples += words.joinToString(" ")
+                    }
+                    // A connection-local option is not promoted to a global directive.
+                    // Only simple per-remote blocks can be flattened without ambiguity.
+                    else -> return null
+                }
+            } else {
+                if ('<' in line || '>' in line) return null
+                output += raw
+            }
+            continue
+        }
+        val tag = opening.matchEntire(line)?.groupValues?.get(1)
+        if (tag != null) {
+            block = tag
+            when (tag) {
+                "auth-user-pass" -> { if (inlineAuth) return null; inlineAuth = true; if (authPosition == null) authPosition = output.size }
+                "connection" -> { }
+                else -> { inlineTags += tag; output += raw }
+            }
+            continue
+        }
+        // These two directives have no effect on the Android engine; the display label is not executable.
+        if (line in setOf("block-outside-dns", "fast-io", "setenv opt block-outside-dns") || cosmetic.matches(line)) continue
+        if (line == "auth-user-pass" || line == "auth-user-pass [inline]") {
+            if (bareAuth) return null
+            bareAuth = true
+            if (line.endsWith("[inline]")) inlineReference = true
+            if (authPosition == null) authPosition = output.size
+            continue
+        }
+        val parts = line.split(separator)
+        if (parts.size in 2..3 && parts[0] in setOf("ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs") && parts[1] == "[inline]") {
+            if (!inlineRefs.add(parts[0])) return null
+            if (parts.size == 3) {
+                if (parts[0] != "tls-auth" || parts[2] !in setOf("0", "1")) return null
+                inlineKeyDirection = parts[2]
+            }
+            continue
+        }
+        output += raw
+    }
+    if (block != null || !inlineTags.containsAll(inlineRefs)) return null
+    if (connectionExitOptions.any { it != null }) {
+        // Preserve a common connection-local value only when every remote came from
+        // a block with the same option and no global override could alter semantics.
+        if (connectionExitOptions.distinct().size != 1 ||
+            output.count { it.trim().startsWith("remote ") || it.trim().startsWith("remote\t") } != remoteBlockCount ||
+            output.any { it.trim().startsWith("explicit-exit-notify") }) return null
+        output += connectionExitOptions.first() ?: return null
+    }
+    inlineKeyDirection?.let { direction ->
+        val existing = output.map { it.trim().split(separator) }.filter { it.firstOrNull() == "key-direction" }
+        if (existing.isEmpty()) output += "key-direction $direction"
+        else if (existing.size != 1 || existing.first() != listOf("key-direction", direction)) return null
+    }
+    if (inlineReference && !inlineAuth) return null
+    authPosition?.let { output.add(it, "auth-user-pass") }
+    val username = credentialLines.getOrNull(0).orEmpty()
+    val password = credentialLines.getOrNull(1).orEmpty()
+    if (inlineAuth && (!validOpenVpnSecret(username,256) || !validOpenVpnSecret(password,1024))) return null
+    if (requireServerRoleIfMissing && output.none { it.trim().split(separator).firstOrNull() == "remote-cert-tls" })
+        output += "remote-cert-tls server"
+    val verified = validateOpenVpnProfile(output.joinToString("\n")) ?: return null
+    var globalProto = "udp"
+    var globalPort = 1194
+    var currentBlock = false
+    val remoteLines = mutableListOf<List<String>>()
+    for (raw in verified.lineSequence()) {
+        val line = raw.trim()
+        if (opening.matches(line)) { currentBlock = true; continue }
+        if (closing.matches(line)) { currentBlock = false; continue }
+        if (currentBlock) continue
+        val words = line.split(separator)
+        when (words.firstOrNull()) {
+            "proto" -> globalProto = words[1]
+            "port" -> globalPort = words.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+            "remote" -> remoteLines += words
+        }
+    }
+    val remotes = remoteLines.map { words ->
+        val host = words[1].removeSurrounding("[", "]").lowercase(Locale.ROOT)
+        val port = words.getOrNull(2)?.toIntOrNull() ?: globalPort
+        val proto = words.getOrNull(3) ?: globalProto
+        OpenVpnRemote(host, port, proto)
+    }
+    if (remotes.isEmpty() || expectedProtocol != null && remotes.any { !it.proto.startsWith(expectedProtocol) } ||
+        connectionExitOptions.any { it != null } && remotes.any { !it.proto.startsWith("udp") }) return null
+    return ImportedOpenVpn(verified, username, password, remotes)
+}
+
 private fun validOpenVpnProto(value: String?): Boolean = value in setOf("udp", "udp4", "udp6", "tcp", "tcp-client", "tcp4", "tcp6", "tcp4-client", "tcp6-client")
 
 // Called only with a validated, self-contained profile.

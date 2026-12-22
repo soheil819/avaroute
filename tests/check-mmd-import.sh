@@ -124,8 +124,10 @@ public class MixedCheck {
       ov.getJSONObject(1).put("download_url",base.replace("127.0.0.1","localhost")+rebecca+"/ov/unsafe.ovpn");
       send(e,200,doc.toString());
     }else if(route.equals(rebecca+"/ov/OV-4.ovpn")){
-      send(e,200,"client\ndev tun\nproto udp\nremote vpn.example.test 443\nremote-cert-tls server\n"+
+      send(e,200,"client\ndev tun\nremote vpn.example.test 443 udp4\nremote-cert-tls server\n"+
         "block-outside-dns\nfast-io\npull-filter ignore \"ping\"\n<auth-user-pass>\nfixture\ntesting\n</auth-user-pass>\n<ca>\nSYNTHETIC\n</ca>\n");
+    }else if(route.equals("/direct.ovpn")){
+      send(e,200,"client\ndev tun\nremote vpn.example.test 443 tcp-client\n<ca>\nSYNTHETIC\n</ca>\n");
     }else if(route.equals("/usage-only")){
       e.getResponseHeaders().set("Subscription-Userinfo","upload="+used+";download=20;total=100;expire=1900000000");
       send(e,200,"intentionally not a subscription profile list");
@@ -282,6 +284,31 @@ public class MixedCheck {
       need(rbRows.get(8).getNativeConfig().contains("testing")&&!rbRows.get(8).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
       need(rbRows.get(9).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
       System.out.println("Rebecca both feeds, WireGuard dedupe, unsupported protocol metadata and HTTPS host guards passed");
+      // Direct file and paste entry share the exact Kotlin importer exposed by AvaOpenVpn.prepareProfile.
+      String ca="<ca>\nSYNTHETIC\n</ca>\n";
+      String baseVpn="client\ndev tun\nremote vpn.example.test 443 tcp-client\n"+ca;
+      String inline=baseVpn+"auth-user-pass [inline]\n<auth-user-pass>\nfixture user\n p@ss+word \n</auth-user-pass>\n";
+      var local=com.avatun.mobile.OpenVpnProfileKt.importOpenVpnProfile("\uFEFF"+inline.replace("\n","\r\n"),null,true);
+      need(local!=null&&local.getKind().equals("OpenVPN TCP")&&local.getUsername().equals("fixture user")&&local.getPassword().equals(" p@ss+word "),"Inline credentials preserve exact characters and remote-level TCP");
+      need(!local.getConfig().contains("p@ss+word")&&local.getConfig().contains("auth-user-pass")&&local.getConfig().contains("remote-cert-tls server"),"Secrets extracted and server-role verification required");
+      var same=com.avatun.mobile.OpenVpnProfileKt.importOpenVpnProfile(local.getConfig(),null,true);
+      need(same!=null&&same.getConfig().equals(local.getConfig()),"Normalized profile idempotence for encrypted saved slots");
+      var plain=XraySubscription.INSTANCE.fetch(link.replace(path,"/direct.ovpn")).getRows();
+      need(plain.size()==1&&plain.get(0).getKind().equals("OpenVPN TCP")&&plain.get(0).getNativeConfig()!=null,"Direct OVPN download through actual subscription fetch");
+      var embedded=XraySubscription.INSTANCE.parse(data64(inline)).get(0);
+      need(new org.json.JSONArray(embedded.getNativeConfig()).getString(2).equals(" p@ss+word "),"Base64 OVPN profile carries exact password");
+      String block="client\ndev tun\n<connection>\nremote vpn.example.test 443\nproto tcp-client\n</connection>\nca [inline]\n"+ca;
+      var connection=com.avatun.mobile.OpenVpnProfileKt.importOpenVpnProfile(block,null,true);
+      need(connection!=null&&connection.getKind().equals("OpenVPN TCP")&&connection.getConfig().contains("remote vpn.example.test 443 tcp-client"),"Simple remote block retains transport and resolves inline CA");
+      String implicit="client\ndev tun\nport 1195\nremote vpn.example.test\n"+ca;
+      var defaults=com.avatun.mobile.OpenVpnProfileKt.importOpenVpnProfile(implicit,null,true);
+      need(defaults!=null&&defaults.getKind().equals("OpenVPN UDP")&&defaults.getRemotes().get(0).getPort()==1195,"Implicit protocol and global port honored");
+      for(String invalid:List.of(baseVpn+"script-security 2\nup /tmp/bad\n",baseVpn+"auth-user-pass /tmp/credentials\n",baseVpn+"remote-cert-tls client\n",
+        baseVpn+"allow-compression yes\n",baseVpn+"tls-version-min 1.0\n",baseVpn+"auth-user-pass [inline]\n",baseVpn+"ca /tmp/evil.crt\n",baseVpn+"ca [inline]\nca [inline]\n",
+        inline+"<auth-user-pass>\nother\nsecret\n</auth-user-pass>\n",baseVpn+"<connection>\nremote other.example.test 1194 udp\nexplicit-exit-notify 1\n</connection>\n"))
+        need(com.avatun.mobile.OpenVpnProfileKt.importOpenVpnProfile(invalid,null,true)==null,"Unsafe/ambiguous OVPN rejected");
+      need(com.avatun.mobile.OpenVpnProfileKt.importOpenVpnProfile(baseVpn.replace(ca,""),null,true)==null,"Missing trust anchor fails closed");
+      System.out.println("Standalone and base64 OVPN, inline credentials, implicit/remote TCP UDP, connection blocks and TLS/script guards passed");
       var direct=XraySubscription.INSTANCE.fetch(link);
       var rows=direct.getRows();
       need("upload=10;download=20;total=100;expire=0".equals(direct.getUsage()),"Only valid numeric account usage survives");

@@ -17,7 +17,6 @@ internal object MmdSubscription {
     private val wgFields=Regex("(?im)^\\s*(PrivateKey|Address|PublicKey|Endpoint|AllowedIPs)\\s*=")
     private val awgFields=Regex("(?im)^\\s*(Jc|H1|H2|H3|H4)\\s*=")
     private val remotes=Regex("""(?im)^\s*remote\s+([^\s#;]+)\s+(\d{1,5})(?:\s|$)""")
-    private val protocol=Regex("""(?im)^\s*proto\s+(\w[\w-]*)(?:\s|$)""")
     data class Download(val url:HttpUrl,val key:String)
     data class Card(val kind:String,val host:String,val port:Int,val user:String,val pass:String?,val specialAuth:Boolean)
     data class Profile(val kind:String,val title:String,val args:List<String>?,val carrier:Card?=null)
@@ -122,26 +121,22 @@ internal object MmdSubscription {
         val key=download.key
         if(key.startsWith("ovpn-")){
             val mode=key.substringAfterLast('-')
-            if(!protocol.find(config)?.groupValues?.get(1).orEmpty().lowercase().startsWith(mode))return null
-            val locations=remotes.findAll(config).map{it.groupValues[1].removeSurrounding("[","]").lowercase() to it.groupValues[2].toIntOrNull()}.toSet()
-            if(locations.isEmpty())return null
-            // The upstream renderer may add a quoted app display label. Drop
-            // only that cosmetic line, not arbitrary setenv/options; keep the
-            // existing OpenVPN engine’s certificate and directive guards.
-            val safeInput=config.lineSequence()
-                .filterNot{Regex("""^setenv FRIENDLY_NAME "(?:[^"\\]|\\["\\])*"$""").matches(it.trim())}
-                .joinToString("\n")
-            val normalized=validateOpenVpnProfile(safeInput) ?: return Profile("OpenVPN ${mode.uppercase()}",
-                "OpenVPN ${mode.uppercase()} · ${locations.first().first}",null)
-            val everyRemote=normalized.lineSequence().map(String::trim).filter{it.startsWith("remote ")||it.startsWith("remote\t")}
-                .map{it.split(Regex("[ \t]+"),limit=3)[1].removeSurrounding("[","]").lowercase()}.toSet()
-            val exact=cards.filter{it.kind=="OpenVPN"&&everyRemote==setOf(it.host.lowercase())&&
+            val profile=importOpenVpnProfile(config, mode)
+            val fallbackHost=remotes.find(config)?.groupValues?.get(1)?.take(253) ?: ""
+            if(profile==null)return Profile("OpenVPN ${mode.uppercase()}",
+                "OpenVPN ${mode.uppercase()}"+fallbackHost.takeIf(String::isNotEmpty)?.let { " · $it" }.orEmpty(),null)
+            val locations=profile.remotes.map { it.host to it.port }.toSet()
+            val hosts=locations.map { it.first }.toSet()
+            val exact=cards.filter{it.kind=="OpenVPN"&&hosts==setOf(it.host.lowercase())&&
                 (it.host.lowercase() to it.port) in locations}
             val match=exact.distinctBy{ it.user to it.pass }.singleOrNull()
-            val login=match?.user.orEmpty()
-            val pass=match?.pass.orEmpty()
+            // Explicit credentials inside the same downloaded file take precedence.
+            // A carrier with only a username still prompts for credentials at connection time.
+            val login=profile.username.ifEmpty { match?.user.orEmpty() }
+            val pass=profile.password.ifEmpty { match?.pass.orEmpty() }
             return Profile("OpenVPN ${mode.uppercase()}","OpenVPN ${mode.uppercase()} · ${locations.first().first}",
-                listOf(normalized,login,pass),match)
+                listOf(profile.config,login,pass),match)
+
         }
         if(!Regex("(?im)^\\s*\\[Interface]\\s*$").containsMatchIn(config)||
             !Regex("(?im)^\\s*\\[Peer]\\s*$").containsMatchIn(config)||
