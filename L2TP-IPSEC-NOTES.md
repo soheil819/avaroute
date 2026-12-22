@@ -1,4 +1,38 @@
-# L2TP/IPsec (IKEv1): pending, not enabled
+# L2TP/IPsec (IKEv1): experimental implementation, real gateway validation pending
+
+AvaRoute now has an app-owned, rootless L2TP/IPsec implementation in the
+experimental branch. This does **not** make the feature release-ready.
+
+- Core: [Flo354/L2TP-IPSec-VPN-for-Android](https://github.com/Flo354/L2TP-IPSec-VPN-for-Android/tree/33370f7bf2a1ba5119c8107a08961d9949b0d0c2)
+  (MIT), pinned to `33370f7bf2a1ba5119c8107a08961d9949b0d0c2`. Only the
+  Kotlin protocol core was vendored, not the sample Android app. Copyright
+  and license are packaged under `assets/l2tp-notices`.
+- IKEv1 Main Mode with PSK, AES-256/SHA-256/MODP2048; authenticated
+  AES-256/HMAC-SHA-256 ESP transport inside UDP NAT-T; L2TPv2/PPP inside the
+  authenticated transport. No raw socket, server relay, cleartext L2TP
+  fallback, weak IKE/ESP algorithm downgrade, or root permission.
+- The Android adapter uses checked protected UDP sockets on the selected
+  underlying network and an app-owned VPN TUN. It does not expose unsupported
+  IPv6 to the tunnel or allow it to bypass the VPN by default.
+- Manual entry accepts host, username, password and PSK. Rebecca and MMD
+  subscription rows are eligible only with validated complete credentials and
+  standard transport ports. Incomplete/ambiguous rows stay metadata-only.
+  Credentials in explicitly linked subscriptions use the existing protected
+  local storage. Manually entered password and PSK are not persisted.
+- Traffic history and comparison use successfully transported inner IPv4
+  packet bytes, excluding outer ESP overhead. Rates, live comparison, and
+  60-day history follow the existing monitoring rules. Reusing an account
+  across devices makes a server comparison an estimate, not proof of overbilling.
+- Real Rebecca import with the actual application fetch/parser was confirmed.
+  A direct read-only JVM client probe on 2026-12-22 reached IKE Phase 1 but
+  received no response and timed out. No verified IKE/ESP/PPP session or
+  data round-trip to that gateway resulted. That is not evidence that the
+  credentials are wrong, that the server is universally unreachable, or that
+  other supported proposals are appropriate. No gateway or routing settings
+  were changed.
+
+## Earlier architecture assessment (retained for context)
+
 The requested protocol means L2TPv2/PPP over IPsec transport mode, not bare L2TP or IKEv2. Android 15's Android Open Source Project VPN implementation explicitly rejects legacy types. The supported platform VPN profile used by avaTUN is IKEv2 and cannot interoperate with an IKEv1-only gateway. The strongSwan Android app also advertises IKEv2, not a drop-in legacy client.
 
 ## Candidate paths
