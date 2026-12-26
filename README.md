@@ -6,6 +6,10 @@
 
 AvaRoute (formerly Avaclient) is an open-source Android VPN and proxy client with per-app split tunneling, a built-in SOCKS5 and HTTP proxy, and optional mobile management for [AvaMeshSystem](https://github.com/soheil819/avameshsystem). Use your own VPN or proxy configuration, or sign in to a compatible AvaMeshSystem panel you operate. No VPN accounts, subscriptions, or relay servers are included.
 
+## macOS preview
+
+The separate [macOS client](macos/README.md) supports Apple Silicon and Intel Macs running macOS 13 or later. [Download the macOS 0.13.5 preview](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5). The Mac client uses local proxy engines rather than a full-device VPN; Android releases remain separate.
+
 ## What’s new in 1.6.22
 
 AvaRoute 1.6.22 includes the following updates. L2TP/IPsec remains experimental.
