@@ -101,8 +101,8 @@ android {
         applicationId (findProperty('avaLab') == 'true' ? 'com.avatun.mobile.lab' : 'com.avatun.mobile')
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (findProperty('avaLab') == 'true' ? 42 : 41)
-        versionName (findProperty('avaLab') == 'true' ? "1.6.23-protocol-lab" : "1.6.22")
+        versionCode 42
+        versionName (findProperty('avaLab') == 'true' ? "1.6.23-protocol-lab" : "1.6.23")
         manifestPlaceholders.avaAppLabel = findProperty('avaLab') == 'true' ? "AvaRoute Lab" : "@string/app_name"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
