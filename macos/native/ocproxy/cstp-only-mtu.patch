@@ -1,0 +1,32 @@
+--- a/cstp_client.go
++++ b/cstp_client.go
+@@ -437,16 +437,19 @@
+ 	if mtu > cstpMaximumMTU {
+ 		return result, E.Extend(ErrProtocolNotSupported, "X-CSTP-MTU exceeds wire limit: ", mtu, " > ", cstpMaximumMTU)
+ 	}
+-	for _, value := range append(headers.Values("X-DTLS-MTU"), headers.Values("X-DTLS12-MTU")...) {
+-		dtlsMTU, parseErr := parsePositiveCSTPInteger(value, "X-DTLS-MTU")
+-		if parseErr != nil {
+-			return result, parseErr
+-		}
+-		if dtlsMTU > cstpMaximumMTU {
+-			return result, E.Extend(ErrProtocolNotSupported, "X-DTLS-MTU exceeds wire limit: ", dtlsMTU, " > ", cstpMaximumMTU)
+-		}
+-		if dtlsMTU > mtu {
+-			mtu = dtlsMTU
++	// DTLS response options must not increase the negotiated MTU on a TCP-only connection.
++	if !client.options.NoUDP {
++		for _, value := range append(headers.Values("X-DTLS-MTU"), headers.Values("X-DTLS12-MTU")...) {
++			dtlsMTU, parseErr := parsePositiveCSTPInteger(value, "X-DTLS-MTU")
++			if parseErr != nil {
++				return result, parseErr
++			}
++			if dtlsMTU > cstpMaximumMTU {
++				return result, E.Extend(ErrProtocolNotSupported, "X-DTLS-MTU exceeds wire limit: ", dtlsMTU, " > ", cstpMaximumMTU)
++			}
++			if dtlsMTU > mtu {
++				mtu = dtlsMTU
++			}
+ 		}
+ 	}
+ 	if mtu == 0 {

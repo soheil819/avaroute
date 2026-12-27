@@ -1,0 +1,11 @@
+--- a/anyconnect_csd.go
++++ b/anyconnect_csd.go
+@@ -61,5 +61,8 @@
+ // Upstream cstp_obtain_cookie runs CSD before collecting credentials, posts the scan with the token.xml token, then polls with the original host-scan-token before refreshing the pre-CSD authentication URL.
+ func (a *anyConnectAuthentication) runHostScan(ctx context.Context) error {
++	if a.frontend.client.options.CSD == nil {
++		return markTerminal(E.New("host scan is disabled by the embedding client"))
++	}
+ 	state := a.hostScan
+ 	baseURL, err := resolveAnyConnectHostScanURL(a.currentURL, state.BaseURL)
+ 	if err != nil {
