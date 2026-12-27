@@ -1,7 +1,7 @@
 # GitHub updates in AvaRoute for Android
 
 This source supports a **direct-distribution release** installed from GitHub.
-Since v1.5.4, AvaRoute uses the renamed GitHub repository and AvaRoute APK filenames. Versions through v1.5.3 have the old update URL built in: download v1.5.4 or newer once from GitHub Releases and install it over the old app. Keep the Android package and release signing identity unchanged.
+**Signing-key migration at v1.6.23:** save subscription links, profiles, credentials and settings before uninstalling any Android release up to v1.6.22. A direct update with a different signing identity is not possible. Uninstall the old app and install v1.6.23 manually from the official GitHub release. Keep the new key and Android package unchanged for subsequent releases. The macOS release is unaffected.
 Opt in with `cd android && ./gradlew :app:assembleRelease -PavaDirectUpdates=true`
 (add architecture, reproducible native build and protected signing options for the
 release you are preparing). The default build has no GitHub updater or APK installer
@@ -11,9 +11,9 @@ Play update channel and keep `avaDirectUpdates` off for those builds.
 ## Publish a release that the direct build can use
 
 1. Increase Android `versionCode` and set `versionName` to a higher `X.Y.Z`.
-2. Build the APKs with the same authorized signing identity as the previous direct build.
+2. For releases after v1.6.23, build the APKs with the new authorized signing identity established by v1.6.23.
    An APK signed with the local test certificate cannot become an update for a public release
-   signed with another key, or the reverse. Keep production credentials offline or in a secret store.
+   signed with another key, or the reverse. Keep production credentials offline with independent encrypted recovery backups. Never commit signing keys or passwords.
 3. Publish the release in [soheil819/avaroute](https://github.com/soheil819/avaroute)
    as stable (not draft or prerelease), with a tag exactly `vX.Y.Z`.
 4. Attach standalone APK assets using the exact names `AvaRoute-ARM64.apk`,

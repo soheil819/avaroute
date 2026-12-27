@@ -10,6 +10,17 @@ AvaRoute (formerly Avaclient) is an open-source Android VPN and proxy client wit
 
 The separate [macOS client](macos/README.md) supports Apple Silicon and Intel Macs running macOS 13 or later. [Download the macOS 0.13.5 preview](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5). The Mac client uses local proxy engines rather than a full-device VPN; Android releases remain separate.
 
+## Important: Android 1.6.23 requires a clean installation
+
+**Android releases up to 1.6.22 use the retired signing key.** Back up or write down your subscription URLs, profiles, credentials and settings **before uninstalling** the old AvaRoute/Avaclient Android app. Uninstall the old app, download the matching APK below, install 1.6.23 and import your subscriptions again. A direct update across the signing-key change is not possible. Later releases using the new signing identity can update normally. The macOS application is unaffected.
+
+## What’s new in 1.6.23
+
+- Independent official Hysteria 2 client engine with TLS validation, certificate pinning and Salamander.
+- Separate Xray and native WireGuard profiles from compatible Rebecca subscriptions.
+- Additional AnyTLS, TUIC and ShadowTLS profiles via an independent native engine; Telegram MTProto is a Telegram-only proxy, not a full VPN.
+- Improved Rebecca subscription selection, encrypted VLESS profiles, SSTP and AnyConnect import. PPTP is not supported. New protocol engines remain in preview; gateway/device compatibility varies.
+
 ## What’s new in 1.6.22
 
 AvaRoute 1.6.22 includes the following updates. L2TP/IPsec remains experimental.
@@ -27,7 +38,9 @@ AvaRoute 1.6.22 includes the following updates. L2TP/IPsec remains experimental.
 | Engine | Supported protocols and profiles |
 | --- | --- |
 | **Xray / V2Ray-compatible profiles** | VLESS, VMess, Trojan, Shadowsocks (SS), SOCKS/SOCKS5 and Hysteria2 (Hy2). Compatible profiles can use TLS or REALITY and transports such as XHTTP/SplitHTTP, TCP/RAW, WebSocket, gRPC, HTTP Upgrade, HTTP/2 and mKCP. The supported combinations depend on the protocol and profile. |
-| **WireGuard and AmneziaWG** | Separate native engines for their respective configuration files. Use the profile that matches the server. |
+| **WireGuard and AmneziaWG** | Independent native engines plus separate WireGuard through Xray. Use the profile that matches the server. |
+| **Hysteria 2 (native)** | Independent official client core; supported pinned TLS and Salamander profiles. |
+| **AvaSing (preview)** | AnyTLS, TUIC, ShadowTLS via separate native worker. |
 | **OpenVPN** | Compatible self-contained TUN `.ovpn` profiles. TAP is not supported. |
 | **AnyConnect via OpenConnect** | Compatible Cisco AnyConnect gateways using CSTP over HTTPS. This client does not use Cisco's SDK; browser SSO and client-certificate login are not supported. |
 | **IKEv2/IPsec** | Android's native IKEv2 support with EAP-MSCHAPv2 and standard certificate validation, on supported devices. L2TP/IPsec is a separate experimental engine. |
@@ -57,7 +70,7 @@ AvaRoute 1.6.22 includes the following updates. L2TP/IPsec remains experimental.
 
 **Can I use AvaRoute without an AvaMeshSystem panel?** Yes. Bring a compatible VPN configuration or proxy subscription. The panel is only needed for server and mesh management.
 
-**Do older APKs still say Avaclient?** Yes. Existing releases keep their original names. If your installed version is v1.5.3 or older, download the AvaRoute APK once from the new Releases page and install it over the old app without uninstalling. The Android package and signing identity stay the same.
+**Do older APKs still say Avaclient?** Yes. Existing releases keep their original names. For 1.6.23, all Android versions through 1.6.22 must be uninstalled after saving their profiles; the old signing identity cannot update to the new one.
 
 ## Build from source
 

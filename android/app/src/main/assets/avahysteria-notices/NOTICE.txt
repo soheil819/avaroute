@@ -1,0 +1,4 @@
+Independent official Hysteria core/extras v2.14.1, MIT; adapted upstream SOCKS5 relay.
+Source pins, bridge source and dependency source bundle:
+https://github.com/soheil819/avaroute/releases/tag/v1.6.23
+See Hysteria-LICENSE.txt and the release source bundle.

@@ -25,10 +25,7 @@ CGO_ENABLED=1 GOOS=android GOARCH=arm64 go build -tags 'with_quic,with_utls' \
 
 The native module and its upstream dependency are GPL-3.0-or-later.
 Upstream source: https://github.com/SagerNet/sing-box/tree/v1.14.11.
-The app's existing MIT license is untouched for original files; any future
-public binary distribution needs a separate full license-compatibility
-review and fulfilment of the corresponding-source and notices obligations.
-This local preview is not a public release.
+Original AvaRoute source files retain their MIT license. The Android combined distribution with AvaSing is distributed under GPL-3.0-or-later where required. The exact upstream module sources, notices and native rebuild instructions accompany the Android release. See THIRD_PARTY_NOTICES.md and the release source bundle.
 
 Tests use synthetic TLS/AnyTLS, TUIC and chained ShadowTLS server fixtures;
 successful loopback round trips do not prove a production gateway is reachable.
