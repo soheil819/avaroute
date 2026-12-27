@@ -687,7 +687,7 @@ internal object XraySubscription {
         if (MmdSubscription.carrierLabel(text)=="L2TP/IPsec") return false
         if (AvaSingProfile.isLink(text)) return AvaSingSupport.available() && AvaSingProfile.parse(text) != null
         if (MasqueProfile.isLink(text)) return MasqueProfile.fromLink(text) != null
-        if (Hysteria2Profile.normalizeLink(text) != null) return Hysteria2Profile.safeLink(text)
+        if (Hysteria2Profile.normalizeLink(text) != null) return (AvaSingSupport.hysteriaAvailable() && AvaHysteriaProfile.parse(text)!=null) || Hysteria2Profile.safeLink(text)
         return scheme.find(text)?.value?.removeSuffix("://") in shareKinds
     }
 
@@ -744,6 +744,8 @@ internal object XraySubscription {
         if (isQuotaBanner(name)) return Row(name, "INFO", null)
         if (MasqueProfile.isLink(link)) return Row(name, "MASQUE", MasqueProfile.fromLink(link)
             ?.let { JSON_PREFIX + it.toString() }?.takeIf { it.length <= XrayIpc.MAX_CONFIG })
+        if(AvaSingSupport.hysteriaAvailable() && AvaHysteriaProfile.parse(link)!=null)
+            return Row(name,"HYSTERIA2-NATIVE",Hysteria2Profile.normalizeLink(link))
         val allowed = isShareLink(link) && runCatching {
             listOf("allowInsecure", "insecure", "skip-cert-verify").none {
                 uri.getQueryParameter(it)?.lowercase() in setOf("1", "true", "yes")

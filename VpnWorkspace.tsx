@@ -158,7 +158,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {

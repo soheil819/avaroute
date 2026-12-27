@@ -46,6 +46,7 @@
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
       <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
     </service>
+    <service android:name=".AvaHysteriaCoreService" android:exported="false" android:process=":avahysteria" />
     <service android:name=".AvaSingCoreService" android:exported="false" android:process=":avasing" />
     <service android:name=".XrayVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:process=":xray" android:foregroundServiceType="systemExempted">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>

@@ -181,7 +181,12 @@ open class XrayVpnService : VpnService() {
                         profiles.forEachIndexed { index, profile ->
                             val outbound = runCatching {
                                 val sing=profile?.let(AvaSingProfile::parse)
-                                val projected=if(sing!=null) AvaSingBridge.open(this,sing).also(bridges::add).outbound else project(profile)
+                                val hy=profile?.let(AvaHysteriaProfile::parse)?.takeIf{AvaSingSupport.hysteriaAvailable()}
+                                val projected=when{
+                                    hy!=null->AvaSingBridge.openHysteria(this,hy).also(bridges::add).outbound
+                                    sing!=null->AvaSingBridge.open(this,sing).also(bridges::add).outbound
+                                    else->project(profile)
+                                }
                                 projected.put("tag", "test")
                             }.getOrNull()
                             if (outbound != null) {
@@ -406,7 +411,8 @@ open class XrayVpnService : VpnService() {
 
     private fun open(profile: String?, opts: String?): String? {
         val sing=profile?.let(AvaSingProfile::parse)
-        val standardOutbound = try { if(sing==null) project(profile) else null } catch (e: ProfileException) { return e.code }
+        val hy=profile?.let(AvaHysteriaProfile::parse)?.takeIf{AvaSingSupport.hysteriaAvailable()}
+        val standardOutbound = try { if(sing==null&&hy==null) project(profile) else null } catch (e: ProfileException) { return e.code }
         catch (_: Exception) { return "E_XRAY_PROFILE" }
         catch (_: LinkageError) { return "E_NOT_SUPPORTED" }
         val options = try { XrayClientOptions.parse(opts) } catch (_: Exception) { return "E_XRAY_OPTIONS" }
@@ -430,7 +436,8 @@ open class XrayVpnService : VpnService() {
                 LibXray.setDNS(protector, "$dns:53")
                 dnsConfigured = true
             }
-            val outbound = standardOutbound ?: AvaSingBridge.open(this,requireNotNull(sing)).also { singBridge=it }.outbound
+            val outbound = standardOutbound ?: (if(hy!=null) AvaSingBridge.openHysteria(this,hy)
+                else AvaSingBridge.open(this,requireNotNull(sing))).also { singBridge=it }.outbound
             val device = try { options.apply(Builder().setSession("AvaRoute Xray")).establish() }
                 catch (_: android.content.pm.PackageManager.NameNotFoundException) { return "E_XRAY_OPTIONS" }
             if (device == null) return "E_XRAY_CONSENT"

@@ -37,15 +37,30 @@ internal object AvaSingNative {
     external fun nativeStart(data:ByteArray,path:String,port:Int,user:String,password:String):Long
     external fun nativeStop(id:Long)
 }
+internal object AvaHysteriaNative {
+    private val loaded=runCatching{System.loadLibrary("avahysteria");nativeVersion()=="avahysteria/2.14.1"}.getOrDefault(false)
+    fun available()=loaded
+    private external fun nativeVersion():String
+    external fun nativeStart(data:ByteArray,path:String,port:Int,user:String,password:String):Long
+    external fun nativeStop(id:Long)
+}
 /** Availability can be queried without loading a second Go runtime in Xray. */
 internal object AvaSingSupport {
     @Volatile private var present=false
-    fun initialize(context:Context){present=File(context.applicationInfo.nativeLibraryDir,"libavasing.so").isFile}
+    @Volatile private var hysteria=false
+    fun initialize(context:Context){
+        present=File(context.applicationInfo.nativeLibraryDir,"libavasing.so").isFile
+        hysteria=File(context.applicationInfo.nativeLibraryDir,"libavahysteria.so").isFile
+    }
     fun available()=present
+    fun hysteriaAvailable()=hysteria
 }
 
 /** Separate Android process isolates the two independent Go runtimes. */
-class AvaSingCoreService:Service(){
+abstract class AvaProxyCoreService:Service(){
+    protected abstract fun nativeAvailable():Boolean
+    protected abstract fun startNative(data:ByteArray,path:String,port:Int,user:String,password:String):Long
+    protected abstract fun stopNative(id:Long)
     private val worker=Executors.newSingleThreadExecutor()
     private val sessions=mutableSetOf<Long>()
     private val receiver=Messenger(Handler(Looper.getMainLooper()){ message->
@@ -56,17 +71,17 @@ class AvaSingCoreService:Service(){
         worker.execute{
             var result=-1L
             try{
-                if(what==1&&AvaSingNative.available()){
+                if(what==1&&nativeAvailable()){
                     val path=data.getString("path").orEmpty()
                     val json=data.getByteArray("json")?:error("config")
                     try{
                         require(path.startsWith("@ava-sb-"))
-                        result=AvaSingNative.nativeStart(json,path,data.getInt("port"),data.getString("user").orEmpty(),data.getString("pass").orEmpty())
+                        result=startNative(json,path,data.getInt("port"),data.getString("user").orEmpty(),data.getString("pass").orEmpty())
                         if(result>0)sessions.add(result)
                     }finally{json.fill(0)}
                 }else if(what==2){
                     val id=data.getLong("id",-1)
-                    if(sessions.remove(id)){AvaSingNative.nativeStop(id);result=0}
+                    if(sessions.remove(id)){stopNative(id);result=0}
                 }
             }catch(_:Throwable){result=-1}
             runCatching{reply?.send(Message.obtain().apply{this.data=Bundle().apply{putLong("result",result)}})}
@@ -75,16 +90,27 @@ class AvaSingCoreService:Service(){
     })
     override fun onBind(intent:Intent?):IBinder=receiver.binder
     override fun onUnbind(intent:Intent?):Boolean{
-        worker.execute{sessions.toList().forEach{runCatching{AvaSingNative.nativeStop(it)}};sessions.clear()}
+        worker.execute{sessions.toList().forEach{runCatching{stopNative(it)}};sessions.clear()}
         return false
     }
     override fun onDestroy(){
-        worker.execute{sessions.toList().forEach{runCatching{AvaSingNative.nativeStop(it)}};sessions.clear()}
+        worker.execute{sessions.toList().forEach{runCatching{stopNative(it)}};sessions.clear()}
         worker.shutdown();super.onDestroy()
     }
 }
 
-internal class AvaSingRemoteSession(private val context:Context):AutoCloseable{
+class AvaSingCoreService:AvaProxyCoreService(){
+    override fun nativeAvailable()=AvaSingNative.available()
+    override fun startNative(data:ByteArray,path:String,port:Int,user:String,password:String)=AvaSingNative.nativeStart(data,path,port,user,password)
+    override fun stopNative(id:Long)=AvaSingNative.nativeStop(id)
+}
+class AvaHysteriaCoreService:AvaProxyCoreService(){
+    override fun nativeAvailable()=AvaHysteriaNative.available()
+    override fun startNative(data:ByteArray,path:String,port:Int,user:String,password:String)=AvaHysteriaNative.nativeStart(data,path,port,user,password)
+    override fun stopNative(id:Long)=AvaHysteriaNative.nativeStop(id)
+}
+
+internal class AvaSingRemoteSession(private val context:Context,hysteria:Boolean=false):AutoCloseable{
     private val ready=CountDownLatch(1)
     @Volatile private var remote:Messenger?=null
     private var id=-1L
@@ -94,7 +120,7 @@ internal class AvaSingRemoteSession(private val context:Context):AutoCloseable{
         override fun onNullBinding(name:ComponentName){ready.countDown()}
         override fun onBindingDied(name:ComponentName){remote=null;ready.countDown()}
     }
-    private val bound=context.bindService(Intent(context,AvaSingCoreService::class.java),connection,Context.BIND_AUTO_CREATE)
+    private val bound=context.bindService(Intent(context,if(hysteria) AvaHysteriaCoreService::class.java else AvaSingCoreService::class.java),connection,Context.BIND_AUTO_CREATE)
     private fun request(operation:Int,data:Bundle):Long{
         check(bound && ready.await(8,TimeUnit.SECONDS))
         val target=remote?:error("core disconnected")
@@ -127,8 +153,12 @@ internal class AvaSingBridge private constructor(
         runCatching { protector.close() }
     }
     companion object {
-        fun open(service:VpnService,profile:AvaSingProfile.Profile):AvaSingBridge {
-            check(AvaSingSupport.available())
+        fun open(service:VpnService,profile:AvaSingProfile.Profile):AvaSingBridge =
+            openBridged(service,profile.host,false){ip->profile.forIP(ip).toString()}
+        fun openHysteria(service:VpnService,profile:AvaHysteriaProfile.Profile):AvaSingBridge =
+            openBridged(service,profile.host,true){ip->profile.forIP(ip).toString()}
+        private fun openBridged(service:VpnService,host:String,hysteria:Boolean,config:(String)->String):AvaSingBridge{
+            check(if(hysteria) AvaSingSupport.hysteriaAvailable() else AvaSingSupport.available())
             val manager=service.getSystemService(ConnectivityManager::class.java)
             val network=manager.allNetworks.firstOrNull { n->
                 manager.getNetworkCapabilities(n)?.let { c ->
@@ -136,7 +166,7 @@ internal class AvaSingBridge private constructor(
                         c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                 }==true
             }?:error("no underlying network")
-            val ip=network.getAllByName(profile.host).firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress }
+            val ip=network.getAllByName(host).firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress }
                 ?.hostAddress?.substringBefore('%')?:error("unreachable server")
             val socketName="ava-sb-"+UUID.randomUUID().toString()
             val server=LocalServerSocket(socketName)
@@ -162,8 +192,8 @@ internal class AvaSingBridge private constructor(
             val port=ServerSocket(0,1,InetAddress.getByName("127.0.0.1")).use{it.localPort}
             val user=UUID.randomUUID().toString().replace("-","")
             val pass=UUID.randomUUID().toString()+UUID.randomUUID().toString()
-            val bytes=profile.forIP(ip).toString().toByteArray(Charsets.UTF_8)
-            val session=AvaSingRemoteSession(service)
+            val bytes=config(ip).toByteArray(Charsets.UTF_8)
+            val session=AvaSingRemoteSession(service,hysteria)
             try{session.start(bytes,"@$socketName",port,user,pass)}
             catch(e:Throwable){runCatching{session.close()};server.close();throw e}
             finally{bytes.fill(0)}

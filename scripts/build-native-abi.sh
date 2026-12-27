@@ -38,6 +38,8 @@ echo "Building MMD SSH $1"
 (cd "$app/native/mmdssh" && CC="$tool/bin/${triple}24-clang" CGO_ENABLED=1 GOOS=android GOARCH="$garch" go build -buildmode=c-shared -trimpath -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$out/libavammdssh.so" ./cmd/android)
 echo "Building AvaSing $1"
 (cd "$app/native/avasing" && CC="$tool/bin/${triple}24-clang" CGO_ENABLED=1 GOOS=android GOARCH="$garch" go build -tags 'with_quic,with_utls' -buildmode=c-shared -trimpath -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$out/libavasing.so" ./cmd/android)
+echo "Building official Hysteria $1"
+(cd "$app/native/avahysteria" && CC="$tool/bin/${triple}24-clang" CGO_ENABLED=1 GOOS=android GOARCH="$garch" go build -buildmode=c-shared -trimpath -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$out/libavahysteria.so" ./cmd/android)
 echo "Building OpenSSL $1"
 if [[ ! -f "$prefix/lib/libcrypto.a" ]]; then
  tar xzf "$d/openssl-3.5.10.tar.gz" -C "$src"
