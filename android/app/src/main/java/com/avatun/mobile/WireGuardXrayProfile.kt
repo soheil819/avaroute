@@ -1,0 +1,81 @@
+package com.avatun.mobile
+
+import com.wireguard.config.Config
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** An independent WireGuard outbound for Xray's userspace network stack. */
+internal object WireGuardXrayProfile {
+    private val settingsKeys = setOf("secretKey","address","peers","mtu","reserved","remoteDNS","noKernelTun")
+    private val peerKeys = setOf("publicKey","preSharedKey","endpoint","allowedIPs","keepAlive")
+    private val controls = Regex("[\\p{Cc}\\p{Cf}]")
+    private fun JSONObject.only(keys: Set<String>) = require(this.keys().asSequence().all { it in keys })
+    private fun text(obj: JSONObject, field: String): String =
+        (obj.get(field) as String).also { require(it.length in 1..253 && !controls.containsMatchIn(it) && !it.any(Char::isWhitespace)) }
+    private fun list(obj: JSONObject, field: String, max: Int): String {
+        val array = obj.getJSONArray(field)
+        require(array.length() in 1..max)
+        return (0 until array.length()).joinToString(", ") {
+            (array.get(it) as String).also { v -> require(v.length in 1..253 && !controls.containsMatchIn(v) && !v.any(Char::isWhitespace) && ',' !in v) }
+        }
+    }
+    private fun number(obj: JSONObject, field: String, bounds: IntRange): Int {
+        val n = obj.get(field)
+        require(n is Int && n in bounds)
+        return n
+    }
+
+    fun fromLink(link:String, index:Int): Pair<String, JSONObject>? = runCatching {
+        val parsed = requireNotNull(WireGuardSubscriptionLink.parse(link,index))
+        parsed.name to fromConfig(Config.parse(parsed.config.reader().buffered()))
+    }.getOrNull()
+
+    private fun fromConfig(config: Config): JSONObject {
+        val iface = config.`interface`
+        require(config.peers.size == 1 && iface.addresses.isNotEmpty() && iface.dnsSearchDomains.isEmpty())
+        val peer = config.peers.single()
+        require(peer.allowedIps.isNotEmpty())
+        val endpoint = peer.endpoint.orElseThrow()
+        require(endpoint.port in 1..65535)
+        val p = JSONObject().put("publicKey",peer.publicKey.toBase64())
+            .put("endpoint",endpoint.toString())
+            .put("allowedIPs",JSONArray(peer.allowedIps.map { it.toString() }))
+        peer.preSharedKey.ifPresent { p.put("preSharedKey",it.toBase64()) }
+        peer.persistentKeepalive.ifPresent { p.put("keepAlive",it) }
+        val settings = JSONObject().put("secretKey",iface.keyPair.privateKey.toBase64())
+            .put("address",JSONArray(iface.addresses.map { it.toString() }))
+            .put("noKernelTun",true).put("peers",JSONArray().put(p))
+        iface.mtu.ifPresent { require(it in 576..65535); settings.put("mtu",it) }
+        if (iface.dnsServers.isNotEmpty()) settings.put("remoteDNS",JSONArray(iface.dnsServers.map { it.hostAddress }))
+        return JSONObject().put("protocol","wireguard").put("settings",settings)
+    }
+
+    fun project(primary:JSONObject): JSONObject {
+        primary.only(setOf("protocol","settings","tag"))
+        val s = primary.getJSONObject("settings")
+        s.only(settingsKeys)
+        if (s.has("noKernelTun")) require(s.get("noKernelTun") is Boolean)
+        if (s.has("reserved")) {
+            val reserved = s.getJSONArray("reserved")
+            require(reserved.length()==3 && (0..2).all { reserved.get(it) is Int && reserved.getInt(it)==0 })
+        }
+        val peers = s.getJSONArray("peers")
+        require(peers.length()==1)
+        val p = peers.getJSONObject(0)
+        p.only(peerKeys)
+        val config = buildString {
+            appendLine("[Interface]")
+            appendLine("PrivateKey = ${text(s,"secretKey")}")
+            appendLine("Address = ${list(s,"address",16)}")
+            if (s.has("remoteDNS")) appendLine("DNS = ${list(s,"remoteDNS",16)}")
+            if (s.has("mtu")) appendLine("MTU = ${number(s,"mtu",576..65535)}")
+            appendLine("[Peer]")
+            appendLine("PublicKey = ${text(p,"publicKey")}")
+            appendLine("Endpoint = ${text(p,"endpoint")}")
+            appendLine("AllowedIPs = ${list(p,"allowedIPs",128)}")
+            if (p.has("preSharedKey")) appendLine("PresharedKey = ${text(p,"preSharedKey")}")
+            if (p.has("keepAlive")) appendLine("PersistentKeepalive = ${number(p,"keepAlive",0..65535)}")
+        }
+        return fromConfig(Config.parse(config.reader().buffered()))
+    }
+}

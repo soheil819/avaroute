@@ -6,7 +6,7 @@ const NormalizedLink = /^(hy2|hysteria2|masque|anytls|tuic|shadowtls):\/\//i;
 const Subscription = /^(https?):\/\/(\[[a-fA-F0-9:.]+\]|[a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?(?:[/?][^#\s\\]*)?$/i;
 const BadChars = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 const Prefix = 'ava-outbound:';
-const protocols = new Set(['vless','vmess','trojan','shadowsocks','socks','hysteria','masque']);
+const protocols = new Set(['vless','vmess','trojan','shadowsocks','socks','hysteria','masque','wireguard']);
 
 // A scan only stages a value for review. Existing native validation still runs before network or storage.
 export function classifyXrayQr(raw: unknown): XrayQrPayload | null {

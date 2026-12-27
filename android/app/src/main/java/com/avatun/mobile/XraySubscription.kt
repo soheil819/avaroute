@@ -564,15 +564,15 @@ internal object XraySubscription {
         } else null
         val pinned = xrayExport?.let(::rebeccaPinnedProfiles).orEmpty()
         val base = try {
-            parseWith(raw) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.takeUnless {
+            parseWith(raw, rebeccaWireGuard = true) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.takeUnless {
                 it.address.equals("localhost",true)||it.address.startsWith("127.")||it.address in setOf("0.0.0.0","::1","::")
             }?.let(pinned::get) }
         } catch (e: ImportError) {
             if (e.code != "E_SUB_EMPTY" && e.code != "E_SUB_FORMAT") throw e
             emptyList()
         }
-        // The panel publishes WireGuard in both feeds. Match full configuration
-        // rather than endpoint/name alone, since a server can host multiple peers.
+        // The raw Rebecca share supports Xray WireGuard while /info supplies a native profile.
+        // Keep those separate; deduplicate only identical same-engine configurations.
         val seen = base.mapNotNull { row ->
             row.nativeConfig?.let { row.kind to it }
         }.toMutableSet()
@@ -627,11 +627,18 @@ internal object XraySubscription {
 
     fun parse(body: String): List<Row> = parseWith(body) { null }
 
-    private fun parseWith(body: String, substitute: (String) -> String?): List<Row> {
-        fun projected(line: String, i: Int): Row? = linkRow(line, i)?.let { row ->
+    private fun parseWith(body: String, rebeccaWireGuard: Boolean = false, substitute: (String) -> String?): List<Row> {
+        fun projected(line: String, i: Int): Row? {
+            if (rebeccaWireGuard && line.startsWith("wireguard://", true)) {
+                WireGuardXrayProfile.fromLink(line,i)?.let { (name, outbound) ->
+                    return Row(name, "WIREGUARD_XRAY", JSON_PREFIX + outbound.toString())
+                }
+            }
+            return linkRow(line, i)?.let { row ->
             if (row.profile == null && row.kind in setOf("HYSTERIA2", "HY2"))
                 substitute(line)?.let { row.copy(profile = it) } ?: row
             else row
+            }
         }
         val text = body.trim().trimStart('\uFEFF').trim()
         if (text.isEmpty()) throw ImportError("E_SUB_EMPTY")
@@ -677,7 +684,7 @@ internal object XraySubscription {
     }
 
     private val shareKinds = setOf("vless", "vmess", "trojan", "ss", "socks", "socks5", "hy2", "hysteria2")
-    private val protocols = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "hysteria", "masque")
+    private val protocols = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "hysteria", "masque", "wireguard")
     private val transportFields = setOf("xhttpSettings", "splithttpSettings", "rawSettings", "tcpSettings",
         "wsSettings", "grpcSettings", "httpupgradeSettings", "httpSettings", "kcpSettings", "hysteriaSettings")
     private val transports = setOf("xhttp", "splithttp", "raw", "tcp", "ws", "grpc", "httpupgrade", "http", "h2", "kcp", "hysteria")
@@ -761,7 +768,7 @@ internal object XraySubscription {
         val independent = outbounds == null || (1 until outbounds.length()).all {
             outbounds.optJSONObject(it)?.optString("protocol") in knownHelper
         }
-        val protocol = clean(primary.optString("protocol", "JSON")).uppercase().ifEmpty { "JSON" }
+        val protocol = clean(primary.optString("protocol", "JSON")).uppercase().ifEmpty { "JSON" }.let { if (it == "WIREGUARD") "WIREGUARD_XRAY" else it }
         val name = profileNameKeys.asSequence().map { key->clean(profile.optString(key,"")) }
             .firstOrNull(String::isNotBlank)
             ?: profileNameKeys.asSequence().map { key->clean(primary.optString(key,"")) }
@@ -800,6 +807,7 @@ internal object XraySubscription {
         val protocol = primary.optString("protocol")
         require(protocol in protocols && !primary.has("proxySettings") && !primary.has("sendThrough"))
         if (protocol == "masque") return MasqueProfile.project(primary)
+        if (protocol == "wireguard") return WireGuardXrayProfile.project(primary)
         val settings = primary.optJSONObject("settings") ?: error("missing outbound settings")
         val src = primary.optJSONObject("streamSettings")
         val safe = JSONObject().put("protocol", protocol).put("settings", settings)

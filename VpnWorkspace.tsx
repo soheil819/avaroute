@@ -118,9 +118,10 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
   }
   const link=row.profile?.trim();
   if(!link)return undefined;
-  if(['MASQUE','HYSTERIA','HYSTERIA2','HY2'].includes(row.kind) && link.startsWith('ava-outbound:')){
+  if(['MASQUE','HYSTERIA','HYSTERIA2','HY2','WIREGUARD_XRAY'].includes(row.kind) && link.startsWith('ava-outbound:')){
     try{
       const data=JSON.parse(link.slice('ava-outbound:'.length));
+      if(data?.protocol==='wireguard' && typeof data?.settings?.peers?.[0]?.endpoint==='string') return authorityLabel(data.settings.peers[0].endpoint);
       const host=data?.settings?.address;
       const port=data?.settings?.port;
       if(['masque','hysteria'].includes(data?.protocol) && typeof host==='string' && /^[A-Za-z0-9.:-]+$/.test(host)
@@ -158,7 +159,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {

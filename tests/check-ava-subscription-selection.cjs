@@ -61,6 +61,12 @@ for (const [kind, engine, args] of [
 assert.equal(choose([oc, ssh], cap).row, oc, 'fallback preserves source order');
 assert.equal(choose([xray, ssh], cap, { row: ssh }).row, ssh, 'keep a valid explicit native selection');
 
+const wgNative=row('WireGuard',['[Interface]']);
+const wgXray={kind:'WIREGUARD_XRAY',name:'WG Xray',profile:'ava-outbound:{"protocol":"wireguard","settings":{}}'};
+assert.equal(choose([wgXray,wgNative],{xray:true,wireguard:true},{row:wgNative}).engine,'wireguard');
+assert.equal(choose([wgNative,wgXray],{xray:true,wireguard:false}).engine,'xray');
+assert.equal(choose([wgXray,wgNative],{xray:false,wireguard:true}).engine,'wireguard');
+assert.equal(map(wgXray),null);
 assert.equal(map(ssh), 'mmdssh');
 assert.equal(map(unsupported), 'l2tp');
 assert.equal(parse(unsupported),null);

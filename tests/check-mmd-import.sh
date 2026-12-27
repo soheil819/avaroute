@@ -280,19 +280,27 @@ public class MixedCheck {
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
       need(rbRows.stream().map(XraySubscription.Row::getKind).toList().equals(
-        List.of("WireGuard","VLESS","MASQUE","HYSTERIA2","HYSTERIA2","IKEv2","OpenConnect","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both feeds and no duplicate WG");
-      need(rbRows.get(2).getProfile()==null&&rbRows.subList(8,12).stream().allMatch(r->r.getNativeConfig()==null)&&!rbRows.get(11).getName().contains("secret"),"Unavailable protocols are metadata only");
+        List.of("WIREGUARD_XRAY","VLESS","MASQUE","HYSTERIA2","HYSTERIA2","WireGuard","IKEv2","OpenConnect","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both WireGuard engines and other feeds: "+rbRows.stream().map(XraySubscription.Row::getKind).toList());
+      need(rbRows.get(2).getProfile()==null&&rbRows.subList(9,13).stream().allMatch(r->r.getNativeConfig()==null)&&!rbRows.get(12).getName().contains("secret"),"Unavailable protocols are metadata only");
       need(rbRows.get(3).getProfile()!=null&&rbRows.get(3).getProfile().contains(rebeccaPin)&&
         rbRows.get(3).getProfile().contains("\"allowInsecure\":false"),"Panel Xray export supplies matched certificate pin");
       need(rbRows.get(4).getProfile()==null,"Different raw pin is not matched");
       need(XraySubscription.INSTANCE.parse(rebeccaHy).get(0).getProfile()==null,
         "An ordinary raw link does not translate Hysteria pin to Xray pin");
-      need(rbRows.get(5).getNativeConfig().contains("vpn.example.test"),"IKEv2 keeps verified identity");
-      need(rbRows.get(6).getNativeConfig().contains("vpn.example.test:444"),"AnyConnect port honored");
-      var rbL2tp=new org.json.JSONArray(rbRows.get(7).getNativeConfig());
+      need(rbRows.get(6).getNativeConfig().contains("vpn.example.test"),"IKEv2 keeps verified identity");
+      need(rbRows.get(7).getNativeConfig().contains("vpn.example.test:444"),"AnyConnect port honored");
+      var rbL2tp=new org.json.JSONArray(rbRows.get(8).getNativeConfig());
       need(rbL2tp.length()==4&&rbL2tp.getString(0).equals("vpn.example.test")&&rbL2tp.getString(1).equals("fixture user")&&rbL2tp.getString(2).equals(" literal + pass ")&&rbL2tp.getString(3).equals(" literal psK "),"Rebecca real L2TP schema preserves literal credentials; no internal port passed to engine");
-      need(rbRows.get(12).getNativeConfig().contains("testing")&&!rbRows.get(12).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
-      need(rbRows.get(13).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
+      need(rbRows.get(13).getNativeConfig().contains("testing")&&!rbRows.get(13).getNativeConfig().contains("<auth-user-pass>"),"OpenVPN separates login and checks imported directives");
+      need(rbRows.get(14).getNativeConfig()==null&&blocked==0,"Foreign VPN file not requested");
+      var wgOut=XraySubscription.INSTANCE.checkedOutbound(new org.json.JSONObject(rbRows.get(0).getProfile().substring("ava-outbound:".length())));
+      var wgSettings=wgOut.getJSONObject("settings");
+      need(wgSettings.getBoolean("noKernelTun")&&wgSettings.getJSONArray("peers").getJSONObject(0).getString("endpoint").equals("vpn.example.test:51820"),"Xray WireGuard uses userspace and exact endpoint");
+      need(rbRows.get(5).getNativeConfig().contains("[Interface]")&&rbRows.get(5).getProfile()==null,"Independent native WireGuard preserved");
+      need(XraySubscription.INSTANCE.parse(wgUri).get(0).getKind().equals("WireGuard"),"Generic WG remains native");
+      need(XraySubscription.INSTANCE.parse(wgOut.toString()).get(0).getKind().equals("WIREGUARD_XRAY"),"Xray JSON remains independently selectable");
+      wgSettings.put("untrustedOption",true);
+      need(XraySubscription.INSTANCE.parse(wgOut.toString()).get(0).getProfile()==null,"Untrusted WG outbound fields rejected");
       // Serialize exactly what the RN bridge passes to encrypted selection storage;
       // includes every imported native kind, including the new L2TP row.
       var cacheRows=new org.json.JSONArray();
@@ -311,7 +319,7 @@ public class MixedCheck {
         }catch(IllegalArgumentException expected){}
       }
       System.out.println("Encrypted selection's production validation accepts all imported rows and rejects incomplete L2TP");
-      System.out.println("Rebecca both feeds, L2TP/IPsec credential and port guards, WireGuard dedupe and HTTPS host guards passed");
+      System.out.println("Rebecca both feeds, L2TP/IPsec credential and port guards, independent WireGuard engines and HTTPS host guards passed");
       // Direct file and paste entry share the exact Kotlin importer exposed by AvaOpenVpn.prepareProfile.
       String ca="<ca>\nSYNTHETIC\n</ca>\n";
       String baseVpn="client\ndev tun\nremote vpn.example.test 443 tcp-client\n"+ca;
