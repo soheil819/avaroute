@@ -25,3 +25,6 @@ android/app/libs/qr/*.jar
 android/app/src/main/jniLibs/**/*.so
 android/vendor-maven/**/*.jar
 android/vendor-maven/**/*.aar
+
+android/app/src/main/jniLibs/**/*.h
+android/.kotlin/

@@ -10,7 +10,7 @@ Maven artifacts are not tracked. All paths below are local.
   `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_NDK_HOME`. On macOS or Linux with
   Git, curl, a shell, tar, make, Perl, patch and shasum, run
   `bash scripts/build-android-engines.sh`. This compiles libXray (with the
-  checked-in patches), OpenConnect, OpenVPN Core/JNI, MMD SSH and AmneziaWG for the
+  checked-in patches), OpenConnect, OpenVPN Core/JNI, MMD SSH, AvaSing (sing-box v1.14.11), and AmneziaWG for the
   four Android ABIs. The NDK uses its platform-specific host binary subdirectory.
 - Use the exact source pins described in the notices. The optional local review
   dependencies are only for verifying the candidate; do not copy opaque build

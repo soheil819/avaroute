@@ -58,6 +58,7 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    AvaSingSupport.initialize(this)
     // All VPN worker processes share the same private installation identity.
     AvaSubscriptionIdentity.initialize(noBackupFilesDir, android.os.Build.VERSION.RELEASE, android.os.Build.MODEL)
     if (inVpnWorkerProcess()) return
@@ -77,7 +78,7 @@ class MainApplication : Application(), ReactApplication {
   private fun inVpnWorkerProcess(): Boolean {
     val name = if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName()
       else runCatching { java.io.File("/proc/self/cmdline").readText().substringBefore(0.toChar()) }.getOrNull()
-    return name == "$packageName:xray" || name == "$packageName:xrayprobe" || name == "$packageName:ssh" || name == "$packageName:mmd_ssh_vpn" || name == "$packageName:mmd_ssh_transport" || name == "$packageName:amnezia"
+    return name == "$packageName:avasing" || name == "$packageName:xray" || name == "$packageName:xrayprobe" || name == "$packageName:ssh" || name == "$packageName:mmd_ssh_vpn" || name == "$packageName:mmd_ssh_transport" || name == "$packageName:amnezia"
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

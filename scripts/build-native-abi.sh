@@ -36,6 +36,8 @@ prefix="$out/cross"
  (pin https://github.com/OpenVPN/openvpn3.git "$d/ovpn/core" 285291ace90774c8fc9ba971b632a84666deee14; pin https://github.com/chriskohlhoff/asio.git "$d/ovpn/asio" 231cb29bab30f82712fcd54faaea42424cc6e710; pin https://github.com/fmtlib/fmt.git "$d/ovpn/fmt" 407c905e45ad75fc29bf0f9bb7c5c2fd3475976f)
 echo "Building MMD SSH $1"
 (cd "$app/native/mmdssh" && CC="$tool/bin/${triple}24-clang" CGO_ENABLED=1 GOOS=android GOARCH="$garch" go build -buildmode=c-shared -trimpath -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$out/libavammdssh.so" ./cmd/android)
+echo "Building AvaSing $1"
+(cd "$app/native/avasing" && CC="$tool/bin/${triple}24-clang" CGO_ENABLED=1 GOOS=android GOARCH="$garch" go build -tags 'with_quic,with_utls' -buildmode=c-shared -trimpath -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$out/libavasing.so" ./cmd/android)
 echo "Building OpenSSL $1"
 if [[ ! -f "$prefix/lib/libcrypto.a" ]]; then
  tar xzf "$d/openssl-3.5.10.tar.gz" -C "$src"

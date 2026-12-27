@@ -38,6 +38,7 @@ open class XrayVpnService : VpnService() {
     @Volatile private var activeProfile: String? = null // only in the running service's memory
     private var generation = 0L // main thread
     private var cancelActiveProbe: (() -> Unit)? = null
+    private var singBridge: AvaSingBridge? = null
     private var tun: ParcelFileDescriptor? = null // owned by Android; Xray duplicates it
     private companion object {
         @Volatile private var activeProtector: XrayVpnService? = null
@@ -160,6 +161,7 @@ open class XrayVpnService : VpnService() {
                 val opts = message.data.getString("options")
                 if (state == "connected" || state == "connecting") send(replyTo, "E_XRAY_PROBE_BUSY")
                 else worker.execute {
+                    val bridges=mutableListOf<AvaSingBridge>()
                     try {
                         require(profiles.size in 1..5)
                         if (probeOnly) {
@@ -177,7 +179,11 @@ open class XrayVpnService : VpnService() {
                         val positions = mutableListOf<Int>()
                         val configs = JSONArray()
                         profiles.forEachIndexed { index, profile ->
-                            val outbound = runCatching { project(profile).put("tag", "test") }.getOrNull()
+                            val outbound = runCatching {
+                                val sing=profile?.let(AvaSingProfile::parse)
+                                val projected=if(sing!=null) AvaSingBridge.open(this,sing).also(bridges::add).outbound else project(profile)
+                                projected.put("tag", "test")
+                            }.getOrNull()
                             if (outbound != null) {
                                 positions.add(index)
                                 val core = JSONObject().put("outbounds", JSONArray().put(outbound))
@@ -201,6 +207,7 @@ open class XrayVpnService : VpnService() {
                     } catch (_: Exception) { send(replyTo, "E_XRAY_PROBE") }
                     catch (_: LinkageError) { send(replyTo, "E_XRAY_PROBE") }
                     finally {
+                        bridges.forEach { runCatching { it.close() } }
                         if (probeOnly) synchronized(XrayVpnService::class.java) {
                             if (activeProtector === this) activeProtector = null
                         }
@@ -398,7 +405,8 @@ open class XrayVpnService : VpnService() {
     }
 
     private fun open(profile: String?, opts: String?): String? {
-        val outbound = try { project(profile) } catch (e: ProfileException) { return e.code }
+        val sing=profile?.let(AvaSingProfile::parse)
+        val standardOutbound = try { if(sing==null) project(profile) else null } catch (e: ProfileException) { return e.code }
         catch (_: Exception) { return "E_XRAY_PROFILE" }
         catch (_: LinkageError) { return "E_NOT_SUPPORTED" }
         val options = try { XrayClientOptions.parse(opts) } catch (_: Exception) { return "E_XRAY_OPTIONS" }
@@ -422,6 +430,7 @@ open class XrayVpnService : VpnService() {
                 LibXray.setDNS(protector, "$dns:53")
                 dnsConfigured = true
             }
+            val outbound = standardOutbound ?: AvaSingBridge.open(this,requireNotNull(sing)).also { singBridge=it }.outbound
             val device = try { options.apply(Builder().setSession("AvaRoute Xray")).establish() }
                 catch (_: android.content.pm.PackageManager.NameNotFoundException) { return "E_XRAY_OPTIONS" }
             if (device == null) return "E_XRAY_CONSENT"
@@ -462,6 +471,7 @@ open class XrayVpnService : VpnService() {
         }
         tun?.let { runCatching { it.close() } }
         tun = null
+        singBridge?.let { runCatching { it.close() } }; singBridge=null
         if (dnsConfigured) runCatching { LibXray.resetDNS() }
         dnsConfigured = false
         synchronized(XrayVpnService::class.java) {

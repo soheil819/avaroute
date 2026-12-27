@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Image, NativeModules, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Image, Linking, NativeModules, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AvaNeonDashboard from './AvaNeonDashboard';
 import {exitLocationPreference,flagCountry,profileFragment} from './AvaMapHints';
@@ -68,6 +68,22 @@ type StoredSelection = StoredSource & {value:string; rows:SubscriptionRow[]; sel
 type RememberedAnyConnect = {server: string; username: string};
 type Phase = 'connected' | 'connecting' | 'reconnecting' | 'disconnected' | 'failed' | 'unsupported' | 'unknown';
 type OpenVpnSummary={hasPassword:boolean;canConnect:boolean;fingerprint?:string};
+
+function telegramProxyLink(row:SubscriptionRow):string|null {
+  if(row.kind!=='MTProto'||!row.nativeConfig)return null;
+  try{
+    const args=JSON.parse(row.nativeConfig);
+    if(!Array.isArray(args)||args.length!==1||typeof args[0]!=='string')return null;
+    const link=args[0];
+    if(!/^tg:\/\/proxy\?[^#\s]+$/i.test(link)||link.length>4096)return null;
+    const pairs=link.slice(link.indexOf('?')+1).split('&').map((part:string)=>part.split('='));
+    if(pairs.length!==3||pairs.some((v:string[])=>v.length!==2))return null;
+    const params=Object.fromEntries(pairs.map(([k,v]:string[])=>[decodeURIComponent(k),decodeURIComponent(v)]));
+    if(!/^[A-Za-z0-9.:[\]-]{1,253}$/.test(params.server||'')||!/^[0-9]{1,5}$/.test(params.port||'')||
+      Number(params.port)<1||Number(params.port)>65535||!/^[a-f0-9]{32,1024}$/i.test(params.secret||''))return null;
+    return link;
+  }catch{return null;}
+}
 
 function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
   const decodeBase64=(value:string):string|undefined=>{
@@ -142,7 +158,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {
@@ -1797,6 +1813,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                   return <View key={'row-'+layoutRow.items[0].i} style={styles.libraryGridRow}>
                     {layoutRow.items.map(({row,i})=>{
                       const selectable = row.profile !== null;
+                      const telegramLink=telegramProxyLink(row);
                       const imported=mmdEngine(row);
                       const canUseImported=!!imported&&cap[imported]&&!!parseSubscriptionNativeArgs(row);
                       const isSelected = selected === i||selectedNative===i;
@@ -1816,7 +1833,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                         : delays[i] === null || bulk?.status === 'failure' ? 'bad' : null;
                       const delayColors = delayTone ? getLatencyColors(palette, delayTone) : null;
                       const connectedColors = getLatencyColors(palette, 'connected');
-                      const unavailableReason = !selectable ? (
+                      const unavailableReason = telegramLink ? tx('فقط پروکسی تلگرام','Telegram proxy only') : !selectable ? (
                         imported ? (!hasNativeArgs ? tx('اطلاعات اتصال این پروفایل کامل نیست.','This profile is missing required connection settings.') :
                           canUseImported ? '' : tx('موتور اتصال روی این دستگاه در دسترس نیست.','The connection engine is unavailable on this device.')) :
                         tx('در این نسخه پشتیبانی نمی‌شود یا تنظیمات کافی ندارد.','Not supported or missing required settings.')
@@ -1888,6 +1905,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                             onShare={shareRow}>
                             {details}
                           </XraySubscriptionGesture> :
+                          telegramLink ?
+                          <Pressable accessibilityRole="button" accessibilityLabel={tx("باز کردن در تلگرام","Open in Telegram")}
+                            onPress={()=>void Linking.openURL(telegramLink).catch(()=>setProbeFeedback({entry:i,text:tx("تلگرام نصب نیست یا لینک باز نشد.","Telegram could not open the proxy link.")}))}
+                            style={[styles.librarySquareCard,!singleColumnLibrary&&styles.librarySquareAspect,{backgroundColor:cardSurface,borderColor:cardBorder,borderRadius:palette.surfaceRadius}]}>{details}</Pressable> :
                           canUseImported ?
                           <Pressable accessibilityRole="button" accessibilityLabel={connectionLabel} accessibilityHint={tx('برای اتصال لمس کن','Tap to connect')}
                             accessibilityState={{disabled:inFlight||liveConnection}}

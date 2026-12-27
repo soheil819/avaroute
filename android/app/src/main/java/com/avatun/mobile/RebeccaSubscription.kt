@@ -2,8 +2,10 @@ package com.avatun.mobile
 
 import com.wireguard.config.Config
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import android.net.Uri
 
 /** Rebecca's documented subscription /info gives access profiles omitted from
  * the ordinary share-link response. Treat it as data, never as a web page. */
@@ -42,6 +44,17 @@ internal object RebeccaSubscription {
         return link
     }
 
+    fun validMTProtoLink(link:String):Boolean=runCatching{
+        require(link.length in 10..4096 && !controls.containsMatchIn(link))
+        val uri=Uri.parse(link)
+        require(uri.scheme=="tg"&&uri.host=="proxy"&&uri.path.isNullOrEmpty()&&uri.fragment==null)
+        require(uri.queryParameterNames==setOf("server","port","secret")&&uri.queryParameterNames.all{uri.getQueryParameters(it).size==1})
+        val host=uri.getQueryParameter("server").orEmpty()
+        require(remoteHost.matches(host)&&uri.getQueryParameter("port")?.toIntOrNull() in 1..65535)
+        require(uri.getQueryParameter("secret").orEmpty().matches(Regex("(?i)[0-9a-f]{32,1024}")))
+        true
+    }.getOrDefault(false)
+
     private fun credentials(obj: JSONObject): Pair<String, String>? {
         val user = text(obj, "username", 256) ?: return null
         val password = text(obj, "password", 1024) ?: return null
@@ -56,8 +69,20 @@ internal object RebeccaSubscription {
             obj.optString("auth_mode") != "password" || login == null) null else when (kind) {
             "IKEv2" -> if (port == 500) listOf(host.removeSurrounding("[", "]"), host.removeSurrounding("[", "]"), login.first, login.second) else null
             else -> if (port in 1..65535) runCatching {
-                val url = HttpUrl.Builder().scheme("https").host(host).port(port).build().toString()
-                listOf(url, login.first, login.second)
+                // New Rebecca emits server/address as host:port for these
+                // protocols while older versions emit just the hostname.
+                // Normalize only if any embedded port agrees with the explicit port.
+                fun endpoint(value:String):HttpUrl? {
+                    val plain=runCatching { HttpUrl.Builder().scheme("https").host(value).port(port).build() }.getOrNull()
+                    if(plain!=null)return plain
+                    return "https://$value".toHttpUrlOrNull()?.takeIf { candidate->
+                        candidate.port==port && candidate.username.isEmpty() && candidate.password.isEmpty() &&
+                         candidate.encodedPath=="/" && candidate.query==null && candidate.fragment==null
+                    }
+                }
+                val url=endpoint(host)?:error("invalid server")
+                text(obj,"address",253)?.let{require(endpoint(it)==url)}
+                listOf(url.toString(), login.first, login.second)
             }.getOrNull() else null
         }
         return MmdSubscription.Profile(kind, title(obj, kind), args)
@@ -136,6 +161,23 @@ internal object RebeccaSubscription {
             for ((field, kind) in listOf("pptp" to "PPTP", "gre" to "GRE")) {
                 // Metadata only: never store unused legacy authentication material.
                 addAll(array(root, field).map { MmdSubscription.Profile(kind, title(it, kind), null) })
+            }
+            for (rec in array(root, "mtproto")) {
+                val link = text(rec, "link", 4096)
+                val host = text(rec, "server", 253)
+                val port = rec.optInt("port",-1)
+                val secret = text(rec,"secret",1024)
+                val valid = runCatching {
+                    require(validMTProtoLink(link?:error("link")))
+                    val parsed=Uri.parse(link)
+                    parsed.scheme=="tg" && parsed.host=="proxy" && parsed.path.isNullOrEmpty() && parsed.fragment==null &&
+                        parsed.queryParameterNames==setOf("server","port","secret") &&
+                        parsed.queryParameterNames.all { parsed.getQueryParameters(it).size==1 } &&
+                        host!=null && remoteHost.matches(host) && parsed.getQueryParameter("server")==host &&
+                        port in 1..65535 && parsed.getQueryParameter("port")==port.toString() &&
+                        secret!=null && secret.matches(Regex("(?i)[0-9a-f]{32,1024}")) && parsed.getQueryParameter("secret")==secret
+                }.getOrDefault(false)
+                add(MmdSubscription.Profile("MTProto","MTProto",if(valid)listOf(link!!)else null))
             }
             for (rec in ovRecords) {
                 val name = title(rec, "OpenVPN")

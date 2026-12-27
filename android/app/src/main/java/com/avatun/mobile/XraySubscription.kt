@@ -564,7 +564,9 @@ internal object XraySubscription {
         } else null
         val pinned = xrayExport?.let(::rebeccaPinnedProfiles).orEmpty()
         val base = try {
-            parseWith(raw) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.let(pinned::get) }
+            parseWith(raw) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.takeUnless {
+                it.address.equals("localhost",true)||it.address.startsWith("127.")||it.address in setOf("0.0.0.0","::1","::")
+            }?.let(pinned::get) }
         } catch (e: ImportError) {
             if (e.code != "E_SUB_EMPTY" && e.code != "E_SUB_FORMAT") throw e
             emptyList()
@@ -683,6 +685,7 @@ internal object XraySubscription {
     fun isShareLink(text: String): Boolean {
         if (text.length !in 10..XrayIpc.MAX_CONFIG || text.any(Char::isWhitespace)) return false
         if (MmdSubscription.carrierLabel(text)=="L2TP/IPsec") return false
+        if (AvaSingProfile.isLink(text)) return AvaSingSupport.available() && AvaSingProfile.parse(text) != null
         if (MasqueProfile.isLink(text)) return MasqueProfile.fromLink(text) != null
         if (Hysteria2Profile.normalizeLink(text) != null) return Hysteria2Profile.safeLink(text)
         return scheme.find(text)?.value?.removeSuffix("://") in shareKinds
@@ -770,6 +773,25 @@ internal object XraySubscription {
         return Row(name, protocol, encoded)
     }
 
+    /** VLESS native Encryption is an authenticated transport independently of TLS.
+     * Permit the pinned Xray core's exact native ML-KEM/X25519 key format only.
+     * Never permit plain VLESS (encryption=none) without TLS/REALITY. */
+    private fun nativeEncryptedVless(settings:JSONObject):Boolean = runCatching {
+        val account=if(settings.has("vnext")){
+            val next=settings.getJSONArray("vnext");require(next.length()==1)
+            val users=next.getJSONObject(0).getJSONArray("users");require(users.length()==1)
+            users.getJSONObject(0)
+        }else settings
+        val encryption=account.getString("encryption")
+        val parts=encryption.split('.')
+        require(parts.size == 4 && parts[0]=="mlkem768x25519plus" && parts[1]=="native" && parts[2] in setOf("0rtt","1rtt"))
+        require(parts.drop(3).all{key->
+            key.matches(Regex("[A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{1579}")) &&
+                Base64.decode(key,Base64.URL_SAFE).size in setOf(32,1184)
+        })
+        true
+    }.getOrDefault(false)
+
     // Imported configuration is treated as data. Never forward root listeners,
     // observatories, DNS overrides or environment options from a subscription.
     fun checkedOutbound(primary: JSONObject): JSONObject {
@@ -780,7 +802,8 @@ internal object XraySubscription {
         val src = primary.optJSONObject("streamSettings")
         val safe = JSONObject().put("protocol", protocol).put("settings", settings)
         val security = src?.optString("security", "none") ?: "none"
-        require(security != "none" || protocol in setOf("vmess", "shadowsocks", "socks"))
+        require(security != "none" || protocol in setOf("vmess", "shadowsocks", "socks") ||
+            (protocol=="vless" && nativeEncryptedVless(settings)))
         require(!settings.has("reverse") && !settings.has("proxySettings") && !settings.has("dialerProxy"))
         if (protocol == "hysteria") {
             val stream = requireNotNull(src)

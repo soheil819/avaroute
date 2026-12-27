@@ -1,0 +1,34 @@
+# AvaSing experimental Android engine
+
+A separate native library and Android worker process using sing-box v1.14.11 for Rebecca's AnyTLS, TUIC
+and ShadowTLS profiles. The original AvaRoute Xray TUN still handles VPN
+consent, application routing and traffic counters. Xray's selected outbound
+connects to a per-session authenticated loopback SOCKS5 listener. AnyTLS and
+TUIC support TCP and UDP; ShadowTLS carries Shadowsocks over TCP only. The
+application does not fall back to a direct route when a protocol fails.
+
+Only validated share links are accepted. Server DNS resolution happens on
+the selected non-VPN Android network; the original TLS server name remains.
+The sing-box worker never loads libXray; the Xray VPN process never loads libavasing. Each remote socket uses a private protect socket, and an Android VpnService
+must successfully protect the received file descriptor before the dial can
+continue. No credentials are written by the native bridge.
+
+Rebuild (Go 1.26.0 or project's pinned toolchain; NDK 27.1.12297006):
+
+```sh
+go test -tags 'with_quic,with_utls' ./...
+CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android24-clang" \
+CGO_ENABLED=1 GOOS=android GOARCH=arm64 go build -tags 'with_quic,with_utls' \
+  -buildmode=c-shared -trimpath -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' \
+  -o ../../android/app/src/main/jniLibs/arm64-v8a/libavasing.so ./cmd/android
+```
+
+The native module and its upstream dependency are GPL-3.0-or-later.
+Upstream source: https://github.com/SagerNet/sing-box/tree/v1.14.11.
+The app's existing MIT license is untouched for original files; any future
+public binary distribution needs a separate full license-compatibility
+review and fulfilment of the corresponding-source and notices obligations.
+This local preview is not a public release.
+
+Tests use synthetic TLS/AnyTLS, TUIC and chained ShadowTLS server fixtures;
+successful loopback round trips do not prove a production gateway is reachable.

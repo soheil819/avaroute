@@ -11,12 +11,15 @@ internal fun validateCachedSubscriptionRows(rows: JSONArray) {
         val row = rows.getJSONObject(i)
         require(row.length() in 3..4 && row.has("profile") && row.getString("name").length <= 256 && row.getString("kind").length <= 256)
         if (row.length()==4) {
-            require(row.isNull("profile") && row.getString("kind") in setOf("SSH","OpenConnect","SSTP","IKEv2","WireGuard","AmneziaWG","OpenVPN TCP","OpenVPN UDP","L2TP/IPsec"))
+            require(row.isNull("profile") && row.getString("kind") in setOf("SSH","OpenConnect","SSTP","IKEv2","WireGuard","AmneziaWG","OpenVPN TCP","OpenVPN UDP","L2TP/IPsec","MTProto"))
             val value=row.getString("nativeConfig")
             require(value.length<=300000)
             val arguments=JSONArray(value)
             require(arguments.length() in 1..4)
             for(j in 0 until arguments.length())require(arguments.get(j) is String)
+            if (row.getString("kind") == "MTProto") {
+                require(arguments.length()==1 && RebeccaSubscription.validMTProtoLink(arguments.getString(0)))
+            }
             if (row.getString("kind") == "L2TP/IPsec") {
                 require(arguments.length() == 4 && MmdSubscription.validL2tpArgs(
                     arguments.getString(0), arguments.getString(1), arguments.getString(2), arguments.getString(3)) != null)
