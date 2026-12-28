@@ -121,6 +121,25 @@ internal object RebeccaSubscription {
         ?.takeIf { it.length in 1..131072 && '\u0000' !in it }
         ?.let { runCatching { Config.parse(it.reader().buffered()).takeIf { cfg -> cfg.peers.isNotEmpty() }?.toWgQuickString() }.getOrNull() }
 
+    /** The panel may negotiate Xray JSON (only its supported Xray core subset)
+     * on the main URL. Its same-origin authenticated /info user.links is the
+     * canonical share-link feed for other engines. Never derive missing keys
+     * from the user object or follow URLs in the link list. */
+    fun canonicalLinks(json: String): String? = runCatching {
+        val links=JSONObject(json).optJSONObject("user")?.optJSONArray("links") ?: return null
+        if(links.length() !in 1..1024) return null
+        val schemePattern=Regex("^[A-Za-z][A-Za-z0-9+.-]{0,20}://")
+        val rows=(0 until links.length()).map { index ->
+            val line=links.opt(index) as? String ?: return null
+            require(line.length in 10..32768 && !controls.containsMatchIn(line) && line.none(Char::isWhitespace))
+            val scheme=schemePattern.find(line)?.value?.lowercase() ?: return null
+            require(scheme !in setOf("http://","https://","file://","javascript://","data://"))
+            line
+        }
+        require(rows.sumOf { it.length+1 } <= 2*1024*1024)
+        rows.joinToString("\n")
+    }.getOrNull()
+
     fun profiles(base: HttpUrl, json: String, download: (HttpUrl) -> String?): List<MmdSubscription.Profile>? {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
         val openvpn = root.optJSONObject("openvpn") ?: return null

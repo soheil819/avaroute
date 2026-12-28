@@ -554,7 +554,21 @@ internal object XraySubscription {
             val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
             if (remaining < 100) null else readMmd(link,url, "application/octet-stream, text/plain", 131072, remaining.coerceAtMost(4000L))
         } ?: return null
-        val hasPinnedHysteria = mmdLines(raw).any { Hysteria2Profile.pinnedRebeccaLink(it) != null }
+        // The raw response can be a negotiated JSON subset. Prefer the actual
+        // same-account share links when the response is JSON; the ordinary raw
+        // link feed is unchanged. This exposes auxiliary core profiles even if
+        // the HTTP client's User-Agent negotiated the Xray-only export.
+        val normalized=raw.trimStart().trimStart('\uFEFF').trimStart()
+        val jsonCount=runCatching {
+            when {
+                normalized.startsWith("[") -> JSONArray(normalized).length()
+                normalized.startsWith("{") -> 1
+                else -> null
+            }
+        }.getOrNull()
+        val canonical=if(jsonCount!=null) RebeccaSubscription.canonicalLinks(info) else null
+        val shareSource=canonical?.takeIf { it.lineSequence().count()>jsonCount!! } ?: raw
+        val hasPinnedHysteria = mmdLines(shareSource).any { Hysteria2Profile.pinnedRebeccaLink(it) != null }
         val xrayExport = if (hasPinnedHysteria) {
             val remaining = TimeUnit.NANOSECONDS.toMillis(stop - System.nanoTime())
             if (remaining < 100) null else {
@@ -564,7 +578,7 @@ internal object XraySubscription {
         } else null
         val pinned = xrayExport?.let(::rebeccaPinnedProfiles).orEmpty()
         val base = try {
-            parseWith(raw, rebeccaWireGuard = true) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.takeUnless {
+            parseWith(shareSource, rebeccaWireGuard = true) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.takeUnless {
                 it.address.equals("localhost",true)||it.address.startsWith("127.")||it.address in setOf("0.0.0.0","::1","::")
             }?.let(pinned::get) }
         } catch (e: ImportError) {

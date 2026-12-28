@@ -84,3 +84,10 @@ credentials are copied into this repository.
 Validation here: Kotlin parser fixtures + host Go transport test suite;
 actual custom.5 gateway handshakes remain to be verified with a complete
 subscription and the appropriate client engines.
+
+Fresh same-account `/info` validation after custom.5 was published still
+returns 18 share links and 10 auxiliary profile records with the same missing
+credential fields above. Negotiating Xray JSON returned only five records;
+AvaRoute now uses the larger canonical, validated same-origin `user.links`
+feed in that case, preserving ordinary raw feeds and complete JSON responses.
+This does not confer connectivity on incomplete profiles.

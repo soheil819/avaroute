@@ -98,6 +98,12 @@ public class MixedCheck {
       e.getResponseHeaders().set("Location",route.equals("/cross-host")
         ? base.replace("127.0.0.1","localhost")+path : base.replace("https:","http:")+path);
       send(e,302,"");
+    }else if(route.equals(rebecca+"-json")){
+      send(e,200,"[]");
+    }else if(route.equals(rebecca+"-json/info")){
+      var doc=new org.json.JSONObject("{\"user\":{},\"openvpn\":{\"profiles\":[]},\"wireguard\":{\"profiles\":[]},\"ikev2\":[],\"l2tp\":[],\"anyconnect\":[]}");
+      doc.getJSONObject("user").put("links",new org.json.JSONArray(List.of("vless://fixture@server.example.test:443#VPN","mierus://fixture:@vpn.example.test:443?transport=TCP#Mieru","tt://vpn.example.test:443#TT","sudoku://vpn.example.test:443?ascii=prefer_entropy#Sudoku")));
+      send(e,200,doc.toString());
     }else if(route.equals(rebecca)){
       e.getResponseHeaders().set("Subscription-Userinfo","total=100");
       send(e,200,data64(String.join("\n",wgUri,"vless://fixture@server.example.test:443#VPN","masque://fixture@server.example.test:443#MAS",
@@ -276,6 +282,9 @@ public class MixedCheck {
       unsafeJson.getJSONObject("streamSettings").getJSONObject("masqueSettings").put("headers",new org.json.JSONObject());
       need(XraySubscription.INSTANCE.parse(unsafeJson.toString()).get(0).getProfile()==null,"Untrusted HTTP headers are not imported");
       System.out.println("MASQUE subscription, direct link projection, certificate pin and guard tests passed");
+      var rbJson=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca+"-json")).getRows();
+      need(rbJson.stream().map(XraySubscription.Row::getKind).toList().equals(List.of("VLESS","MIERU","TRUSTTUNNEL","SUDOKU")),"Rebecca JSON negotiation uses canonical info link feed");
+      need(rbJson.subList(1,4).stream().allMatch(row->row.getProfile()==null),"No credentials fabricated for incomplete canonical links");
       var rb=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca));
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
