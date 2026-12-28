@@ -175,7 +175,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy','STUNNEL+TLS':'Stunnel TLS · TCP',STUNNEL:'Stunnel TLS',STEALTH:'Stealth',SOFTETHER:'SoftEther',WS:'WSTunnel (WS)',WSS:'WSTunnel (WSS)',WSTUNNEL:'WSTunnel TLS · TCP'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy · TCP','NAIVE+HTTPS':'NaiveProxy HTTPS · TCP','NAIVE+QUIC':'NaiveProxy QUIC','STUNNEL+TLS':'Stunnel TLS · TCP',STUNNEL:'Stunnel TLS',STEALTH:'Stealth',SOFTETHER:'SoftEther',WS:'WSTunnel (WS)',WSS:'WSTunnel (WSS)',WSTUNNEL:'WSTunnel TLS · TCP'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {
@@ -1287,7 +1287,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const inFlight = checking || pending || loadingSub || testing || probeBulk.running || savedBusy || qrBusy;
   const liveConnection = dnsLive || !!activeEngine || !!recentlySubmitted.current;
   const quickKind=classifyQuickImport(quickInput);
-  const wrapperReason=(row:SubscriptionRow)=>['STUNNEL+TLS','WSTUNNEL'].includes(row.kind)&&!!row.profile
+  const wrapperReason=(row:SubscriptionRow)=>['STUNNEL+TLS','WSTUNNEL','NAIVE'].includes(row.kind)&&!!row.profile
     ?tx('فقط TCP؛ DNS از طریق اتصال TCP؛ UDP مسدود است.','TCP only; DNS through TCP; other UDP blocked.')
     :wrapperSubscriptionKind(row.kind)
       ?['WS','WSS','WSTUNNEL'].includes(row.kind.toUpperCase())
@@ -1694,6 +1694,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             {quickKind?.kind==='subscription'?providerLabel(quickKind.provider):quickKind?.kind==='profile'?tx('کانفیگ تکی','Single profile'):tx('لینک یا کانفیگ معتبر نیست.','This link or profile is not valid.')}
           </Text>}
         </View>}
+        {/^naive\+https:\/\//i.test(quickInput.trim())&&<Text style={styles.note}>{tx('نیازمند هستهٔ Cronet؛ فقط TCP و DNS تونلی. بقیه UDP مسدود است.','Requires Cronet; TCP only, DNS through the tunnel; other UDP blocked.')}</Text>}
+        {/^naive\+quic:\/\//i.test(quickInput.trim())&&<Text style={styles.note}>{tx('نسخهٔ QUIC در این بیلد پشتیبانی نمی‌شود.','The QUIC variant is not supported in this build.')}</Text>}
         {liveConnection&&<Text style={styles.note}>{tx('اتصال فعلی بدون تغییر می‌مونه. مورد جدید فقط ذخیره می‌شه.','Your current connection stays unchanged. New items are saved without switching.')}</Text>}
         <Action label={quickKind?.kind==='subscription'&&!liveConnection?tx('افزودن و دریافت کانفیگ‌ها','Add and download profiles'):tr("ذخیره")}
           disabled={!quickKind||inFlight} onPress={()=>void submitQuick()}/>
@@ -2106,6 +2108,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             {source === 'single' ? <>
               <Text style={styles.note}>{tr("لینک‌های VLESS، VMess، Trojan، Shadowsocks، SOCKS و Hysteria2. TLS نامعتبر پذیرفته نمی‌شود.")}</Text>
               <Input label={tr("لینک کانفیگ Xray")} value={profile} change={text => {setProfile(text); setProbeDelay(null); setProbeFeedback(null);}} secret max={32768} ltr />
+              {/^naive\+https:\/\//i.test(profile.trim())&&<Text style={styles.note}>{tx('NaiveProxy HTTPS فقط TCP است؛ DNS از تونل عبور می‌کند و بقیه UDP مسدود است.','NaiveProxy HTTPS is TCP-only; DNS through the tunnel; other UDP blocked.')}</Text>}
+              {/^naive\+quic:\/\//i.test(profile.trim())&&<Text style={styles.note}>{tx('نسخهٔ QUIC در این بیلد پشتیبانی نمی‌شود.','The QUIC variant is not supported in this build.')}</Text>}
               <Action label={pending ? tr("در حال شروع…") : tr("اتصال")} disabled={pending || testing || qrBusy || savedBusy || !profile.trim()} onPress={() => void connect()} />
               {nativeQr && <Action secondary disabled={pending || qrBusy || testing || !profile.trim()} label={tr("خروجی QR کانفیگ")} onPress={() => showQr('profile',profile)} />}
               <Action secondary disabled={pending || testing || savedBusy || !profile.trim()} label={tr("ذخیرهٔ کانفیگ")} onPress={() => {go('library'); setSavedOpen(true); setDraft({id:null,kind:'profile',label:tr("کانفیگ Xray"),value:profile.trim()}); void loadSaved();}} />
