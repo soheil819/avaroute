@@ -111,3 +111,41 @@ Xray WebSocket transport is not equivalent. The prefix and server-local
 target alone cannot substitute for that engine. Generic Stunnel/Stealth
 profiles may instead wrap OpenVPN or other streams: they require an explicit
 inner profile and must not be interpreted as arbitrary SOCKS endpoints.
+
+## Updated live subscription review (2026-12-28)
+
+The current same-origin account feed still has 18 share links and 10 auxiliary records;
+Xray JSON exports only five. No user credentials or subscription tokens are recorded here.
+Tests used isolated local proxies on a Mac with its existing VPN active, without
+changing the operating-system VPN or the remote services. Live failure can reflect
+that network path; successful HTTP 204 or verified DNS/ICMP proves real data flow.
+
+* AnyTLS, Mieru, TrustTunnel and Sudoku: real HTTPS and UDP DNS returned valid
+  answers through AvaSing. Sudoku now maps the exported `mask=1` to legacy HTTP
+  masking; the supplied key is present and valid. TUIC explicitly preserves valid
+  congestion control, h3, native UDP mode, heartbeat and zero-RTT settings.
+* ShadowTLS's `proxy` Shadowsocks -> `carrier` ShadowTLS chain and TUIC passed
+  synthetic TCP/UDP as applicable; both time out/return EOF with independent
+  official sing-box as well. ShadowQUIC JLS authenticated repeatedly on the live
+  gateway; stream payload and UDP DNS then stalled in AvaSing and the independent
+  official client. Node relay/egress logs are needed for attribution.
+* NaiveProxy's HTTP Basic username must not contain a colon. The official
+  Cronet client/inbound loopback test succeeds with colon-free names and fails
+  with the node's colon-bearing format. Android Cronet remains disabled pending
+  a compatible NDK/toolchain build; no pretend support.
+* SSTP-compatible SoftEther imports `username@hub` and requires verified TLS;
+  the real endpoint currently presents an untrusted/self-signed certificate.
+  Standard SSH subscription links use the SOCKS+UDPGW engine, not manual IP TUN;
+  host-key confirmation is mandatory. The complete inline OpenVPN UDP import
+  succeeds, but live data flow remains unverified. L2TP/IPsec passed a live
+  encrypted IKEv1/ESP/L2TP/PPP ICMP roundtrip through an in-memory TUN.
+* Stunnel TCP + strict TLS + server-side SOCKS5 works with the pinned Xray
+  core, including DNS via tunneled TCP. Non-DNS UDP is deliberately blocked.
+  Generic WSTunnel remains visible but disabled without its compatible engine.
+* Independent pinned Xray: Shadowsocks, VLESS and first Hysteria returned HTTP
+  204. The native Hysteria engine also returned HTTP 204. The second Hysteria
+  export contains a loopback address, not a remote endpoint; it is rejected.
+  MASQUE's identical projected client and official Xray configurations fail
+  CONNECT-IP on this path. The endpoint and TLS/relay logs need checking.
+* HWID preserves the standard Android Build.MODEL header unchanged (including
+  a hyphenated model code), with per-install/provider pseudonymous identity.
