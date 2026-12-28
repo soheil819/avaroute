@@ -222,3 +222,15 @@ routing rules. Local official server testing passed large bidirectional TCP
 data, target/prefix/certificate rejection and UDP no-fallback tests; live
 authorized Rebecca native client returned HTTP 204 on two independent
 HTTPS destinations. Android on-device verification remains a separate step.
+
+### WSTunnel Android verification (2026-12-29 00:31 local)
+
+The deployed node version is 11.1.0, confirmed read-only. The Android Lab
+ARM64 APK was built and installed; all four ABI native libraries were rebuilt
+with the matching WSTunnel capability version. The refreshed real Rebecca
+subscription now shows 23 selectable profiles (up from 22). WSTunnel selected
+from the subscription established the protected TLS connection and the app
+reported Germany / 208ms. The same real link imported individually also
+connected, transferred data, and returned 147ms on the second latency probe.
+Other UDP is deliberately blocked, DNS is sent through TCP, no direct fallback.
+The phone test VPN was stopped afterward. No production release.
