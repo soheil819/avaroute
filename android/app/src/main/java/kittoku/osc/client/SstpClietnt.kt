@@ -1,5 +1,6 @@
 package kittoku.osc.client
 
+import android.util.Log
 import kittoku.osc.ControlMessage
 import kittoku.osc.Result
 import kittoku.osc.SharedBridge
@@ -72,7 +73,7 @@ internal class SstpClient(val bridge: SharedBridge) {
     internal fun launchJobControl() {
         jobControl = bridge.service.scope.launch(bridge.handler) {
             while (isActive) {
-                when (mailbox.receive()) {
+                when (val received = mailbox.receive()) {
                     is SstpEchoRequest -> {
                         SstpEchoResponse().also {
                             bridge.sslTerminal!!.send(it.toByteBuffer())
@@ -82,12 +83,16 @@ internal class SstpClient(val bridge: SharedBridge) {
                     is SstpEchoResponse -> { }
 
                     is SstpCallDisconnect -> {
+                        val info = received.statusInfo
+                        Log.i("AvaSstp", "peer=DISCONNECT status=${info?.status ?: "NONE"} target=${info?.targetId ?: "NONE"}")
                         bridge.controlMailbox.send(
                             ControlMessage(Where.SSTP_CONTROL, Result.ERR_DISCONNECT_REQUESTED)
                         )
                     }
 
                     is SstpCallAbort -> {
+                        val info = received.statusInfo
+                        Log.i("AvaSstp", "peer=ABORT status=${info?.status ?: "NONE"} target=${info?.targetId ?: "NONE"}")
                         bridge.controlMailbox.send(
                             ControlMessage(Where.SSTP_CONTROL, Result.ERR_ABORT_REQUESTED)
                         )

@@ -17,8 +17,8 @@ internal class SstpVpnService(root:File) {
     val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     val connected=CountDownLatch(1)
     val ended=CountDownLatch(1)
-    val dnsReply=CountDownLatch(1)
-    var error:String?=null
+    val dnsReplies=java.util.concurrent.LinkedBlockingQueue<Int>()
+    @Volatile var error:String?=null
     fun Builder() = Any()
     fun protect(socket:Socket)=true
     fun engineConnected(value:Controller){ println("SSTP+MSCHAPv2+IPCP connected"); connected.countDown() }
@@ -33,7 +33,25 @@ fun main(args:Array<String>){
    c.start()
    check(svc.connected.await(45,TimeUnit.SECONDS)){"Connection deadline"}
    check(svc.error==null){"Handshake failed"}
-   check(svc.dnsReply.await(12,TimeUnit.SECONDS)){"Authenticated tunnel but DNS data-plane reply absent"}
-   println("Verified DNS UDP packet through exact SSTP/PPP data plane (fake TUN)")
+   val tun=checkNotNull(bridge.ipTerminal)
+   val start=System.nanoTime()
+   // Five probes over 40 seconds: catches peers disconnecting immediately after
+   // IPCP, plus verifies sustained authenticated data flow.
+   repeat(5) { attempt ->
+       val txid=0x1234+attempt
+       tun.injectDns(txid)
+       val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8)
+       var matched=false
+       while(System.nanoTime()<deadline && svc.ended.count>0) {
+           if(svc.dnsReplies.poll(300,TimeUnit.MILLISECONDS)==txid) { matched=true; break }
+       }
+       check(matched){"DNS data-plane reply missing or peer disconnected"}
+       check(svc.error==null){"Peer disconnected"}
+       val elapsed=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)
+       println("Verified SSTP/PPP UDP DNS reply #${attempt+1}, elapsed=${elapsed}ms")
+       if(attempt<4) check(!svc.ended.await(10,TimeUnit.SECONDS)){"Peer disconnected during sustained test"}
+   }
+   check(svc.ended.count>0 && svc.error==null){"Peer disconnected"}
+   println("Verified sustained SSTP connection and five DNS replies over 40 seconds")
  }finally{c.close(); svc.ended.await(4,TimeUnit.SECONDS); svc.scope.cancel()}
 }
