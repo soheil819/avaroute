@@ -1,0 +1,8 @@
+Slipstream Rust official commit 7de506b222c83ae97a19a618e33fe26899af1bd5 (Apache-2.0)
+https://github.com/Mygod/slipstream-rust/tree/7de506b222c83ae97a19a618e33fe26899af1bd5
+Picoquic submodule d4a865c54929cfeb2a61902a0340b8758ad5492e (MIT)
+https://github.com/private-octopus/picoquic/tree/d4a865c54929cfeb2a61902a0340b8758ad5492e
+Picotls fetched by pinned Picoquic CMake 5a4461d8a3948d9d26bf861e7d90cb80d8093515 (MIT)
+https://github.com/h2o/picotls/tree/5a4461d8a3948d9d26bf861e7d90cb80d8093515
+Rust 1.97.1, Cargo --locked, vendored OpenSSL feature; exact dependency versions in upstream Cargo.lock.
+Mobile Unix-listener pattern reference: RawlineMobile GPL-compatible carriers/dnstun/slipstream.go and scripts/prepare_mobile_slipstream.py; no binary copied.
