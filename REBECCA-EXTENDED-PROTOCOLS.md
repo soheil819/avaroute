@@ -258,3 +258,16 @@ production client code and independent probes. The backend must verify the
 actual server-global SstpEnable state and protocol handling. TrustTunnel's
 current subscription exports H2 and the phone picker reported 218ms.
 No backend changes or public release were made by the client work.
+
+## Rebecca/rb-panel-only MASQUE H2 policy (2026-12-29 00:56 local)
+
+At the owner's request, successful Rebecca/rb-panel subscription detection
+now normalizes imported MASQUE outbounds to ALPN `["h2"]`, including raw
+shares, the canonical `/info` fallback and full JSON exports. Standalone
+MASQUE and other panels retain their supplied ALPN. TLS validation, SNI,
+credentials and certificate pins remain unchanged. Actual fresh live import
+verified `MASQUE client ALPN: ["h2"]`; updated SNI passed strict phone TLS.
+Official Xray 26.11.9 on the phone with the same H2 config returned HTTP 204
+on both test destinations on retry (0.66s and 0.57s; one earlier Google
+probe timed out). Updated Lab installed; the app's post-refresh connection
+UI was not tested because the handset was asleep. No production release.
