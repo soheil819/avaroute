@@ -43,7 +43,7 @@ case "$mode" in
    ndk="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin"
    export ANDROID_ABI=arm64-v8a ANDROID_PLATFORM=android-24 PICOQUIC_BUILD_DIR="$work/picoquic-android-arm64"
    export AVA_SLIPSTREAM_ANDROID_CC="$ndk/aarch64-linux-android24-clang"
-   export CC_aarch64_linux_android="$AVA_SLIPSTREAM_ANDROID_CC" AR_aarch64_linux_android="$ndk/llvm-ar"
+   export CC_aarch64_linux_android="$AVA_SLIPSTREAM_ANDROID_CC" AR_aarch64_linux_android="$ndk/llvm-ar" RANLIB_aarch64_linux_android="$ndk/llvm-ranlib"
    export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$AVA_SLIPSTREAM_ANDROID_CC"
    export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS='-C link-arg=-Wl,-z,max-page-size=16384'
    export CARGO_PROFILE_RELEASE_LTO=thin
