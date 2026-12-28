@@ -286,7 +286,7 @@ func TestValidation(t *testing.T) {
 	if _, e := parseProfile(encode(base)); e != nil {
 		t.Fatal(e)
 	}
-	for _, mod := range []func(*config){func(c *config) { c.Resolvers = nil }, func(c *config) { c.Resolvers = []string{"resolver.example.test:53"} }, func(c *config) { c.Type = "dnstt"; c.RecordType = "a" }, func(c *config) { c.Backend.Type = "ssh" }, func(c *config) { c.Backend.User = "unpaired" }, func(c *config) { c.Pubkey = "" }, func(c *config) { c.Resolvers = []string{"https://resolver.example.test/dns-query"} }} {
+	for _, mod := range []func(*config){func(c *config) { c.Resolvers = nil }, func(c *config) { c.Resolvers = []string{"resolver.example.test:53"} }, func(c *config) { c.Type = "dnstt"; c.RecordType = "a" }, func(c *config) { c.Backend.Type = "ssh" }, func(c *config) { c.Backend.User = "unpaired" }, func(c *config) { c.Pubkey = "" }, func(c *config) { c.Resolvers = []string{"https://resolver.example.test/dns-query"} }, func(c *config) { c.Resolvers = []string{"https://1.1.1.1/other"} }, func(c *config) { c.Resolvers = []string{"https://1.1.1.1/%64ns-query"} }, func(c *config) { c.Resolvers = []string{"tls://1.1.1.1/"} }} {
 		c := base
 		mod(&c)
 		if _, e := parseProfile(encode(c)); e == nil {

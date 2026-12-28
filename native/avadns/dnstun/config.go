@@ -111,10 +111,10 @@ func resolverAddress(spec string, ips map[string]string) (resolver, error) {
 		kind := "doh"
 		if u.Scheme == "tls" {
 			kind = "dot"
-			if u.Path != "" && u.Path != "/" {
+			if u.Path != "" || u.RawPath != "" {
 				return resolver{}, invalid
 			}
-		} else if u.Path == "" {
+		} else if u.Path != "/dns-query" || u.RawPath != "" {
 			return resolver{}, invalid
 		}
 		return resolver{kind: kind, addr: net.JoinHostPort(ip, port), authority: net.JoinHostPort(u.Hostname(), port), serverName: u.Hostname(), url: u}, nil
