@@ -234,3 +234,27 @@ reported Germany / 208ms. The same real link imported individually also
 connected, transferred data, and returned 147ms on the second latency probe.
 Other UDP is deliberately blocked, DNS is sent through TCP, no direct fallback.
 The phone test VPN was stopped afterward. No production release.
+
+## NaiveProxy Cronet and renewed SoftEther checks (2026-12-29 00:49 local)
+
+The current Rebecca Naive export uses a colon-free HTTP Basic username. The
+pinned official Cronet H2 engine verified real HTTPS 204/200 and DNS-over-TCP
+responses from two resolvers. The Android Cronet-enabled AvaSing library was
+cross-compiled for all four ABIs using a separately integrity-verified newer
+LLD with the pinned Android API 24 NDK sysroot. ARM64 Lab was installed and the
+actual phone gave Germany / 147ms for the individual profile and Germany /
+135ms for the refreshed Rebecca subscription, with protected TCP sockets and
+real data. The subscription now has 24 selectable profiles. Other UDP is
+blocked; DNS travels in tunneled TCP. Non-ARM64 native libraries were compiled
+but not executed on physical devices. Builds with tagged native libraries must
+use `-PavaNaive=true`; a mismatch now fails at configuration rather than
+silently disabling AvaSing. Complete Cronet/Chromium distribution notices
+before a public release. The previous non-Cronet build remains reproducible.
+
+SoftEther's replaced RSA Let's Encrypt certificate verifies with TLS on the
+phone and independent host. However, the standard SSTP_DUPLEX_POST HTTP request
+is still unanswered before CHAP/auth, reproducing a TLS_HTTP timeout in both
+production client code and independent probes. The backend must verify the
+actual server-global SstpEnable state and protocol handling. TrustTunnel's
+current subscription exports H2 and the phone picker reported 218ms.
+No backend changes or public release were made by the client work.
