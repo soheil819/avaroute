@@ -113,6 +113,40 @@ fun main(args:Array<String>) {
     check(DnsCarrierProfile.parse(share(envelope("dnstt","pubkey" to key,"resolver_ips" to JSONObject().put("https://resolver.example.test/dns-query","192.0.2.53"))))==null)
     check(DnsCarrierProfile.parse(share(envelope("masterdns","mkey" to "fixture","encryption" to 5)
         .put("resolvers",JSONArray(listOf("https://resolver.example.test/dns-query")))))==null)
+    // Current rb readable CottenMax contract; all credentials here are synthetic.
+    val maxKey="ab01cd23ef45ab67"
+    val maxLink="cottendns://max.example.test:53?key=$maxKey&mode=SOCKS5&tunnel_mode=cottenmax#MaxFixture"
+    val max=parse(maxLink)
+    check(max.kind=="cottendns" && max.title=="MaxFixture" && max.domain=="max.example.test")
+    check(max.config.getString("mkey")==maxKey && !max.config.has("encryption"))
+    check(max.config.getJSONObject("options").getString("TUNNEL_MODE")=="cottenmax")
+    check(max.config.getJSONArray("resolvers").length()==0 && !max.config.has("system_resolvers"))
+    check(parse(max.canonicalLink()).config.similar(max.config))
+    check(parse(maxLink.replace(":53","")).config.similar(max.config))
+    val maxRow=XraySubscription.parse(maxLink).single()
+    check(maxRow.kind=="CottenDNS" && maxRow.name=="MaxFixture" && maxRow.nativeConfig==null)
+    check(parse(maxRow.profile!!).config.similar(max.config))
+    check(XraySubscription.isShareLink(maxLink))
+    check(parse(maxLink.replace("#MaxFixture","#$maxKey")).title=="CottenDNS")
+    val maxHints=checkNotNull(DnsCarrierProfile.parse(maxLink,listOf("192.0.2.53:53")))
+    check(maxHints.config.getJSONArray("resolvers").getString(0)=="192.0.2.53:53")
+    for(bad in listOf(
+        maxLink.replace(":53",":5353"), maxLink.replace("max.example.test","127.0.0.1"),
+        maxLink.replace("max.example.test","fixture@max.example.test"),
+        maxLink.replace("tunnel_mode=cottenmax","tunnel_mode=legacy"),
+        maxLink.replace("mode=SOCKS5","mode=TCP"),
+        maxLink.replace("key=$maxKey","key="),
+        maxLink.replace("key=$maxKey","key=a%0Ab"),
+        maxLink.replace("#MaxFixture","&key=duplicate#MaxFixture"),
+        maxLink.replace("#MaxFixture","&resolver_ips=192.0.2.53#MaxFixture"),
+        maxLink.replace("#MaxFixture","&encryption=1#MaxFixture"),
+        maxLink.replace("#MaxFixture","&insecure=true#MaxFixture"),
+        maxLink.replace(":53?",":53/extra?"),
+        share(envelope("cottendns","mkey" to maxKey)),
+        share(envelope("cottendns","mkey" to maxKey,"options" to JSONObject().put("TUNNEL_MODE","legacy"))),
+        share(envelope("cottendns","mkey" to maxKey,"options" to JSONObject().put("TUNNEL_MODE","cottenmax").put("RESOLVER_TRANSPORT","doh"))),
+        share(envelope("cottendns","mkey" to maxKey,"options" to JSONObject().put("TUNNEL_MODE","cottenmax"),"encryption" to 0))
+    )) check(DnsCarrierProfile.parse(bad)==null)
     val lines=fixtures.joinToString("\n")
     val rows=XraySubscription.parse(lines)
     check(rows.map {it.kind}==expected);check(rows.all { it.profile?.startsWith("dnst://")==true && it.nativeConfig==null })
@@ -142,6 +176,7 @@ fun main(args:Array<String>) {
     check(XraySubscription.isShareLink(dnst))
     AvaDnsSupport.enabled=false
     check(!XraySubscription.isShareLink(dnst))
+    check(!XraySubscription.isShareLink(maxLink) && XraySubscription.parse(maxLink).single().profile==null)
     check(XraySubscription.parse(lines).all { it.profile==null && it.nativeConfig==null })
     println("DNS carrier strict standalone, canonical config, subscription rows, resolver hints, metadata-only gating passed")
 }

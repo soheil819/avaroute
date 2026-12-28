@@ -110,12 +110,13 @@ public class MixedCheck {
     }else if(route.equals(rebecca+"-dnscarrier")){
       // The Xray export and /info list have equal row counts; DNS links must
       // still supplement the Xray-only negotiated feed.
-      send(e,200,"[{\"protocol\":\"vless\",\"settings\":{}},{\"protocol\":\"trojan\",\"settings\":{}}]");
+      send(e,200,"[{\"protocol\":\"vless\",\"settings\":{}},{\"protocol\":\"trojan\",\"settings\":{}},{\"protocol\":\"vmess\",\"settings\":{}}]");
     }else if(route.equals(rebecca+"-dnscarrier/info")){
       var doc=new org.json.JSONObject("{\"user\":{},\"openvpn\":{\"profiles\":[]},\"wireguard\":{\"profiles\":[]},\"ikev2\":[],\"l2tp\":[],\"anyconnect\":[]}");
       doc.getJSONObject("user").put("links",new org.json.JSONArray(List.of(
         "dnst://dns.example.test/dnstt/socks?pubkey="+"ab".repeat(32)+"#Fixture",
-        "dnst://dns.example.test/masterdns/socks?mkey=fixture-key&encryption=2#Legacy")));
+        "dnst://dns.example.test/masterdns/socks?mkey=fixture-key&encryption=2#Legacy",
+        "cottendns://max.example.test:53?key=ab01cd23ef45ab67&mode=SOCKS5&tunnel_mode=cottenmax#MaxFixture")));
       send(e,200,doc.toString());
     }else if(route.equals(rebecca+"-json")){
       send(e,200,"[]");
@@ -336,12 +337,19 @@ public class MixedCheck {
       need(XraySubscription.INSTANCE.parse(genericStunnel).get(0).getProfile()==null&&!XraySubscription.INSTANCE.isShareLink(genericStunnel),"Legacy wrapper requires verified Rebecca context");
       need(XraySubscription.INSTANCE.isShareLink(stunnel)&&stunnel.equals(XraySubscription.INSTANCE.parse(stunnel).get(0).getProfile()),"Explicit standalone SOCKS5/TLS profile roundtrips");
       var rbDns=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca+"-dnscarrier")).getRows();
-      need(rbDns.size()==4&&rbDns.get(2).getKind().equals("DNSTT")&&rbDns.get(3).getKind().equals("MasterDNS"),
+      need(rbDns.size()==6&&rbDns.get(3).getKind().equals("DNSTT")&&rbDns.get(4).getKind().equals("MasterDNS")&&rbDns.get(5).getKind().equals("CottenDNS"),
         "Rebecca equal-count negotiated Xray feed still exposes supplementary DNS carrier links");
-      need(rbDns.get(3).getProfile()==null&&rbDns.get(3).getNativeConfig()==null,
+      need(rbDns.get(4).getProfile()==null&&rbDns.get(4).getNativeConfig()==null,
         "Legacy unauthenticated encryption remains metadata-only");
-      need(rbDns.get(2).getProfile()==null || rbDns.get(2).getProfile().startsWith("dnst://"),
+      need(rbDns.get(3).getProfile()==null || rbDns.get(3).getProfile().startsWith("dnst://"),
         "DNSTT row uses canonical independent core, never a generic Xray alias");
+      need(rbDns.get(5).getName().equals("MaxFixture"),"Rebecca readable CottenMax name retained");
+      if(rbDns.get(5).getProfile()!=null){
+        var maxOuter=new org.json.JSONObject(new String(Base64.getUrlDecoder().decode(rbDns.get(5).getProfile().substring(7)),StandardCharsets.UTF_8));
+        var maxTransport=maxOuter.getJSONObject("transport");
+        need(maxTransport.getJSONObject("options").getString("TUNNEL_MODE").equals("cottenmax")&&!maxTransport.has("encryption"),
+            "RB readable CottenMax uses derived authenticated core, never invents legacy cipher");
+      }
       var rb=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca));
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");

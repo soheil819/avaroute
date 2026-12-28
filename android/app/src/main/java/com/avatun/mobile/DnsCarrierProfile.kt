@@ -31,7 +31,7 @@ internal object DnsCarrierProfile {
     private val masterOptions = setOf("BASE_ENCODE_DATA", "UPLOAD_COMPRESSION_TYPE", "DOWNLOAD_COMPRESSION_TYPE","RESOLVER_BALANCING_STRATEGY")
     private val cottenBooleans = setOf("LEGACY_SESSION_ID","FAST_CONNECT","ADAPTIVE_DUPLICATION","DNS_EDNS_COOKIE","MTU_ADAPTIVE_GROUPING")
     private val cottenStrings = mapOf("STARTUP_MODE" to setOf("resolvers"),"CONFIG_PRESET" to setOf("default","speed","survival","tcp-survival"),
-        "TUNNEL_MODE" to setOf("legacy"),"RESOLVER_IP_MODE" to setOf("auto","dual","ipv4","ipv6"),
+        "TUNNEL_MODE" to setOf("legacy","cottenmax"),"RESOLVER_IP_MODE" to setOf("auto","dual","ipv4","ipv6"),
         "RESOLVER_TRANSPORT" to setOf("udp","tcp","auto"))
     private val cottenInts = mapOf("MIN_UPLOAD_MTU" to 20..512,"MAX_UPLOAD_MTU" to 20..512,
         "MIN_DOWNLOAD_MTU" to 100..4096,"MAX_DOWNLOAD_MTU" to 100..4096,
@@ -343,11 +343,27 @@ internal object DnsCarrierProfile {
             }
             "masterdns","stormdns","cottendns" -> {
                 val key = safe(string(obj,"mkey"));require(key.isNotBlank());secrets += key
-                val method=integer(obj,"encryption");require(method in 3..5) // authenticated AES-GCM only
-                out.put("mkey",key).put("encryption",method)
-                if (obj.has("options")) {
-                    val o=obj.getJSONObject("options")
-                    if(kind=="cottendns")out.put("options",checkedCottenOptions(o))
+                val o = if(obj.has("options"))obj.getJSONObject("options") else null
+                val cottenMax = kind=="cottendns" && o?.optString("TUNNEL_MODE")=="cottenmax"
+                // Max authenticates with the existing shared credential and
+                // derives its signing identity; the legacy AES-GCM setting is
+                // not part of this mode's authenticated ephemeral transport.
+                // Do not fabricate an encryption number for a Max share.
+                out.put("mkey",key)
+                if (!cottenMax || obj.has("encryption")) {
+                    val method=integer(obj,"encryption");require(method in 3..5) // authenticated legacy AES-GCM only
+                    out.put("encryption",method)
+                }
+                if (o!=null) {
+                    if(kind=="cottendns") {
+                        if(cottenMax) {
+                            // Only verified Max mode + literal resolver transport
+                            // are admitted by this adapter. In particular do not
+                            // pretend to support ignored advanced legacy options.
+                            only(o,setOf("TUNNEL_MODE","RESOLVER_TRANSPORT"))
+                        }
+                        out.put("options",checkedCottenOptions(o))
+                    }
                     else {
                         only(o,masterOptions)
                         val checked=JSONObject()
@@ -418,6 +434,36 @@ internal object DnsCarrierProfile {
         }
         if(!keyed)obj.put("backend",backend) else require(backend.length()==1)
         return normalize(obj,uri.rawFragment?.let(::percent).orEmpty(),hints)
+    }
+
+    /** Rebecca/rb-panel's actual readable CottenMax link, separate from the
+     * historical WhiteDNS base64 JSON. The authority is the delegated DNS
+     * tunnel domain, not a bootstrap resolver. Port 53 is the DNS service
+     * port; use explicit resolver address lines or the verified physical
+     * network's DNS list, never resolve the tunnel domain as a direct socket.
+     *
+     * CottenMax uses a key-derived authenticated signing identity and fresh
+     * ephemeral session encryption. The current backend export contains the
+     * shared key, SOCKS5 mode and cottenmax flag, no legacy cipher number. */
+    private fun readableCottenMax(link: String, hints: List<String>): Profile {
+        val uri=URI(link)
+        require(uri.scheme.equals("cottendns",true) && uri.rawUserInfo==null &&
+            uri.rawPath.orEmpty() in setOf("","/") && uri.port in setOf(-1,53))
+        val host=uri.host?:error("domain")
+        require(uri.rawAuthority==host || (uri.port==53 && uri.rawAuthority=="$host:53"))
+        val fields=mutableMapOf<String,String>()
+        val query=uri.rawQuery?:error("query")
+        for(pair in query.split('&')) {
+            val split=pair.indexOf('=');require(split>0)
+            val k=percent(pair.substring(0,split));val value=percent(pair.substring(split+1))
+            require(k in setOf("key","mode","tunnel_mode") && fields.put(k,value)==null)
+        }
+        require(fields.size==3 && fields["mode"]?.equals("SOCKS5",true)==true &&
+            fields["tunnel_mode"]?.equals("cottenmax",true)==true)
+        val key=safe(fields["key"]?:error("key"));require(key.isNotBlank())
+        val transport=JSONObject().put("type","cottendns").put("domain",host).put("mkey",key)
+            .put("options",JSONObject().put("TUNNEL_MODE","cottenmax"))
+        return normalize(transport,uri.rawFragment?.let(::percent).orEmpty(),hints)
     }
 
     private fun whiteDns(root: JSONObject, scheme: String, hints: List<String>): Profile {
@@ -503,6 +549,7 @@ internal object DnsCarrierProfile {
             if(content.contains('/'))readableDnst(link,resolverHints)
             else envelope(json(utf8(b64(content))),body.substringAfter('#',"").let(::percent),resolverHints)
         } else if(scheme=="slipnet")slipnet(body.substringBefore('#'),resolverHints)
+        else if(scheme=="cottendns" && '?' in body.substringBefore('#'))readableCottenMax(link,resolverHints)
         else whiteDns(json(utf8(b64(body.substringBefore('#')))),scheme,resolverHints)
     }.getOrNull()
 
