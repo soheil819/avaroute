@@ -182,9 +182,9 @@ public class MixedCheck {
     if(live!=null){
       try{
         var output=XraySubscription.INSTANCE.fetch(live);
+        System.out.println("Total imported rows: "+output.getRows().size());
         for(var row:output.getRows())
-          if(row.getKind().matches("WireGuard|SS|VLESS|HYSTERIA2|MASQUE|IKEv2|OpenConnect|L2TP/IPsec|OpenVPN(?: UDP| TCP)?"))
-            System.out.println(row.getKind()+": "+(row.getNativeConfig()!=null||row.getProfile()!=null?"importable":"metadata only"));
+          System.out.println(row.getKind()+": "+(row.getNativeConfig()!=null||row.getProfile()!=null?"importable":"metadata only"));
         return;
       }catch(Throwable failure){
         throw new AssertionError("Live Rebecca import failed: "+(failure instanceof XraySubscription.ImportError err ? err.getCode() : failure.getClass().getSimpleName()));
