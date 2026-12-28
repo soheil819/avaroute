@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" tools:ignore="MockLocation,ProtectedPermissions"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.CAMERA"/>
   <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
@@ -27,6 +28,15 @@
     <meta-data android:name="expo.modules.updates.ENABLED" android:value="false"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
+    <receiver android:name=".ZonePairingReceiver" android:exported="false"/>
+    <service android:name=".ExitZoneService" android:stopWithTask="false" android:exported="false" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Monitor an opt-in VPN time zone override and restore the phone settings on disconnect." />
+    </service>
+    <service android:name=".ExitGpsService" android:stopWithTask="false" android:exported="false" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Publish user-enabled mock coordinates while the app-owned VPN is connected, including when a map is in the foreground." />
+    </service>
     <service android:name=".AdminOutageService" android:exported="false" android:foregroundServiceType="specialUse">
       <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="Opt-in infrastructure outage monitoring against the user's private HTTPS management panel without external push providers." />
@@ -42,48 +52,53 @@
       <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>
       <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true"/>
     </service>
+    <!-- Android always-on starts this coordinator, not a random protocol service. -->
+    <service android:name=".KillSwitchBootstrapService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted">
+      <intent-filter android:priority="1000"><action android:name="android.net.VpnService"/></intent-filter>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
+    </service>
     <service android:name=".JustDnsVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <service android:name=".AvaHysteriaCoreService" android:exported="false" android:process=":avahysteria" />
     <service android:name=".AvaSingCoreService" android:exported="false" android:process=":avasing" />
     <service android:name=".XrayVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:process=":xray" android:foregroundServiceType="systemExempted">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <service android:name=".XrayProbeService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:process=":xrayprobe" />
     <service android:name=".AnyConnectVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <service android:name=".AmneziaWireGuardWorker" android:process=":amnezia" android:exported="false"/>
     <service android:name="org.amnezia.awg.backend.GoBackend$VpnService" android:process=":amnezia" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <service android:name=".OpenVpnVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <service android:name=".SstpVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <service android:name=".L2tpVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <service android:name=".MmdSshTransportService" android:process=":mmd_ssh_transport" android:exported="false"/>
     <service android:name=".MmdSshVpnService" android:process=":mmd_ssh_vpn" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted">
       <intent-filter>
         <action android:name="android.net.VpnService" />
       </intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <service android:name=".SshVpnService" android:process=":ssh" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted">
       <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
-      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
     </service>
     <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" tools:node="remove"/>
     <activity android:name=".AndroidQrScanActivity"

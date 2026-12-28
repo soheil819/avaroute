@@ -36,6 +36,43 @@ class AndroidSetupModule(private val context: ReactApplicationContext) : ReactCo
     private val geoWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     @ReactMethod
+    fun killSwitchStatus(promise: Promise) {
+        promise.resolve(Arguments.createMap().apply {
+            putBoolean("supported", Build.VERSION.SDK_INT >= 29)
+            if (Build.VERSION.SDK_INT >= 29) {
+                // Some Android vendor builds report the caller API as false until a VPN
+                // interface is established, even though lockdown is already configured.
+                // Prefer the actual system-owned configuration when it is readable.
+                // A failed read is unknown, never a fake off or an inferred on.
+                val configured = runCatching {
+                    val resolver = context.contentResolver
+                    val owner = Settings.Secure.getString(resolver, "always_on_vpn_app")
+                    val lockdown = Settings.Secure.getInt(resolver, "always_on_vpn_lockdown", -1)
+                    if (lockdown !in 0..1) null else (owner == context.packageName) to (owner == context.packageName && lockdown == 1)
+                }.getOrNull()
+                val live = runCatching { VpnService().let { it.isAlwaysOn to it.isLockdownEnabled } }.getOrNull()
+                val state = configured ?: live?.takeIf { it.first || it.second }
+                if (state == null) {
+                    putNull("alwaysOn"); putNull("enabled")
+                } else {
+                    putBoolean("alwaysOn", state.first)
+                    putBoolean("enabled", state.first && state.second)
+                }
+            } else { putNull("alwaysOn"); putNull("enabled") }
+        })
+    }
+
+    @ReactMethod
+    fun openKillSwitchSettings(promise: Promise) {
+        main.post {
+            promise.resolve(runCatching {
+                context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            }.getOrDefault(false))
+        }
+    }
+
+    @ReactMethod
     fun homeExitCountry(promise: Promise) {
         geoWorker.execute { promise.resolve(runCatching { homeGeoIp.exitCountry() }.getOrNull()) }
     }

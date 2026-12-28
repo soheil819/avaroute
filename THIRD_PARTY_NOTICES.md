@@ -5,6 +5,11 @@ relicense vendored files, data or libraries.
 
 | Component | Origin and terms | Local changes / notices |
 | --- | --- | --- |
+| LibADB Android 3.1.1 | [Upstream](https://github.com/MuntashirAkon/libadb-android/tree/3.1.1), Apache-2.0 option, copyright 2021 Muntashir Al-Islam | Unmodified Android library for locally paired, opt-in time zone control. |
+| SPAKE2 Android 2.2.1 | [Upstream source and build files](https://github.com/MuntashirAkon/spake2-java/tree/2.2.1), LGPL-3.0, copyright 2021 Muntashir Al-Islam | Transitive dependency of LibADB Android. Replace its dependency in Gradle and rebuild the APK to relink. |
+| Conscrypt Android 2.5.3 | [Upstream](https://github.com/google/conscrypt/tree/2.5.3), Apache-2.0 | Unmodified Maven artifact for local pairing. |
+| Bouncy Castle 1.81 | [Upstream license](https://www.bouncycastle.org/about/license/) | Transitive dependency of LibADB Android. |
+| Google Play services Location 21.3.0 | [Google APIs terms](https://developers.google.com/terms) | GPS sync and Location Accuracy status. |
 | libXray and Xray-core | [libXray MIT](https://github.com/XTLS/libXray/tree/69def19be2028c4f7f2b638dc46c359808bae525); [Xray-core MPL 2.0](https://github.com/XTLS/Xray-core/tree/676eaf66f8f0) | Pins, patches and wrapped SSH source in `android/app/libs/notices/`. Patched x/crypto retains its BSD license. |
 | OpenConnect 9.21 | [OpenConnect LGPL 2.1 library](https://gitlab.com/openconnect/openconnect/-/tree/8b702bf2dbaf11302ed98629214b1df5d50a12aa) | Source archive checksum and patch in `android/app/libs/notices/openconnect/`. Android packages the JNI library separately; see native-build instructions for rebuilding/replacing it. Full APK redistribution requires matching source and applicable relinking compliance. |
 | OpenVPN 3 Core | [Pinned upstream source](https://github.com/OpenVPN/openvpn3/tree/285291ace90774c8fc9ba971b632a84666deee14), used under the MPL 2.0 option | App JNI bridge under `android/app/src/main/openvpn-native/`; notices include upstream Core, OpenSSL, Asio and fmt under `android/app/src/main/assets/openvpn-notices/`. |

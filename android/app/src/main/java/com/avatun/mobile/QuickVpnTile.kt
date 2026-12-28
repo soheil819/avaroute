@@ -43,6 +43,8 @@ internal object QuickVpnTileState {
     }
 
     fun publish(context: Context, value: String?) {
+        // Independent of the React screen and Quick Tile's engine labels (including MMD SSH).
+        LocalProxyRuntime.syncEngine(context, value)
         val next = value?.takeIf(labels::containsKey)
         if (active == next) return
         active = next

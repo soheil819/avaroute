@@ -32,13 +32,19 @@ internal object QuickVpnActions {
     private fun digest(value:String):String =
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
 
-    fun toggle(context:Context) {
+    fun toggle(context: Context) = run(context, false)
+
+    // Called only by the Android always-on service. Never disconnects an active VPN.
+    fun connectAlwaysOn(context: Context) = run(context, true)
+
+    private fun run(context:Context, connectOnly:Boolean) {
         if (inFlight) return
         if (L2tpVpnService.busy() && L2tpVpnService.state != "connected") {
             toast(context,AvaAppLanguage.read(context).quickSetup);return
         }
         val plan=QuickVpnTileState.plan(context)
         val connected=QuickVpnTileState.isRunning(context)
+        if (connectOnly && (connected || plan == null || plan.engine !in setOf("xray", "openvpn", "anyconnect", "wireguard"))) return
         val engine=(if(connected) QuickVpnTileState.active ?: plan?.engine else plan?.engine)
         if (engine == null) { toast(context,AvaAppLanguage.read(context).quickSetup);return }
         if (!connected && (QuickVpnTileState.vpns(context).isNotEmpty())) {

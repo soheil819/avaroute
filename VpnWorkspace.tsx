@@ -1,3 +1,6 @@
+import KillSwitchSettings from './KillSwitchSettings';
+import {ExitTimeZoneCard, useExitTimeZone} from './ExitTimeZone';
+import {gpsSession, useExitGps} from './ExitGps';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Image, Linking, NativeModules, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -644,14 +647,15 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     } finally {await refreshDns();lock.current=false;setPending(false);}
   };
   const activeEngine = runtimeEngineIds.find(id => states[id] === 'connected' || states[id] === 'connecting' || states[id] === 'reconnecting');
+  const localProxyConnected = !!activeEngine && states[activeEngine] === 'connected';
   useEffect(()=>{
     if(checking)return;
-    if(activeEngine&&activeEngine!=='xray'&&localProxy.enabled){
+    if(localProxyConnected&&activeEngine&&activeEngine!=='xray'&&localProxy.enabled){
       void native.localProxy?.start(localProxy.socks,localProxy.http).catch(()=>setError(tr("VPN وصل شد، ولی شروع پروکسی محلی ناموفق بود. پورت‌ها را بررسی کن.","VPN connected, but the local proxy could not start. Check its ports.")));
     }else{
       void native.localProxy?.stop().catch(()=>undefined);
     }
-  },[checking,activeEngine,localProxy.enabled,localProxy.socks,localProxy.http]);
+  },[checking,activeEngine,localProxyConnected,localProxy.enabled,localProxy.socks,localProxy.http]);
   const refreshActiveLatency = async () => {
     const bridge = native.xray;
     const opts = options();
@@ -999,6 +1003,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         }
         comparisonLease=await armComparison('xray',source==='subscription'?refetchUrl:'');
         try {
+          await native.localProxy?.stop();
           await native.xray!.connect(xrayInput!, opts!);
         } catch (reason) {
           if (switchXray) setStates(await fetchStatuses());
@@ -1294,6 +1299,9 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const mapConnected=mapVisible&&isConnected&&!dnsLive&&!!activeEngine;
   const eligibleExitSession=exitLocation&&mapConnected&&exitSession&&
     exitSession.engine===activeEngine&&exitSession.safe?exitSession.id:null;
+  const verifiedSession = gpsSession(isConnected && !pending, dnsLive, activeEngine, exitSession);
+  const gps = useExitGps(verifiedSession, visible && settingsOpen, language === 'fa');
+  const zoneSync = useExitTimeZone(verifiedSession, visible && settingsOpen);
   const verifiedCountry=useExitCountry(eligibleExitSession);
   const xrayFlag=()=>{
     if(source==='subscription'){
@@ -2017,7 +2025,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     {qrOutput && <XrayQrPreview language={language} data={qrOutput} onClose={() => setQrOutput(null)} layoutTheme={layoutTheme} colorScheme={colorScheme} />}
     {ocEditOpen && <AnyConnectEditor language={language} visible={ocEditOpen} onClose={() => setOcEditOpen(false)} layoutTheme={layoutTheme} colorScheme={colorScheme}
       onSaved={saved => {setOcRemembered(saved); setOcServer(saved.server); setOcUsername(saved.username); setOcSecret(''); setOcNotice(tr("اتصال ذخیره‌شده به‌روزرسانی شد."));setError('');}} />}
-    <SharedSettings debugPanel={<AvaDebugPanel debug={debug} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />} appTraffic={<XrayAppTrafficPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />} visible={visible && settingsOpen} initialSection={settingsFromUpdate?'connection':undefined} onClose={() => {setSettingsOpen(false);setSettingsFromUpdate(false);}} layoutTheme={layoutTheme} colorScheme={colorScheme} onSelectTheme={onSelectTheme} language={language} onSelectLanguage={onSelectLanguage}
+    <SharedSettings debugPanel={<AvaDebugPanel debug={debug} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />} appTraffic={<><XrayAppTrafficPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} /><LocalProxySettings language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} /></>} visible={visible && settingsOpen} initialSection={settingsFromUpdate?'connection':undefined} onClose={() => {setSettingsOpen(false);setSettingsFromUpdate(false);}} layoutTheme={layoutTheme} colorScheme={colorScheme} onSelectTheme={onSelectTheme} language={language} onSelectLanguage={onSelectLanguage}
       appearanceExtras={<><View style={styles.mapSettingDivider}>
         <View style={styles.fill}>
           <Text style={styles.settingTitle}>{tx('نقشهٔ پس‌زمینه','Map background')}</Text>
@@ -2037,8 +2045,31 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             value={exitLocation} onValueChange={changeExitLocation} trackColor={{false:palette.line,true:palette.accentSoft}} thumbColor={exitLocation?palette.accent:palette.muted}/>
         </View>
       </View>
+      {gps.available && <View style={styles.settingCard}>
+        <View style={styles.mapSetting}>
+          <View style={styles.fill}>
+            <Text style={styles.settingTitle}>{tx('هماهنگی GPS با خروجی VPN','Sync GPS with VPN exit')}</Text>
+            <Text style={[styles.small,styles.subscriptionCopy]}>{tx('برای دریافت مختصات تقریبی، IP خروجی VPN به GeoJS می‌رسد. تا زمان قطع اتصال، برنامه‌های گوشی ممکن است این موقعیت آزمایشی را ببینند.','GeoJS sees your VPN exit IP to estimate coordinates. Apps may see this mock GPS location until you disconnect.')}</Text>
+          </View>
+          <Switch testID="ava-exit-gps-toggle" accessibilityLabel={tx('هماهنگی GPS با خروجی VPN','Sync GPS with VPN exit')}
+            value={gps.enabled} onValueChange={gps.change} trackColor={{false:palette.line,true:palette.accentSoft}} thumbColor={gps.enabled?palette.accent:palette.muted}/>
+        </View>
+        {gps.enabled && <Text accessibilityLiveRegion="polite" style={[styles.small,styles.subscriptionCopy,{color:palette.ink}]}>{gps.message}</Text>}
+        {gps.enabled && gps.setup && <Pressable accessibilityRole="button" style={{paddingVertical:12}}
+          onPress={async()=>{if(!await gps.open()) Alert.alert(tx('تنظیمات اندروید را دستی باز کنید.','Open Android settings manually.'));}}>
+          <Text style={[styles.settingTitle,{color:palette.accent}]}>{tx('باز کردن تنظیمات اندروید','Open Android settings')}</Text>
+        </Pressable>}
+        {gps.enabled && gps.accuracy && gps.accuracy !== 'unsupported' && <View style={{marginTop:8}}>
+          <Text accessibilityLiveRegion="polite" style={[styles.small,styles.subscriptionCopy,{color:gps.accuracy==='off'?palette.success:palette.ink}]}>{gps.accuracyMessage}</Text>
+          <Pressable testID="ava-gps-location-accuracy" accessibilityRole="button" onPress={gps.openAccuracy} style={{paddingVertical:12}}>
+            <Text style={[styles.settingTitle,{color:palette.accent}]}>{tx('تنظیمات دقت مکان Google','Google Location Accuracy settings')}</Text>
+          </Pressable>
+        </View>}
+        {gps.saveError && <Text style={[styles.small,{color:palette.danger}]}>{tx('ذخیره یا خواندن تنظیمات GPS ناموفق بود.','Could not save or load GPS preferences.')}</Text>}
+      </View>}
+      <ExitTimeZoneCard sync={zoneSync} p={palette} fa={language==='fa'} rtl={isRtlLanguage(language)} />
+      <KillSwitchSettings p={palette} language={language} />
         <AndroidVpnSetup language={language} theme={layoutTheme} colorScheme={colorScheme} compact />
-        <LocalProxySettings language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />
         <XraySettingsPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />
         <AvaAppUpdateSettings updater={updates} palette={palette} language={language} />
     </SharedSettings>

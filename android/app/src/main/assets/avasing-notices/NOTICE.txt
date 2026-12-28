@@ -1,5 +1,5 @@
-AvaRoute Android 1.6.23 includes AvaSing, a native engine linked with sing-box v1.14.11.
+AvaRoute Android 2.1.1 includes AvaSing, a native engine linked with sing-box v1.14.11.
 Copyright notices and GPL-3.0-or-later license are included here. Original AvaRoute files retain MIT.
 Corresponding source and native build instructions are available from the release:
-https://github.com/soheil819/avaroute/releases/tag/v1.6.23
+https://github.com/soheil819/avaroute/releases/tag/v2.1.1
 No affiliation with or endorsement by sing-box developers is implied.

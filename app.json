@@ -2,12 +2,12 @@
   "expo": {
     "name": "AvaRoute",
     "slug": "avaroute",
-    "version": "1.6.22",
+    "version": "2.1.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.avatun.mobile",
-      "versionCode": 38
+      "versionCode": 43
     },
     "plugins": [
       "expo-font"

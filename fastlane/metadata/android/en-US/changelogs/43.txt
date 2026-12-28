@@ -1,0 +1,1 @@
+Optional exit GPS and experimental exit time-zone sync; Android Kill Switch; VPN-bound local proxy across full native engines. Automatic time-zone sync requires Wi-Fi and Wireless debugging.

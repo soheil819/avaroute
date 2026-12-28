@@ -30,6 +30,7 @@ class MainApplication : Application(), ReactApplication {
               add(XrayPackage())
               add(AnyConnectPackage())
               add(AndroidSetupPackage())
+              add(ExitGpsPackage())
               add(AvaEarthOrbPackage())
               add(AndroidQrPackage())
               add(AvaAppLanguagePackage())

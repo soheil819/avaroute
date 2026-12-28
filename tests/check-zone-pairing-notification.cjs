@@ -1,0 +1,12 @@
+const fs=require('node:fs');const assert=require('node:assert/strict');
+const native=fs.readFileSync('android/app/src/main/java/com/avatun/mobile/ZonePairingNotification.kt','utf8');
+const manifest=fs.readFileSync('android/app/src/main/AndroidManifest.xml','utf8');
+const card=fs.readFileSync('ExitTimeZone.tsx','utf8');
+assert(manifest.includes('android:name=".ZonePairingReceiver" android:exported="false"'));
+assert(native.includes('FLAG_ONE_SHOT')&&native.includes('FLAG_MUTABLE'));
+assert(native.includes('nonce = null')&&native.includes('SystemClock.elapsedRealtime() > expiry'));
+assert(native.includes('setAuthenticationRequired(true)')&&native.includes('VISIBILITY_SECRET')&&native.includes('setAllowGeneratedReplies(false)'));
+assert(native.includes('LocalZoneAccess.pair(c,port,parsed.groupValues[2])'));
+assert(!native.includes('Log.w("AvaExitZone",input'));
+assert(card.includes('Pair using notification')&&card.includes('Pairing dialog port'));
+console.log('Pairing notification wiring: explicit non-exported receiver, one-shot short-lived reply, local key path, private notification, manual fallback.');

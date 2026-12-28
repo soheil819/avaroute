@@ -14,6 +14,13 @@ The separate [macOS client](macos/README.md) supports Apple Silicon and Intel Ma
 
 **Android releases up to 1.6.22 use the retired signing key.** Back up or write down your subscription URLs, profiles, credentials and settings **before uninstalling** the old AvaRoute/Avaclient Android app. Uninstall the old app, download the matching APK below, install 1.6.23 and import your subscriptions again. A direct update across the signing-key change is not possible. Later releases using the new signing identity can update normally. The macOS application is unaffected.
 
+## What’s new in 2.1.1
+
+- Optional exit GPS (requires Android mock-location setup) and experimental VPN exit time-zone sync; the system clock is not changed. Automatic time-zone sync requires Wi-Fi, Wireless debugging and a verified local connection port. It cannot automatically change the time zone over cellular-only connections.
+- Optional Android Kill Switch (off by default); configured through Android's Always-on VPN and Block connections without VPN controls. Some devices cannot report the lockdown status to the app.
+- Local SOCKS5 and HTTP CONNECT settings moved to App traffic. Full non-Xray engines now support a VPN-bound local proxy on Android 11+; Just DNS is excluded. Individual remote gateways have not all been device-tested.
+- [Setup and limitations](TIMEZONE-KILL-PROXY-PREVIEW.md). Existing 1.6.23 installations can update normally.
+
 ## What’s new in 1.6.23
 
 - Independent official Hysteria 2 client engine with TLS validation, certificate pinning and Salamander.
