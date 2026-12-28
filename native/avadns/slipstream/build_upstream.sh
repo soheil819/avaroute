@@ -55,6 +55,6 @@ case "$mode" in
    ;;
  *) echo 'Unknown build mode' >&2;exit 2;;
 esac
-cp "$work/source/LICENSE" "$work/artifacts/Slipstream-LICENSE"
+cp "$here"/licenses/* "$work/artifacts/"
 (cd "$work/artifacts" && shasum -a256 * > "$work/SHA256SUMS")
 printf 'Official SlipStream %s\nPicoquic %s\nRust 1.97.1\n' "$revision" "$picoquic" > "$work/SOURCES.txt"

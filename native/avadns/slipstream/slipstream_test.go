@@ -268,6 +268,24 @@ func TestOfficialSlipstream(t *testing.T) {
 	t.Cleanup(func() { _ = command.Process.Kill(); _ = command.Wait() })
 	time.Sleep(350 * time.Millisecond)
 	protector, seen := protectFixture(t, dir, true)
+	// A different valid certificate may not replace the authorized leaf pin.
+	_, _, wrongCert := certFiles(t, t.TempDir())
+	wrongProfile := encoded(t, validFixture(wrongCert, resolver))
+	wrongCtx, wrongCancel := context.WithTimeout(context.Background(), 4*time.Second)
+	if bad, e := StartWithRuntime(wrongCtx, wrongProfile, protector, freePort(t, "tcp"), "synthetic-user-1234", "synthetic-password-very-long", client, dir); e == nil {
+		bad.Close()
+		wrongCancel()
+		t.Fatal("wrong leaf certificate accepted")
+	}
+	wrongCancel()
+	select {
+	case good := <-seen:
+		if !good {
+			t.Fatal("non-UDP descriptor protected")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("wrong-pin attempt was not protected")
+	}
 	profile := encoded(t, validFixture(certificate, resolver))
 	port := freePort(t, "tcp")
 	user, pass := "synthetic-user-1234", "synthetic-password-very-long"
