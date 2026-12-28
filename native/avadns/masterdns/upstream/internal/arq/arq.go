@@ -66,16 +66,19 @@ func (d *DummyLogger) Infof(f string, a ...any)  {}
 func (d *DummyLogger) Errorf(f string, a ...any) {}
 
 type arqDataItem struct {
-	Data            []byte
-	CreatedAt       time.Time
-	LastSentAt      time.Time
-	Dispatched      bool
-	LastNackSentAt  time.Time
-	Retries         int
-	CurrentRTO      time.Duration
-	SampleEligible  bool
-	CompressionType uint8
-	TTL             time.Duration
+	// Dequeue generation is advanced under mu by the writer. It lets the
+	// retransmission scheduler recognize a packet popped while Push returns.
+	dequeueGeneration uint64
+	Data              []byte
+	CreatedAt         time.Time
+	LastSentAt        time.Time
+	Dispatched        bool
+	LastNackSentAt    time.Time
+	Retries           int
+	CurrentRTO        time.Duration
+	SampleEligible    bool
+	CompressionType   uint8
+	TTL               time.Duration
 }
 
 type arqControlItem struct {
@@ -103,9 +106,11 @@ type adaptiveRTOState struct {
 }
 
 type rtxJob struct {
-	sn              uint16
-	data            []byte
-	compressionType uint8
+	item              *arqDataItem
+	dequeueGeneration uint64
+	sn                uint16
+	data              []byte
+	compressionType   uint8
 }
 type rxPayload struct {
 	sn   uint16
@@ -740,6 +745,7 @@ func (a *ARQ) NoteTXPacketDequeued(packetType uint8, sequenceNum uint16, fragmen
 	switch packetType {
 	case Enums.PACKET_STREAM_DATA, Enums.PACKET_STREAM_RESEND:
 		if info, exists := a.sndBuf[sequenceNum]; exists {
+			info.dequeueGeneration++
 			info.LastSentAt = now
 			info.Dispatched = true
 		}
@@ -2375,9 +2381,11 @@ func (a *ARQ) checkRetransmits() {
 		}
 
 		jobs = append(jobs, rtxJob{
-			sn:              sn,
-			data:            info.Data,
-			compressionType: info.CompressionType,
+			item:              info,
+			dequeueGeneration: info.dequeueGeneration,
+			sn:                sn,
+			data:              info.Data,
+			compressionType:   info.CompressionType,
 		})
 	}
 	a.mu.RUnlock()
@@ -2413,10 +2421,15 @@ func (a *ARQ) checkRetransmits() {
 
 		a.mu.Lock()
 		info, exists := a.sndBuf[j.sn]
-		if exists {
+		if exists && info == j.item {
 			dataFloor := a.currentDataBaseRTO()
-			info.LastSentAt = now
-			info.Dispatched = false
+			if info.dequeueGeneration == j.dequeueGeneration {
+				// Still queued: wait for the real dequeue to start the timer.
+				info.LastSentAt = now
+				info.Dispatched = false
+			}
+			// Otherwise a writer already started the timer; preserve it.
+
 			info.Retries++
 			info.SampleEligible = false
 			grownRTO := time.Duration(float64(info.CurrentRTO) * dataRetransmitRTOGrowthFactor)

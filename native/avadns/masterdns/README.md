@@ -57,6 +57,12 @@ Profile data is in memory only, never written to disk:
   associate to loopback and its control peer; close relay on TCP control
   teardown/cancellation; wait for cache-miss DNS replies over the core instead
   of discarding the initial association. This is DNS-only, no direct fallback.
+- `internal/arq/arq.go`: preserve the writer's actual packet-dequeue
+  generation across retransmission enqueue; a lost retry cannot become
+  permanently unsendable.
+- `internal/client/dispatcher.go`: use the selected queue ID instead of a
+  stale stream reference when preferring an orphan reset over a keepalive.
+  Both defects have independently authored deterministic regression tests.
 - `avaroutebridge/`: AvaRoute-owned strict profile, in-memory configuration,
   protected lifecycle, and integration tests.
 - No upstream crypto or server target-validation rules weakened.

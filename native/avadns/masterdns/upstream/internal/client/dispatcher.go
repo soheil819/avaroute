@@ -215,6 +215,14 @@ func (c *Client) asyncStreamDispatcher(ctx context.Context) {
 
 		var item *clientStreamTXPacket
 		var ok bool
+		// The selected queue ID is authoritative. When skipping a stream-0
+		// ping, a prior cached stream pointer may survive selection of an
+		// orphan reset. Never dequeue from the stale stream reference.
+		if selectedID == -1 {
+			selected = nil
+		} else if selected == nil || int32(selected.StreamID) != selectedID {
+			continue
+		}
 		if selected != nil {
 			item, _, ok = selected.PopNextTXPacket()
 			if !ok || item == nil {
