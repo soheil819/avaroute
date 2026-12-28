@@ -33,9 +33,11 @@ fi
 tmp=$(mktemp -d "$module/avadns-jni-XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 sed -e "s|__ENGINE_IMPORT__|$import|" -e "s|__ENGINE_START__|$start|" "$root/native/avadns/jni/android.go.tmpl" > "$tmp/android.go"
-sed -e "s|__FAMILY__|$family|" "$root/native/avadns/jni/android.c.tmpl" > "$tmp/android.c"
+version=1
+if [[ "$family" == cottendns ]]; then version=2; fi
+sed -e "s|__FAMILY__|$family|" -e "s|__CORE_VERSION__|$version|" "$root/native/avadns/jni/android.c.tmpl" > "$tmp/android.c"
 mkdir -p "$(dirname "$output")"
 (cd "$module" && CC="$cc" CGO_ENABLED=1 GOOS=android GOARCH="$garch" go build -mod=readonly -buildmode=c-shared -trimpath -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$output" "./$(basename "$tmp")")
-"$tool/bin/llvm-strings" "$output" | grep -F "avadns/$family/1"
+"$tool/bin/llvm-strings" "$output" | grep -F "avadns/$family/$version"
 "$tool/bin/llvm-readelf" -h -d -l "$output" | grep -E 'Machine:|NEEDED|SONAME|LOAD'
 shasum -a 256 "$output"

@@ -5,7 +5,7 @@
 #include "_cgo_export.h"
 #define API(fn) Java_com_avatun_mobile_AvaDnsNative_##fn
 JNIEXPORT jstring JNICALL API(nativeVersion)(JNIEnv *e,jobject o) {
-    return (*e)->NewStringUTF(e,"avadns/__FAMILY__/1");
+    return (*e)->NewStringUTF(e,"avadns/__FAMILY__/__CORE_VERSION__");
 }
 JNIEXPORT jlong JNICALL API(nativeStart)(JNIEnv *e,jobject o,jbyteArray data,jstring path,
     jint port,jstring user,jstring pass,jstring executable,jstring privateDir) {

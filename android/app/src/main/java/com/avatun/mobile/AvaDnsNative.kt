@@ -31,6 +31,7 @@ internal object AvaDnsSupport {
     }
     fun available(kind: String): Boolean = family(kind) in installed
     fun availableFamily(family: String): Boolean = family in installed
+    fun marker(family: String): String = "avadns/$family/" + if (family == "cottendns") "2" else "1"
     fun serviceClass(kind: String): Class<out Service> = when (family(kind)) {
         "dnstun" -> AvaDnstunCoreService::class.java
         "slipstream" -> AvaSlipstreamCoreService::class.java
@@ -50,7 +51,7 @@ internal object AvaDnsNative {
         if (!AvaDnsSupport.availableFamily(family)) return false
         return runCatching {
             System.loadLibrary("avadns_$family")
-            check(nativeVersion() == "avadns/$family/1")
+            check(nativeVersion() == AvaDnsSupport.marker(family))
             loaded = family
             true
         }.getOrDefault(false)
