@@ -68,5 +68,5 @@ ANDROID_NDK_HOME=/path/to/ndk/27.1.12297006 \
 ```
 
 The root integration packages the Android executable and licenses alongside the
-separate Go worker. Do not select the protocol until the pinned native executable
+separate Go worker. Android artifacts are written to `artifacts/<ABI>/libslipstream_client.so`. ARM64 has been built and ELF-verified from this pinned source; `android-armv7`, `android-x86`, and `android-x86_64` build mappings are provided, but the other three ABIs have not been built or tested. Install their Rust std targets (`armv7-linux-androideabi`, `i686-linux-android`, `x86_64-linux-android`) and build separately, not concurrently. Do not select the protocol until the pinned native executable
 and worker are present. Android phone/real backend verification is separate.

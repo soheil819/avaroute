@@ -3,7 +3,7 @@
 # listener and VpnService socket-protection patch. No app installation.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-mode=${1:?host or android-arm64 required}
+mode=${1:?host or android-arm64/armv7/x86/x86_64 required}
 work=$(mkdir -p "${2:?isolated output directory required}" && cd "$2" && pwd)
 revision=7de506b222c83ae97a19a618e33fe26899af1bd5
 picoquic=d4a865c54929cfeb2a61902a0340b8758ad5492e
@@ -37,24 +37,34 @@ case "$mode" in
    cp "$work/target/debug/slipstream-client" "$work/artifacts/slipstream-client"
    cp "$work/target/debug/slipstream-server" "$work/artifacts/slipstream-server"
    ;;
- android-arm64)
+ android-arm64|android-armv7|android-x86|android-x86_64)
    : "${ANDROID_NDK_HOME:?Android NDK 27.1.12297006 path required}"
    case "$(uname -s)" in Darwin) host=darwin-x86_64;; Linux) host=linux-x86_64;; *) exit 2;; esac
    ndk="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin"
-   export ANDROID_ABI=arm64-v8a ANDROID_PLATFORM=android-24 PICOQUIC_BUILD_DIR="$work/picoquic-android-arm64"
-   export AVA_SLIPSTREAM_ANDROID_CC="$ndk/aarch64-linux-android24-clang"
-   export CC_aarch64_linux_android="$AVA_SLIPSTREAM_ANDROID_CC" AR_aarch64_linux_android="$ndk/llvm-ar" RANLIB_aarch64_linux_android="$ndk/llvm-ranlib"
-   export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$AVA_SLIPSTREAM_ANDROID_CC"
-   export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS='-C link-arg=-Wl,-z,max-page-size=16384'
+   case "$mode" in
+     android-arm64) abi=arm64-v8a; target=aarch64-linux-android; clang=aarch64-linux-android; machine=AArch64; interpreter=/system/bin/linker64;;
+     android-armv7) abi=armeabi-v7a; target=armv7-linux-androideabi; clang=armv7a-linux-androideabi; machine=ARM; interpreter=/system/bin/linker;;
+     android-x86) abi=x86; target=i686-linux-android; clang=i686-linux-android; machine='Intel 80386'; interpreter=/system/bin/linker;;
+     android-x86_64) abi=x86_64; target=x86_64-linux-android; clang=x86_64-linux-android; machine='X86-64'; interpreter=/system/bin/linker64;;
+   esac
+   target_env=$(printf %s "$target" | tr '-' '_'); cargo_env=$(printf %s "$target_env" | tr '[:lower:]' '[:upper:]')
+   export ANDROID_ABI="$abi" ANDROID_PLATFORM=android-24 PICOQUIC_BUILD_DIR="$work/picoquic-$abi"
+   export AVA_SLIPSTREAM_ANDROID_CC="$ndk/${clang}24-clang"
+   test -x "$AVA_SLIPSTREAM_ANDROID_CC"
+   export "CC_${target_env}=$AVA_SLIPSTREAM_ANDROID_CC" "AR_${target_env}=$ndk/llvm-ar" "RANLIB_${target_env}=$ndk/llvm-ranlib"
+   export "CARGO_TARGET_${cargo_env}_LINKER=$AVA_SLIPSTREAM_ANDROID_CC"
+   export "CARGO_TARGET_${cargo_env}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
    export CARGO_PROFILE_RELEASE_LTO=thin
-   cargo +1.97.1 build --release --locked --target aarch64-linux-android -p slipstream-client --features openssl-vendored,picoquic-minimal-build
-   cp "$work/target/aarch64-linux-android/release/slipstream-client" "$work/artifacts/libslipstream_client.so"
-   chmod 755 "$work/artifacts/libslipstream_client.so"
-   "$ndk/llvm-readelf" -h "$work/artifacts/libslipstream_client.so" | grep -q AArch64
-   "$ndk/llvm-readelf" -l "$work/artifacts/libslipstream_client.so" | grep -q /system/bin/linker64
+   cargo +1.97.1 build --release --locked --target "$target" -p slipstream-client --features openssl-vendored,picoquic-minimal-build
+   mkdir -p "$work/artifacts/$abi"
+   artifact="$work/artifacts/$abi/libslipstream_client.so"
+   cp "$work/target/$target/release/slipstream-client" "$artifact"
+   chmod 755 "$artifact"
+   "$ndk/llvm-readelf" -h "$artifact" | grep -q "Machine:.*$machine"
+   "$ndk/llvm-readelf" -l "$artifact" | grep -Fq "Requesting program interpreter: $interpreter]"
    ;;
  *) echo 'Unknown build mode' >&2;exit 2;;
 esac
 cp "$here"/licenses/* "$work/artifacts/"
-(cd "$work/artifacts" && shasum -a256 * > "$work/SHA256SUMS")
+(cd "$work/artifacts" && find . -type f -print | sort | while IFS= read -r artifact; do shasum -a256 "$artifact"; done > "$work/SHA256SUMS")
 printf 'Official SlipStream %s\nPicoquic %s\nRust 1.97.1\n' "$revision" "$picoquic" > "$work/SOURCES.txt"
