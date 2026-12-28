@@ -1,0 +1,60 @@
+# Rebecca / rb-panel subscription contract for DNS carriers
+
+AvaRoute accepts the same supported DNS profile as an individual link, a line
+of a text/base64 subscription, and the canonical share list negotiated from a
+Rebecca/rb HTTPS `/info` response. The backend need not output an Xray JSON
+outbound for these transports: they have their own native clients. Unknown
+or missing fields must not be manufactured. A profile requires a running
+matching server and actual delegation/resolver reachability.
+
+## Recommended canonical encoding
+
+Emit one `dnst://<base64url-without-padding>` line per profile, where the bytes
+are UTF-8 JSON with these fields:
+
+```json
+{
+  "tag": "DNS tunnel profile",
+  "transport": {
+    "type": "dnstt",
+    "domain": "tunnel.example.test",
+    "pubkey": "<actual 32-byte server public key in 64 hexadecimal characters>"
+  },
+  "backend": { "type": "socks" },
+  "resolvers": ["192.0.2.53:53"]
+}
+```
+
+The example is intentionally not an operational profile. Replace its domain,
+server key and resolver with the real matching values; never publish example
+credentials on a live subscription. Optional upstream SOCKS credentials must
+be supplied as a paired `user` and `password` only where that backend is used.
+The `resolvers` field may be empty only to explicitly use the verified current
+physical network's DNS servers. There is no public resolver fallback.
+
+| Type | Required transport-specific fields | Supported backend |
+|---|---|---|
+| `dnstt` | `pubkey` = real 64-hex Noise public key; TXT framing | SOCKS |
+| `vaydns` | `pubkey` = real 64-hex Noise public key; optional `record_type`, `dnstt_compat` | SOCKS |
+| `slipstream` | `cert` = actual server certificate in PEM or base64 DER; optional `congestion_control`, `keep_alive_interval`, `authoritative` | SOCKS |
+| `masterdns`, `stormdns` | `mkey` = configured server key; `encryption`: numeric 3, 4 or 5 (authenticated AES-GCM) | Native SOCKS, omit backend credentials |
+| `cottendns` | `mkey` = configured server key; `encryption`: numeric 3, 4 or 5; supported legacy options only | Native SOCKS, omit backend credentials |
+| `soar` | `pubkey` = real 32-byte base64 Ed25519 public key; optional supported `soar` parameters | Native SOCKS, omit backend credentials |
+
+All require the true DNS tunnel domain. MasterDNS/StormDNS/CottenDNS may use
+comma-separated matching domains as permitted by the native schema. DNSTT and
+VayDNS also support explicit verified `https://resolver.example/dns-query`
+and `tls://resolver.example:853` resolver endpoints; the app resolves the
+authority on the verified physical network and keeps TLS name verification.
+Never export app-internal fields such as `resolver_ips`, `system_resolvers`,
+listener addresses, FD paths, filesystem paths or executables.
+
+The strict app parser accepts supported existing readable `dnst://` and
+SlipNet/WhiteDNS variants as documented by the import tests. Prefer the
+canonical envelope above for new rb-panel output. No license to downgrade
+encryption or certificate verification is implied by a subscription.
+
+Tests cover standalone/canonical parsing and a synthetic actual HTTPS Rebecca
+feed, including supplementary DNS rows in a same-sized negotiated feed.
+The current production rb test subscription has not supplied real profiles
+for these six families, so live backend compatibility remains unverified.
