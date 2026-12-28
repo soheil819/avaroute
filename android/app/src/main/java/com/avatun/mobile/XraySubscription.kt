@@ -587,16 +587,29 @@ internal object XraySubscription {
             if (e.code != "E_SUB_EMPTY" && e.code != "E_SUB_FORMAT") throw e
             emptyList()
         }
+        // Rebecca/rb-panel offers H3 first even on networks which cannot carry
+        // QUIC. The owner selected H2 for this recognized subscription family
+        // only; leave standalone links, generic JSON and other panels unchanged.
+        val compatibleBase = base.map { row ->
+            if (row.kind != "MASQUE" || row.profile?.startsWith(JSON_PREFIX) != true) row
+            else row.copy(profile = runCatching {
+                val outbound = MasqueProfile.project(JSONObject(row.profile.removePrefix(JSON_PREFIX)))
+                outbound.getJSONObject("streamSettings").getJSONObject("tlsSettings")
+                    .put("alpn", JSONArray().put("h2"))
+                (JSON_PREFIX + MasqueProfile.project(outbound).toString())
+                    .takeIf { it.length <= XrayIpc.MAX_CONFIG }
+            }.getOrNull())
+        }
         // The raw Rebecca share supports Xray WireGuard while /info supplies a native profile.
         // Keep those separate; deduplicate only identical same-engine configurations.
-        val seen = base.mapNotNull { row ->
+        val seen = compatibleBase.mapNotNull { row ->
             row.nativeConfig?.let { row.kind to it }
         }.toMutableSet()
         val additions = native.map(::nativeRow).filter { row ->
             row.nativeConfig?.let { seen.add(row.kind to it) } ?: true
         }
-        if (base.size + additions.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
-        return (base + additions).ifEmpty { null }
+        if (compatibleBase.size + additions.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
+        return (compatibleBase + additions).ifEmpty { null }
     }
 
     private fun rebeccaPinnedProfiles(json: String): Map<Hysteria2Profile.PinnedIdentity, String> {

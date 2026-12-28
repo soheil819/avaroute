@@ -65,6 +65,7 @@ import com.avatun.mobile.XraySubscription;
 public class MixedCheck {
   static String path="/sub/synthetic";
   static final String rebecca="/sub/rebecca-test-00001";
+  static final String rebeccaMas="masque://fixture:synthetic@node.example.test:8443?security=tls&sni=front.example.test&alpn=h3%2Ch2#MAS";
   static final String rebeccaPin="ab".repeat(32);
   static final String rebeccaHy="hysteria2://fixture@server.example.test:8443/?sni=front.example.test&obfs=salamander&obfs-password=synthetic&insecure=1&pinSHA256="+rebeccaPin+"#Pinned";
   static final String wgUri="wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@vpn.example.test:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.77.0.2%2F32&allowedips=0.0.0.0%2F0#Rebecca%20WG";
@@ -98,15 +99,23 @@ public class MixedCheck {
       e.getResponseHeaders().set("Location",route.equals("/cross-host")
         ? base.replace("127.0.0.1","localhost")+path : base.replace("https:","http:")+path);
       send(e,302,"");
+    }else if(route.equals(rebecca+"-masquejson")){
+      send(e,200,"""
+       [{"outbounds":[{"protocol":"masque","settings":{"address":"node.example.test","port":8443},"streamSettings":{"network":"masque","security":"tls","masqueSettings":{"user":"fixture","pass":"synthetic"},"tlsSettings":{"serverName":"front.example.test","alpn":["h3","h2"],"show":false}}}]}]
+       """);
+    }else if(route.equals(rebecca+"-masquejson/info")){
+      send(e,200,"""
+       {"user":{},"openvpn":{"profiles":[]},"wireguard":{"profiles":[]},"ikev2":[],"l2tp":[],"anyconnect":[]}
+       """);
     }else if(route.equals(rebecca+"-json")){
       send(e,200,"[]");
     }else if(route.equals(rebecca+"-json/info")){
       var doc=new org.json.JSONObject("{\"user\":{},\"openvpn\":{\"profiles\":[]},\"wireguard\":{\"profiles\":[]},\"ikev2\":[],\"l2tp\":[],\"anyconnect\":[]}");
-      doc.getJSONObject("user").put("links",new org.json.JSONArray(List.of("vless://fixture@server.example.test:443#VPN","mierus://fixture:@vpn.example.test:443?transport=TCP#Mieru","tt://vpn.example.test:443#TT","sudoku://vpn.example.test:443?ascii=prefer_entropy#Sudoku","stunnel+tls://vpn.example.test:443?sni=vpn.example.test&target=127.0.0.1%3A48469#Stunnel","wss://vpn.example.test:443?prefix=fixture&target=127.0.0.1%3A48468#WSTunnel")));
+      doc.getJSONObject("user").put("links",new org.json.JSONArray(List.of("vless://fixture@server.example.test:443#VPN","mierus://fixture:@vpn.example.test:443?transport=TCP#Mieru","tt://vpn.example.test:443#TT","sudoku://vpn.example.test:443?ascii=prefer_entropy#Sudoku","stunnel+tls://vpn.example.test:443?sni=vpn.example.test&target=127.0.0.1%3A48469#Stunnel","wss://vpn.example.test:443?prefix=fixture&target=127.0.0.1%3A48468#WSTunnel",rebeccaMas)));
       send(e,200,doc.toString());
     }else if(route.equals(rebecca)){
       e.getResponseHeaders().set("Subscription-Userinfo","total=100");
-      send(e,200,data64(String.join("\n",wgUri,"vless://fixture@server.example.test:443#VPN","masque://fixture@server.example.test:443#MAS",
+      send(e,200,data64(String.join("\n",wgUri,"vless://fixture@server.example.test:443#VPN",rebeccaMas,
         rebeccaHy,rebeccaHy.replace(rebeccaPin,"bc".repeat(32)).replace("#Pinned","#Wrong%20pin"))));
     }else if(route.equals(rebecca+"/v2ray-json")){
       send(e,200,"""
@@ -296,12 +305,18 @@ public class MixedCheck {
         need(XraySubscription.INSTANCE.parse(exportedMas.toString()).get(0).getProfile()==null,"Diagnostic field must be explicit false boolean");
       }
       System.out.println("MASQUE subscription, direct link projection, certificate pin and guard tests passed");
+      var rbMasJson=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca+"-masquejson")).getRows();
+      need(rbMasJson.size()==1&&rbMasJson.get(0).getProfile()!=null,"Rebecca full Xray JSON MASQUE imports");
+      var rbMasJsonOut=new org.json.JSONObject(rbMasJson.get(0).getProfile().substring("ava-outbound:".length()));
+      need(rbMasJsonOut.getJSONObject("streamSettings").getJSONObject("tlsSettings").getJSONArray("alpn").toString().equals("[\"h2\"]"),"Rebecca full JSON MASQUE also forced to H2");
       var rbJson=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca+"-json")).getRows();
-      need(rbJson.stream().map(XraySubscription.Row::getKind).toList().equals(List.of("VLESS","MIERU","TRUSTTUNNEL","SUDOKU","STUNNEL+TLS","WSTUNNEL")),"Rebecca JSON negotiation uses canonical info link feed");
+      need(rbJson.stream().map(XraySubscription.Row::getKind).toList().equals(List.of("VLESS","MIERU","TRUSTTUNNEL","SUDOKU","STUNNEL+TLS","WSTUNNEL","MASQUE")),"Rebecca JSON negotiation uses canonical info link feed");
       need(rbJson.subList(1,4).stream().allMatch(row->row.getProfile()==null),"No credentials fabricated for incomplete canonical links");
       var stunnel=rbJson.get(4).getProfile();
       need(stunnel!=null&&stunnel.contains("inner=socks5")&&!stunnel.contains("127.0.0.1"),"Verified Rebecca wrapper keeps only remote TLS/SOCKS endpoint");
       need(rbJson.get(5).getProfile()==null,"WSTunnel engine not initialized in host importer fixture, never a generic WebSocket proxy");
+      var canonicalMasOut=new org.json.JSONObject(rbJson.get(6).getProfile().substring("ava-outbound:".length()));
+      need(canonicalMasOut.getJSONObject("streamSettings").getJSONObject("tlsSettings").getJSONArray("alpn").toString().equals("[\"h2\"]"),"Canonical Rebecca /info MASQUE share also forced to H2");
       var genericStunnel="stunnel+tls://vpn.example.test:443?sni=vpn.example.test&target=127.0.0.1%3A48469#Stunnel";
       need(XraySubscription.INSTANCE.parse(genericStunnel).get(0).getProfile()==null&&!XraySubscription.INSTANCE.isShareLink(genericStunnel),"Legacy wrapper requires verified Rebecca context");
       need(XraySubscription.INSTANCE.isShareLink(stunnel)&&stunnel.equals(XraySubscription.INSTANCE.parse(stunnel).get(0).getProfile()),"Explicit standalone SOCKS5/TLS profile roundtrips");
@@ -310,7 +325,13 @@ public class MixedCheck {
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
       need(rbRows.stream().map(XraySubscription.Row::getKind).toList().equals(
         List.of("WIREGUARD_XRAY","VLESS","MASQUE","HYSTERIA2","HYSTERIA2","WireGuard","IKEv2","OpenConnect","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","L2TP/IPsec","OpenVPN UDP","OpenVPN")),"Rebecca both WireGuard engines and other feeds: "+rbRows.stream().map(XraySubscription.Row::getKind).toList());
-      need(rbRows.get(2).getProfile()==null&&rbRows.subList(9,13).stream().allMatch(r->r.getNativeConfig()==null)&&!rbRows.get(12).getName().contains("secret"),"Unavailable protocols are metadata only");
+      need(rbRows.get(2).getProfile()!=null&&rbRows.subList(9,13).stream().allMatch(r->r.getNativeConfig()==null)&&!rbRows.get(12).getName().contains("secret"),"Unavailable protocols are metadata only");
+      var rebeccaMasOut=new org.json.JSONObject(rbRows.get(2).getProfile().substring("ava-outbound:".length()));
+      var rebeccaMasTls=rebeccaMasOut.getJSONObject("streamSettings").getJSONObject("tlsSettings");
+      need(rebeccaMasTls.getJSONArray("alpn").length()==1&&rebeccaMasTls.getJSONArray("alpn").getString(0).equals("h2")&&
+        !rebeccaMasTls.getBoolean("allowInsecure")&&rebeccaMasTls.getString("serverName").equals("front.example.test"),"Only recognized Rebecca MASQUE is forced to verified H2");
+      var standaloneMasOut=new org.json.JSONObject(XraySubscription.INSTANCE.parse(rebeccaMas).get(0).getProfile().substring("ava-outbound:".length()));
+      need(standaloneMasOut.getJSONObject("streamSettings").getJSONObject("tlsSettings").getJSONArray("alpn").getString(0).equals("h3"),"Standalone MASQUE retains supplied H3 preference");
       need(rbRows.get(3).getProfile()!=null&&rbRows.get(3).getProfile().contains(rebeccaPin)&&
         rbRows.get(3).getProfile().contains("\"allowInsecure\":false"),"Panel Xray export supplies matched certificate pin");
       need(rbRows.get(4).getProfile()==null,"Different raw pin is not matched");
