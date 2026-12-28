@@ -645,6 +645,11 @@ internal object XraySubscription {
 
     private fun parseWith(body: String, rebeccaWireGuard: Boolean = false, trustedRebeccaLinks: Set<String> = emptySet(), substitute: (String) -> String?): List<Row> {
         fun projected(line: String, i: Int): Row? {
+            if (WstunnelProfile.isLink(line)) {
+                val name = shareLinkName(line,Uri.parse(line),"WSTUNNEL") ?: "WSTunnel $i"
+                val safe = WstunnelProfile.canonical(line)?.takeIf { AvaSingSupport.available() }
+                return Row(name,"WSTUNNEL",safe)
+            }
             if (StunnelProfile.isLink(line)) {
                 val name = shareLinkName(line,Uri.parse(line),"STUNNEL+TLS") ?: "Stunnel $i"
                 return Row(name,"STUNNEL+TLS",StunnelProfile.canonical(line,line in trustedRebeccaLinks))

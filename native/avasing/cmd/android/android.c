@@ -6,9 +6,9 @@
 #define API(fn) Java_com_avatun_mobile_AvaSingNative_##fn
 JNIEXPORT jstring JNICALL API(nativeVersion)(JNIEnv *e,jobject o) {
 #ifdef AVA_NAIVE
- return (*e)->NewStringUTF(e,"avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36-naive");
+ return (*e)->NewStringUTF(e,"avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36-wstunnel/11.1.0-naive");
 #else
- return (*e)->NewStringUTF(e,"avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36");
+ return (*e)->NewStringUTF(e,"avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36-wstunnel/11.1.0");
 #endif
 }
 JNIEXPORT jlong JNICALL API(nativeStart)(JNIEnv *e,jobject o,jbyteArray data,jstring path,jint port,jstring user,jstring pass){

@@ -469,7 +469,7 @@ open class XrayVpnService : VpnService() {
                 .put("policy", JSONObject().put("system", JSONObject()
                     .put("statsInboundUplink", true).put("statsInboundDownlink", true)))
             options.routing.apply(core, outbounds)
-            if (profile?.let(StunnelProfile::isLink) == true)
+            if (profile?.let(StunnelProfile::isLink) == true || sing?.kind == "wstunnel")
                 StunnelProfile.applyTcpOnly(core, outbounds, options.dns)
             invoke("runXray", JSONObject().put("xrayJson", core.toString()))
             check(!revoked)

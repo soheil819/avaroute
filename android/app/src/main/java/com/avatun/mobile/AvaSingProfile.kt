@@ -8,7 +8,7 @@ import java.util.UUID
 
 /** Parse the exact Rebecca share-link contract. Never accept arbitrary sing-box JSON. */
 internal object AvaSingProfile {
-    private val kinds = setOf("anytls", "tuic", "shadowtls", "mieru", "mierus", "naive+https", "naive+quic", "tt", "trusttunnel", "sq", "shadowquic", "sudoku")
+    private val kinds = setOf("anytls", "tuic", "shadowtls", "mieru", "mierus", "naive+https", "naive+quic", "tt", "trusttunnel", "sq", "shadowquic", "sudoku", "wss")
     private val hostPattern = Regex("^[A-Za-z0-9.:-]{1,253}$")
     private val cipherMethods = setOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305")
     private val fingerprints = setOf("chrome","firefox","safari","edge","ios","android","random","randomized","chrome_pq")
@@ -42,6 +42,7 @@ internal object AvaSingProfile {
     }
     fun parse(link: String): Profile? = runCatching {
         require(link.length in 10..32768 && link.none(Char::isWhitespace) && isLink(link))
+        if(WstunnelProfile.isLink(link))return@runCatching WstunnelProfile.profile(link)?:error("WSTunnel contract")
         // Official Sudoku short links encode a compact JSON record in base64url.
         // Rebecca additionally exports URL-style links; both require a supplied key.
         if(link.startsWith("sudoku://",true) && '@' !in link && '?' !in link && ':' !in link.substringAfter("://").substringBefore('#')) {

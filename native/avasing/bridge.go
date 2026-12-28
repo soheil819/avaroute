@@ -52,6 +52,7 @@ func RegistryContext(ctx context.Context) context.Context {
 	registerTrustTunnel(out)
 	registerShadowQuic(out)
 	registerSudoku(out)
+	registerWstunnel(out)
 	shadowtls.RegisterOutbound(out)
 	shadowsocks.RegisterOutbound(out)
 	dnsRegistry := dns.NewTransportRegistry()
@@ -70,7 +71,7 @@ func Start(outboundJSON string, protectPath string, port int, username, password
 	for i, e := range entries {
 		t, _ := e["type"].(string)
 		tag, _ := e["tag"].(string)
-		if i == 0 && (tag != "proxy" || (t != "anytls" && t != "tuic" && t != "shadowsocks" && t != "mieru" && t != "naive" && t != "trusttunnel" && t != "shadowquic" && t != "sudoku")) {
+		if i == 0 && (tag != "proxy" || (t != "anytls" && t != "tuic" && t != "shadowsocks" && t != "mieru" && t != "naive" && t != "trusttunnel" && t != "shadowquic" && t != "sudoku" && t != "wstunnel")) {
 			return nil, errors.New("invalid final outbound")
 		}
 		if i == 1 && (t != "shadowtls" || tag != "carrier") {

@@ -86,7 +86,7 @@ export function selectSubscriptionDefault<Row extends SubscriptionSelectionRow>(
 
   rows.forEach((row, index) => {
     if (legacyL2tpKind(row.kind) && (row.kind!=='L2TP/IPsec'||row.profile)) return;
-    if (wrapperSubscriptionKind(row.kind) && !(row.kind==='STUNNEL+TLS' && /^stunnel\+tls:\/\//i.test(row.profile ?? ''))) return;
+    if (wrapperSubscriptionKind(row.kind) && !((row.kind==='STUNNEL+TLS' && /^stunnel\+tls:\/\//i.test(row.profile ?? '')) || (row.kind==='WSTUNNEL' && /^wss:\/\//i.test(row.profile ?? '')))) return;
     const nativeEngine = subscriptionNativeEngine(row);
     const engine = nativeEngine
       ? capabilities[nativeEngine] && parseSubscriptionNativeArgs(row) ? nativeEngine : null

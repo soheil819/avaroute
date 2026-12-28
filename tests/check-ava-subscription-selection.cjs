@@ -102,3 +102,7 @@ for(const kind of wrapperKinds) {
 const stunnel={kind:'STUNNEL+TLS',name:'Stunnel TCP',profile:'stunnel+tls://server.example.test:443?sni=server.example.test&inner=socks5'};
 assert.equal(choose([stunnel],cap).engine,'xray');
 assert.equal(choose([stunnel],{xray:false}),null);
+
+const wstunnel={kind:'WSTUNNEL',name:'WSTunnel TCP',profile:'wss://server.example.test:443?prefix=fixture&target=127.0.0.1%3A48468&inner=socks5'};
+assert.equal(choose([wstunnel],cap).engine,'xray');
+assert.equal(choose([wstunnel],{xray:false}),null);

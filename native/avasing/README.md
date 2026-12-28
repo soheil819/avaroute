@@ -2,10 +2,11 @@
 
 A separate native library and Android worker process using sing-box v1.14.11.
 The current registry supports AnyTLS, TUIC, ShadowTLS with a Shadowsocks
-carrier, Mieru (official v3.41.0), TrustTunnel, ShadowQUIC and Sudoku.
+carrier, Mieru (official v3.41.0), TrustTunnel, ShadowQUIC, Sudoku and
+WSTunnel (erebe v11.1.0, TLS / TCP / remote SOCKS5).
 NaiveProxy registration requires the separate `with_naive_outbound` build
-with Cronet; it is not enabled in the ordinary Android lab build. WSTunnel
-and Stunnel are not AvaSing protocols. Complete credentials and validated
+with Cronet; it is not enabled in the ordinary Android lab build. Stunnel
+uses Xray directly, not AvaSing. Complete credentials and validated
 transport settings are required; imported profile visibility does not imply
 engine availability. The original AvaRoute Xray TUN still handles VPN
 consent, application routing and traffic counters. Xray's selected outbound
@@ -35,3 +36,9 @@ Original AvaRoute source files retain their MIT license. The Android combined di
 
 Tests use synthetic TLS/AnyTLS, TUIC, chained ShadowTLS, and official Mieru TCP/UDP-underlay server fixtures;
 successful loopback round trips do not prove a production gateway is reachable.
+
+The WSTunnel fixture also runs the verified official erebe v11.1.0 binary,
+using its default unmasked **TLS-only** WebSocket route descriptor and fixed
+remote SOCKS5 bridge. Set `AVA_WSTUNNEL_SERVER` to that pinned upstream
+executable for `go test -tags 'with_quic,with_utls' -run TestWstunnel`.
+Its DNS is sent through tunneled TCP by Xray, and all other UDP is blocked.

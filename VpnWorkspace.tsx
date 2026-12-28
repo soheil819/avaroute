@@ -175,7 +175,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy','STUNNEL+TLS':'Stunnel TLS · TCP',STUNNEL:'Stunnel TLS',STEALTH:'Stealth',SOFTETHER:'SoftEther',WS:'WSTunnel (WS)',WSS:'WSTunnel (WSS)',WSTUNNEL:'WSTunnel'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy','STUNNEL+TLS':'Stunnel TLS · TCP',STUNNEL:'Stunnel TLS',STEALTH:'Stealth',SOFTETHER:'SoftEther',WS:'WSTunnel (WS)',WSS:'WSTunnel (WSS)',WSTUNNEL:'WSTunnel TLS · TCP'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {
@@ -1287,11 +1287,11 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const inFlight = checking || pending || loadingSub || testing || probeBulk.running || savedBusy || qrBusy;
   const liveConnection = dnsLive || !!activeEngine || !!recentlySubmitted.current;
   const quickKind=classifyQuickImport(quickInput);
-  const wrapperReason=(row:SubscriptionRow)=>row.kind==='STUNNEL+TLS'&&!!row.profile
+  const wrapperReason=(row:SubscriptionRow)=>['STUNNEL+TLS','WSTUNNEL'].includes(row.kind)&&!!row.profile
     ?tx('فقط TCP؛ DNS از طریق اتصال TCP؛ UDP مسدود است.','TCP only; DNS through TCP; other UDP blocked.')
     :wrapperSubscriptionKind(row.kind)
       ?['WS','WSS','WSTUNNEL'].includes(row.kind.toUpperCase())
-        ?tx('هسته WSTunnel هنوز موجود نیست؛ مقصد داخلی سرور است.','WSTunnel engine unavailable; target is server-side.')
+        ?tx('نیاز به WSTunnel TLS و پل SOCKS5 معتبر؛ مقصد داخلی سرور است.','Requires WSTunnel TLS with a valid server-side SOCKS5 bridge.')
         :tx('نیاز به پروفایل TLS/SOCKS5 معتبر با پروتکل داخلی مشخص.','Requires verified TLS/SOCKS5 with explicit inner protocol.')
       :undefined;
   const profileSubtitle=(row:SubscriptionRow)=>subscriptionConfigLabel(row)||tx('کانفیگ بدون نام','Unnamed configuration');

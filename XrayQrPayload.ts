@@ -2,7 +2,7 @@ export type XrayQrKind = 'profile' | 'subscription';
 export type XrayQrPayload = {kind: XrayQrKind; value: string};
 
 const Link = /^(vless|vmess|trojan|ss|socks|socks5|hy2|hysteria2):\/\//;
-const NormalizedLink = /^(hy2|hysteria2|masque|anytls|tuic|shadowtls|ssh|wireguard|mieru|mierus|smartdns|tg|naive\+https|naive\+quic|tt|trusttunnel|sq|shadowquic|sudoku|softether|stunnel\+tls):\/\//i;
+const NormalizedLink = /^(hy2|hysteria2|masque|anytls|tuic|shadowtls|ssh|wireguard|mieru|mierus|smartdns|tg|naive\+https|naive\+quic|tt|trusttunnel|sq|shadowquic|sudoku|softether|stunnel\+tls|wss):\/\//i;
 const Subscription = /^(https?):\/\/(\[[a-fA-F0-9:.]+\]|[a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?(?:[/?][^#\s\\]*)?$/i;
 const BadChars = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 const Prefix = 'ava-outbound:';

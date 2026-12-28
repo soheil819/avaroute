@@ -205,3 +205,20 @@ for the authorized test account. The same-origin subscription now exports
 TrustTunnel `h3=0&alpn=h2`; the phone subscription picker reported 244ms.
 MASQUE still exports `h3,h2`; its explicit H2 single-profile test succeeded.
 The client does not silently rewrite H3 profiles. No production release.
+
+## WSTunnel native compatibility follow-up
+
+The previous unsupported WSTunnel row is superseded by a native AvaSing
+adapter tested against official erebe/wstunnel v11.1.0 (the Rebecca node's
+version). It uses the official `/<prefix>/events` upgrade, `v1` subprotocol
+and route JWT; the remote target is always an explicitly supplied server-side
+127.0.0.1 SOCKS5 bridge port, never a local endpoint. The upstream TLS mode
+defaults to unmasked WebSocket frames, which the adapter implements using
+pinned gobwas/ws v1.4.0. Generic WSS and plaintext WS are not accepted.
+Standalone Rebecca-style WSS links and subscription imports use the same
+strict parser; the carrier hostname certificate is verified. No UDP ASSOCIATE
+is attempted, DNS uses remote TCP and all other UDP is blocked before direct
+routing rules. Local official server testing passed large bidirectional TCP
+data, target/prefix/certificate rejection and UDP no-fallback tests; live
+authorized Rebecca native client returned HTTP 204 on two independent
+HTTPS destinations. Android on-device verification remains a separate step.
