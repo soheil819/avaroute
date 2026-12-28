@@ -82,7 +82,11 @@ internal object MasqueProfile {
 
         val tls = stream.optJSONObject("tlsSettings") ?: JSONObject()
         require(!stream.has("tlsSettings") || stream.optJSONObject("tlsSettings") != null)
-        keys(tls, "serverName", "alpn", "fingerprint", "allowInsecure", "pinnedPeerCertSha256", "verifyPeerCertByName")
+        keys(tls, "serverName", "alpn", "fingerprint", "allowInsecure", "pinnedPeerCertSha256", "verifyPeerCertByName", "show")
+        // Rebecca's generated Xray export includes the disabled diagnostics
+        // flag. Accept only the explicit JSON boolean false and discard it;
+        // do not import logging-enabling or coercible/non-boolean values.
+        require(!tls.has("show") || tls.opt("show") == false)
         val sni = if (tls.has("serverName")) canonicalHost(tls.getString("serverName")) else address
         val outTls = JSONObject().put("serverName", sni).put("allowInsecure", false)
         val alpn = if (tls.has("alpn")) tls.getJSONArray("alpn") else JSONArray(listOf("h3", "h2"))

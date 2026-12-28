@@ -281,6 +281,20 @@ public class MixedCheck {
       var unsafeJson = new org.json.JSONObject(nativeMas);
       unsafeJson.getJSONObject("streamSettings").getJSONObject("masqueSettings").put("headers",new org.json.JSONObject());
       need(XraySubscription.INSTANCE.parse(unsafeJson.toString()).get(0).getProfile()==null,"Untrusted HTTP headers are not imported");
+      // Rebecca's native generated outbound includes a disabled diagnostics flag.
+      // Its import must be equivalent to the canonical share link with strict TLS.
+      var exportedMas = new org.json.JSONObject(nativeMas).put("tag","exported");
+      var exportTls = exportedMas.getJSONObject("streamSettings").getJSONObject("tlsSettings");
+      exportTls.remove("allowInsecure");
+      exportTls.put("show",false);
+      var importedMas = XraySubscription.INSTANCE.parse(exportedMas.toString()).get(0).getProfile();
+      need(importedMas!=null,"Generated Rebecca MASQUE JSON with show=false imports");
+      var normalizedMas = new org.json.JSONObject(importedMas.substring("ava-outbound:".length()));
+      need(normalizedMas.similar(projectedMas)&&!normalizedMas.getJSONObject("streamSettings").getJSONObject("tlsSettings").has("show"),"Disabled diagnostics stripped, strict share-link equivalent");
+      for(Object invalidShow:List.of(true,"false",0,org.json.JSONObject.NULL)) {
+        exportTls.put("show",invalidShow);
+        need(XraySubscription.INSTANCE.parse(exportedMas.toString()).get(0).getProfile()==null,"Diagnostic field must be explicit false boolean");
+      }
       System.out.println("MASQUE subscription, direct link projection, certificate pin and guard tests passed");
       var rbJson=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca+"-json")).getRows();
       need(rbJson.stream().map(XraySubscription.Row::getKind).toList().equals(List.of("VLESS","MIERU","TRUSTTUNNEL","SUDOKU","STUNNEL+TLS","WSS")),"Rebecca JSON negotiation uses canonical info link feed");
