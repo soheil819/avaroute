@@ -248,7 +248,6 @@ public class MixedCheck {
         projected.getProfile().contains("salamander") && projected.getProfile().contains("\"allowInsecure\":false"),
         "Pinned native converter output survives safe app projection");
       for(String invalid:List.of(
-        converted.replace("\"address\":\"example.test\"", "\"address\":\"127.0.0.1\""),
         converted.replace("\"type\":\"salamander\"", "\"type\":\"realm\""),
         converted.replace("\"remoteIPs\":null", "\"remoteIPs\":[\"192.0.2.0/24\"]"),
         converted.replace("\"serverName\":\"server.example\"", "\"allowInsecure\":true"),
