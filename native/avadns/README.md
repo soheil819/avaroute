@@ -4,8 +4,9 @@ AvaRoute keeps each upstream transport in a separate package/module and Android
 worker process: DNSTT/VayDNS (DNSTT wire compatible mode where advertised),
 SlipStream, MasterDNS/StormDNS, CottenDNS, and Soar. Their authenticated local
 SOCKS bridge is consumed by the existing VPN TUN and traffic accounting; Xray
-does not impersonate any DNS tunnel protocol. UDP application traffic is denied
-by the TCP-only routing guard; client DNS is sent through the tunnel via TCP.
+does not impersonate any DNS tunnel protocol. CottenDNS has an authenticated generic UDP association. Other families use
+the TCP-only routing guard; client DNS is sent through the tunnel via TCP
+and other application UDP is blocked, not sent directly.
 
 The Android worker provides a per-session abstract Unix socket for protected
 resolver FDs. Each independent native engine must synchronously obtain the
