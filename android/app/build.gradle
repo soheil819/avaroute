@@ -25,6 +25,23 @@ avasingAbis.each { abi ->
     }
 }
 
+// Opt in per real native DNS family; every ABI must contain the matching
+// marker, so a partially built engine can never advertise supported profiles.
+def knownDnsFamilies = ['dnstun','slipstream','masterdns','cottendns','soar']
+def avaDnsFamilies = (findProperty('avaDnsFamilies') ?: '').split(',').collect { it.trim() }.findAll { it }
+if (!knownDnsFamilies.containsAll(avaDnsFamilies) || avaDnsFamilies.toSet().size() != avaDnsFamilies.size())
+    throw new GradleException("Invalid AvaDns families: ${avaDnsFamilies}")
+avaDnsFamilies.each { family ->
+    avasingAbis.each { abi ->
+        def lib = file("src/main/jniLibs/${abi}/libavadns_${family}.so")
+        def marker = "avadns/${family}/1"
+        if (!lib.isFile() || !new String(lib.bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker))
+            throw new GradleException("AvaDns ${family} requires a matching native JNI library for ${abi}.")
+        if (family == 'slipstream' && !file("src/main/jniLibs/${abi}/libslipstream_client.so").isFile())
+            throw new GradleException("SlipStream requires its independently built client executable for ${abi}.")
+    }
+}
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -125,6 +142,7 @@ android {
         manifestPlaceholders.avaAppLabel = findProperty('avaLab') == 'true' ? "AvaRoute Lab" : "@string/app_name"
 
         buildConfigField "boolean", "AVA_NAIVE", avaNaive.toString()
+        buildConfigField "String", "AVA_DNS_FAMILIES", "\"" + avaDnsFamilies.join(",") + "\""
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
     if (avaDirectUpdates) {
@@ -174,7 +192,7 @@ android {
     packagingOptions {
         jniLibs {
             def enableLegacyPackaging = findProperty('expo.useLegacyPackaging') ?: 'false'
-            useLegacyPackaging enableLegacyPackaging.toBoolean()
+            useLegacyPackaging (enableLegacyPackaging.toBoolean() || avaDnsFamilies.contains("slipstream"))
         }
     }
     androidResources {

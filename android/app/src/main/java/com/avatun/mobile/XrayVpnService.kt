@@ -188,7 +188,9 @@ open class XrayVpnService : VpnService() {
                             val outbound = runCatching {
                                 val sing=profile?.let(AvaSingProfile::parse)
                                 val hy=profile?.let(AvaHysteriaProfile::parse)?.takeIf{AvaSingSupport.hysteriaAvailable()}
+                                val dns=profile?.let { DnsCarrierProfile.parse(it) }?.takeIf{AvaDnsSupport.available(it.kind)}
                                 val projected=when{
+                                    dns!=null->AvaSingBridge.openDns(this,dns){!revoked}.also(bridges::add).outbound
                                     hy!=null->AvaSingBridge.openHysteria(this,hy){!revoked}.also(bridges::add).outbound
                                     sing!=null->AvaSingBridge.open(this,sing){!revoked}.also(bridges::add).outbound
                                     else->project(profile)
@@ -425,7 +427,8 @@ open class XrayVpnService : VpnService() {
     private fun open(profile: String?, opts: String?): String? {
         val sing=profile?.let(AvaSingProfile::parse)
         val hy=profile?.let(AvaHysteriaProfile::parse)?.takeIf{AvaSingSupport.hysteriaAvailable()}
-        val standardOutbound = try { if(sing==null&&hy==null) project(profile) else null } catch (e: ProfileException) { return e.code }
+        val dnsCarrier=profile?.let { DnsCarrierProfile.parse(it) }?.takeIf{AvaDnsSupport.available(it.kind)}
+        val standardOutbound = try { if(sing==null&&hy==null&&dnsCarrier==null) project(profile) else null } catch (e: ProfileException) { return e.code }
         catch (_: Exception) { return "E_XRAY_PROFILE" }
         catch (_: LinkageError) { return "E_NOT_SUPPORTED" }
         val options = try { XrayClientOptions.parse(opts) } catch (_: Exception) { return "E_XRAY_OPTIONS" }
@@ -449,8 +452,11 @@ open class XrayVpnService : VpnService() {
                 LibXray.setDNS(protector, "$dns:53")
                 dnsConfigured = true
             }
-            val outbound = standardOutbound ?: (if(hy!=null) AvaSingBridge.openHysteria(this,hy){!revoked}
-                else AvaSingBridge.open(this,requireNotNull(sing)){!revoked}).also { singBridge=it }.outbound
+            val outbound = standardOutbound ?: (when {
+                dnsCarrier!=null -> AvaSingBridge.openDns(this,dnsCarrier){!revoked}
+                hy!=null -> AvaSingBridge.openHysteria(this,hy){!revoked}
+                else -> AvaSingBridge.open(this,requireNotNull(sing)){!revoked}
+            }).also { singBridge=it }.outbound
             val device = try { options.apply(Builder().setSession("AvaRoute Xray")).establish() }
                 catch (_: android.content.pm.PackageManager.NameNotFoundException) { return "E_XRAY_OPTIONS" }
             if (device == null) return "E_XRAY_CONSENT"
@@ -472,7 +478,7 @@ open class XrayVpnService : VpnService() {
             // The Naive HTTPS outbound does not negotiate UDP-over-TCP in
             // Rebecca's share contract. Resolve DNS through the same tunneled
             // TCP path and deny other UDP, rather than allowing underlay DNS.
-            if (profile?.let(StunnelProfile::isLink) == true || sing?.kind in setOf("wstunnel", "naive"))
+            if (dnsCarrier!=null || profile?.let(StunnelProfile::isLink) == true || sing?.kind in setOf("wstunnel", "naive"))
                 StunnelProfile.applyTcpOnly(core, outbounds, options.dns)
             invoke("runXray", JSONObject().put("xrayJson", core.toString()))
             check(!revoked)

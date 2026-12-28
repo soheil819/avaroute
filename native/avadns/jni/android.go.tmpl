@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//go:build android
+
+package main
+
+/*
+#include <stdint.h>
+*/
+import "C"
+
+import (
+    "context"
+    "io"
+    "strings"
+    "sync"
+    "sync/atomic"
+    "unsafe"
+
+    engine "__ENGINE_IMPORT__"
+)
+
+type session struct {
+    cancel context.CancelFunc
+    closer io.Closer
+}
+
+var counter atomic.Int64
+var sessions sync.Map
+
+//export AvaDnsStart
+func AvaDnsStart(data unsafe.Pointer, n C.int, path *C.char, port C.int, user, pass, executable, privateDir *C.char) C.int64_t {
+    if n < 1 || n > 65536 || data == nil || path == nil || user == nil || pass == nil || executable == nil || privateDir == nil {
+        return -1
+    }
+    protectPath := C.GoString(path)
+    username, password := C.GoString(user), C.GoString(pass)
+    if !strings.HasPrefix(protectPath, "@ava-sb-") || len(protectPath) > 80 || port < 1024 || port > 65535 ||
+        len(username) < 16 || len(username) > 255 || len(password) < 24 || len(password) > 255 {
+        return -1
+    }
+    payload := C.GoBytes(data, n)
+    defer clear(payload)
+    ctx, cancel := context.WithCancel(context.Background())
+    closer, err := __ENGINE_START__
+    if err != nil || closer == nil {
+        cancel()
+        if closer != nil { _ = closer.Close() }
+        return -1
+    }
+    id := counter.Add(1)
+    sessions.Store(id, session{cancel, closer})
+    return C.int64_t(id)
+}
+
+//export AvaDnsStop
+func AvaDnsStop(id C.int64_t) {
+    if value, ok := sessions.LoadAndDelete(int64(id)); ok {
+        s := value.(session)
+        s.cancel()
+        _ = s.closer.Close()
+    }
+}
+
+func main() {}

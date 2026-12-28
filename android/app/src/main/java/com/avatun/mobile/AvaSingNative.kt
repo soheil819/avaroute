@@ -133,7 +133,11 @@ class AvaHysteriaCoreService:AvaProxyCoreService(){
     override fun stopNative(id:Long)=AvaHysteriaNative.nativeStop(id)
 }
 
-internal class AvaSingRemoteSession(context:Context,hysteria:Boolean=false):AutoCloseable{
+internal class AvaSingRemoteSession(
+    context: Context,
+    private val serviceType: Class<out Service>,
+    private val startTimeoutSeconds: Long = 15
+): AutoCloseable {
     // Android removes all of a destroyed Service's bindings. Own the native
     // connection with the process context instead and release it explicitly.
     private val context=context.applicationContext
@@ -148,7 +152,7 @@ internal class AvaSingRemoteSession(context:Context,hysteria:Boolean=false):Auto
         override fun onNullBinding(name:ComponentName){ready.countDown()}
         override fun onBindingDied(name:ComponentName){remote=null;ready.countDown()}
     }
-    private val bound=this.context.bindService(Intent(this.context,if(hysteria) AvaHysteriaCoreService::class.java else AvaSingCoreService::class.java),connection,Context.BIND_AUTO_CREATE)
+    private val bound=this.context.bindService(Intent(this.context, serviceType),connection,Context.BIND_AUTO_CREATE)
     private fun request(operation:Int,data:Bundle):Long{
         check(bound && ready.await(8,TimeUnit.SECONDS))
         val target=remote?:error("core disconnected")
@@ -163,7 +167,7 @@ internal class AvaSingRemoteSession(context:Context,hysteria:Boolean=false):Auto
         // up the native session if the remote worker accepted the request.
         if(operation==1)startSent=true
         target.send(Message.obtain(null,operation).apply{replyTo=response;this.data=data})
-        check(done.await(if(operation==1)15 else 5,TimeUnit.SECONDS))
+        check(done.await(if(operation==1)startTimeoutSeconds else 5,TimeUnit.SECONDS))
         return result
     }
     fun start(bytes:ByteArray,path:String,port:Int,user:String,password:String){
@@ -204,13 +208,47 @@ internal class AvaSingBridge private constructor(
         }
         fun openHysteria(service:VpnService,profile:AvaHysteriaProfile.Profile,isActive:()->Boolean):AvaSingBridge =
             openBridged(service,profile.host,"hysteria2","udp",true,isActive){ip->profile.forIP(ip).toString()}
-        private fun openBridged(service:VpnService,host:String,kind:String,transport:String,hysteria:Boolean,isActive:()->Boolean,config:(String)->String):AvaSingBridge{
+        /** A DNS carrier uses explicit resolver endpoints, not its tunnel
+         * domain as an ordinary destination. If none were supplied, only the
+         * verified physical network's current DNS servers are admissible. */
+        fun openDns(service: VpnService, profile: DnsCarrierProfile.Profile, isActive: () -> Boolean): AvaSingBridge =
+            openOnNetwork(service, profile.kind, "resolver", AvaDnsSupport.serviceClass(profile.kind),
+                AvaDnsSupport.available(profile.kind), 45, isActive) { network, manager ->
+                val data = JSONObject(profile.config.toString())
+                data.remove("system_resolvers")
+                val explicit = data.optJSONArray("resolvers") ?: JSONArray()
+                if (explicit.length() == 0) {
+                    val resolvers = manager.getLinkProperties(network)?.dnsServers.orEmpty()
+                        .filterNot { it.isLoopbackAddress || it.isAnyLocalAddress || it.isMulticastAddress || it.isLinkLocalAddress }
+                        .mapNotNull { it.hostAddress?.substringBefore('%') }
+                        .distinct().take(8)
+                    require(resolvers.isNotEmpty()) { "no verified physical DNS resolver" }
+                    data.put("system_resolvers", JSONArray(resolvers.map { ip ->
+                        if (':' in ip) "[$ip]:53" else "$ip:53"
+                    }))
+                }
+                data.toString()
+            }
+
+        private fun openBridged(service:VpnService,host:String,kind:String,transport:String,hysteria:Boolean,isActive:()->Boolean,config:(String)->String):AvaSingBridge =
+            openOnNetwork(service,kind,transport,
+                if(hysteria) AvaHysteriaCoreService::class.java else AvaSingCoreService::class.java,
+                if(hysteria) AvaSingSupport.hysteriaAvailable() else AvaSingSupport.available(),15,isActive) { network, _ ->
+                val ip=network.getAllByName(host).firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress && !it.isMulticastAddress }
+                    ?.hostAddress?.substringBefore('%')?:error("unreachable server")
+                config(ip)
+            }
+
+        private fun openOnNetwork(
+            service: VpnService, kind: String, transport: String, serviceType: Class<out Service>,
+            available: Boolean, startTimeoutSeconds: Long, isActive: () -> Boolean,
+            config: (android.net.Network, ConnectivityManager) -> String
+        ): AvaSingBridge {
             // Fixed stage/category labels only; never log addresses, URLs,
             // credentials, config JSON, or exception messages.
             fun diagnostic(stage:String){if(BuildConfig.DEBUG)Log.i("AvaSingBridge","$kind $stage")}
             diagnostic("opening")
-            check(isActive())
-            check(if(hysteria) AvaSingSupport.hysteriaAvailable() else AvaSingSupport.available())
+            check(isActive() && available)
             val manager=service.getSystemService(ConnectivityManager::class.java)
             fun suitable(n:android.net.Network)=manager.getNetworkCapabilities(n)?.let{c->
                 c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
@@ -220,10 +258,8 @@ internal class AvaSingBridge private constructor(
             // network, not an arbitrary stale/metered network from allNetworks.
             val network=manager.activeNetwork?.takeIf(::suitable)
                 ?:manager.allNetworks.firstOrNull(::suitable)?:error("no underlying network")
-            val ip=network.getAllByName(host).firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress && !it.isMulticastAddress }
-                ?.hostAddress?.substringBefore('%')?:error("unreachable server")
             check(isActive())
-            diagnostic("underlay-resolved")
+            diagnostic("underlay-selected")
             val socketName="ava-sb-"+UUID.randomUUID().toString()
             val server=LocalServerSocket(socketName)
             val closed=AtomicBoolean(false)
@@ -268,8 +304,10 @@ internal class AvaSingBridge private constructor(
                 val port=ServerSocket(0,1,InetAddress.getByName("127.0.0.1")).use{it.localPort}
                 val user=UUID.randomUUID().toString().replace("-","")
                 val pass=UUID.randomUUID().toString()+UUID.randomUUID().toString()
-                bytes=config(ip).toByteArray(Charsets.UTF_8)
-                session=AvaSingRemoteSession(service,hysteria)
+                bytes=config(network,manager).toByteArray(Charsets.UTF_8)
+                check(bytes.size in 1..65536)
+                diagnostic("underlay-resolved")
+                session=AvaSingRemoteSession(service,serviceType,startTimeoutSeconds)
                 check(isActive())
                 session.start(bytes,"@$socketName",port,user,pass)
                 check(isActive())
