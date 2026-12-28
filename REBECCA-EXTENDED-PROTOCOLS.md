@@ -193,3 +193,15 @@ that network path; successful HTTP 204 or verified DNS/ICMP proves real data flo
   Export H2 explicitly for networks where H3 fails, preserving H3 options.
 * Exact server Xray JSON now safely accepts and strips `show=false`, without
   enabling diagnostics or weakening TLS. Regression tests and Lab build pass.
+
+## SSTP panel callback correction verified (2026-12-29 00:07 local)
+
+The backend maintainer identified the `rc=32` cause: panel session-event
+validation rejected `sstp` with HTTP 400 unsupported protocol. After the
+reported backend deployment, the actual Android app negotiated SSTP and
+reported Germany; it remained connected for at least 54 seconds without
+peer disconnect. Read-only node inspection confirmed an active SSTP session
+for the authorized test account. The same-origin subscription now exports
+TrustTunnel `h3=0&alpn=h2`; the phone subscription picker reported 244ms.
+MASQUE still exports `h3,h2`; its explicit H2 single-profile test succeeded.
+The client does not silently rewrite H3 profiles. No production release.
