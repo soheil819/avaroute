@@ -99,6 +99,20 @@ fun main(args:Array<String>) {
         val profile=parse(link);check(profile.displayKind==expected[i])
         check(parse(profile.canonicalLink()).config.toString()==profile.config.toString())
     }
+    val encrypted=share(envelope("vaydns","pubkey" to key).put("resolvers",JSONArray(listOf(
+        "https://resolver.example.test/dns-query","tls://resolver.example.test:853","192.0.2.53:53"))))
+    val encryptedProfile=parse(encrypted)
+    check(encryptedProfile.config.getJSONArray("resolvers").getString(0)=="https://resolver.example.test/dns-query")
+    check(encryptedProfile.config.getJSONArray("resolvers").getString(1)=="tls://resolver.example.test:853")
+    check(!encryptedProfile.config.has("resolver_ips"))
+    check(DnsCarrierProfile.encryptedResolverHost("https://resolver.example.test:443/dns-query")=="resolver.example.test")
+    for(uri in listOf("https://user@resolver.example.test/dns-query","https://resolver.example.test/other",
+        "https://resolver.example.test/dns-query?x=1","https://resolver.example.test/dns-query#fragment",
+        "tls://resolver.example.test/","tls://resolver.example.test:65536","http://resolver.example.test/dns-query",
+        "https://127.0.0.1/dns-query"))check(DnsCarrierProfile.encryptedResolverHost(uri)==null)
+    check(DnsCarrierProfile.parse(share(envelope("dnstt","pubkey" to key,"resolver_ips" to JSONObject().put("https://resolver.example.test/dns-query","192.0.2.53"))))==null)
+    check(DnsCarrierProfile.parse(share(envelope("masterdns","mkey" to "fixture","encryption" to 5)
+        .put("resolvers",JSONArray(listOf("https://resolver.example.test/dns-query")))))==null)
     val lines=fixtures.joinToString("\n")
     val rows=XraySubscription.parse(lines)
     check(rows.map {it.kind}==expected);check(rows.all { it.profile?.startsWith("dnst://")==true && it.nativeConfig==null })

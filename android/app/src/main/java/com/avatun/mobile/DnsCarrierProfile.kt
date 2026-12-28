@@ -163,16 +163,44 @@ internal object DnsCarrierProfile {
         }
     }.getOrNull()
 
+    /** Only the protected DNSTT/VayDNS UDP/DoH/DoT client accepts an
+     * encrypted resolver URL. Preserve the exact TLS authority, and let the
+     * VPN service supply DNS-resolved address pins from its physical network.
+     * The imported profile can never contain resolver_ips itself. */
+    fun encryptedResolverHost(value: String): String? = runCatching {
+        require(value.length in 10..512 && value.none(Char::isWhitespace) && !controls.containsMatchIn(value))
+        val uri=URI(value)
+        require(uri.scheme in setOf("https","tls") && uri.rawUserInfo==null && uri.rawQuery==null && uri.rawFragment==null &&
+            (uri.port==-1 || uri.port in 1..65535))
+        require(if(uri.scheme=="https")uri.rawPath=="/dns-query" else uri.rawPath.orEmpty().isEmpty())
+        val host=uri.host?.removePrefix("[")?.removeSuffix("]")?:error("host")
+        if(host.matches(Regex("[0-9.]+")) || ':' in host) {
+            require(resolver(host)!=null)
+        } else {
+            // Do not invoke DNS during parsing or accept arbitrary authorities.
+            require(host.length in 1..253 && host.contains('.') && host.lowercase(Locale.ROOT).split('.').all(label::matches) &&
+                !host.lowercase(Locale.ROOT).endsWith(".localhost"))
+            require(!host.endsWith('.'))
+        }
+        // Reject percent-encoded hostnames, encoded paths, and unusual empty ports.
+        val expectedAuthority=if(':' in host)"[$host]" else host
+        require(uri.rawAuthority==expectedAuthority || (uri.port!=-1 && uri.rawAuthority=="$expectedAuthority:${uri.port}"))
+        host
+    }.getOrNull()
+
+    private fun resolverForKind(value: String, kind: String): String? = resolver(value)
+        ?: value.takeIf { kind in setOf("dnstt","vaydns") && encryptedResolverHost(it)!=null }
+
     fun resolverLine(line: String): List<String> {
         val tokens = line.trim().split(Regex("[,\\s]+")).filter(String::isNotEmpty)
         if (tokens.isEmpty() || tokens.size > 16) return emptyList()
         return tokens.map { resolver(it) ?: return emptyList() }.distinct()
     }
 
-    private fun resolvers(obj: JSONObject, hints: List<String>): JSONArray {
+    private fun resolvers(obj: JSONObject, hints: List<String>, kind: String): JSONArray {
         val array = if (obj.has("resolvers")) obj.getJSONArray("resolvers") else JSONArray()
         require(array.length() <= 16)
-        val given = (0 until array.length()).map { resolver(array.get(it) as? String ?: error("resolver")) ?: error("resolver") }
+        val given = (0 until array.length()).map { resolverForKind(array.get(it) as? String ?: error("resolver"),kind) ?: error("resolver") }
         val values = if (given.isNotEmpty()) given else hints.map { resolver(it) ?: error("resolver") }
         require(values.size <= 16)
         return JSONArray(values.distinct())
@@ -282,7 +310,7 @@ internal object DnsCarrierProfile {
         }
         val d = domain(string(obj,"domain"),kind in setOf("masterdns","stormdns","cottendns"))
         if(kind in setOf("masterdns","stormdns"))require(d.split(',').let { it.size <= 8 && it.all { each -> each.length <= 200 } })
-        val out = JSONObject().put("type",kind).put("domain",d).put("resolvers",resolvers(obj,hints))
+        val out = JSONObject().put("type",kind).put("domain",d).put("resolvers",resolvers(obj,hints,kind))
         val secrets = mutableListOf<String>()
         if (!keyed) {
             val b = backend(if (obj.has("backend")) obj.getJSONObject("backend") else null)
@@ -424,13 +452,28 @@ internal object DnsCarrierProfile {
         fun field(i:Int)=f.getOrNull(i).orEmpty()
         val kind=when(field(1)) {"dnstt"->"dnstt";"vaydns"->"vaydns";"ss"->"slipstream";"soar"->"soar";else->error("transport")}
         val obj=JSONObject().put("type",kind).put("domain",field(3))
-        require(field(22) in setOf("","udp"))
+        val resolverMode=field(22)
+        require(resolverMode in if(kind in setOf("dnstt","vaydns"))setOf("","udp","doh","dot") else setOf("","udp"))
         val addr=field(4).ifBlank { field(37) }
-        val entries=addr.split(',').filter(String::isNotBlank).map {
+        val entries=if(resolverMode=="doh")emptyList() else addr.split(',').filter(String::isNotBlank).map {
             val bits=it.split(':');require(bits.size in 2..3 && bits.getOrNull(2).orEmpty() in setOf("","0","1"))
             (bits[0]+":"+bits[1]) to (bits.getOrNull(2)=="1")
         }
-        if(entries.isNotEmpty())obj.put("resolvers",JSONArray(entries.map { it.first }))
+        when(resolverMode) {
+            "doh" -> {
+                require(encryptedResolverHost(field(21))!=null && field(21).startsWith("https://"))
+                obj.put("resolvers",JSONArray(listOf(field(21))))
+            }
+            "dot" -> {
+                // Older SlipNet exports the endpoint address itself. No
+                // alternate TLS name is inferred from unrelated fields.
+                require(entries.isNotEmpty())
+                val urls=entries.map { "tls://${it.first}" }
+                require(urls.all { encryptedResolverHost(it)!=null })
+                obj.put("resolvers",JSONArray(urls))
+            }
+            else -> if(entries.isNotEmpty())obj.put("resolvers",JSONArray(entries.map { it.first }))
+        }
         if(kind=="slipstream") {
             // SlipNet's historical export lacks a certificate. An unpinned
             // profile remains metadata-only rather than disabling verification.
