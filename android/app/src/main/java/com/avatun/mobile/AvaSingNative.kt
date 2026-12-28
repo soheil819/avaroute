@@ -87,6 +87,9 @@ abstract class AvaProxyCoreService:Service(){
                         result=startNative(json,path,data.getInt("port"),data.getString("user").orEmpty(),data.getString("pass").orEmpty())
                         if(result>0)sessions[token]=result
                     }finally{json.fill(0)}
+                }else if(what==3 && BuildConfig.DEBUG && packageName.endsWith(".lab")){
+                    // Debug-only isolated worker smoke check; no network or session.
+                    result=if(nativeAvailable()) 1L else -1L
                 }else if(what==2){
                     // A client may time out before receiving the native ID.
                     // The client-generated token still allows ordered cleanup.

@@ -112,10 +112,63 @@ class ProtocolLabInstrumentation:Instrumentation() {
         }catch(e:Throwable){return e.javaClass.simpleName}
         finally{runCatching{vpnRequest(XrayIpc.STOP)}}
     }
+    // Load each independent DNS library in its own worker, not in this
+    // instrumentation process (multiple Go runtimes must never share one).
+    private fun dnsWorkerAvailable(kind: String): Boolean {
+        if (!AvaDnsSupport.available(kind)) return false
+        val done = CountDownLatch(1)
+        var available = false
+        val intent = Intent(targetContext, AvaDnsSupport.serviceClass(kind))
+        val response = Messenger(Handler(Looper.getMainLooper()) { message ->
+            if (message.sendingUid == targetContext.applicationInfo.uid) {
+                available = message.data.getLong("result", -1) == 1L
+                done.countDown()
+            }
+            true
+        })
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                try {
+                    Messenger(binder).send(Message.obtain(null, 3).apply {
+                        replyTo = response
+                        data = Bundle().apply { putString("token", UUID.randomUUID().toString()) }
+                    })
+                } catch (_: Exception) { done.countDown() }
+            }
+            override fun onServiceDisconnected(name: ComponentName) { done.countDown() }
+            override fun onNullBinding(name: ComponentName) { done.countDown() }
+            override fun onBindingDied(name: ComponentName) { done.countDown() }
+        }
+        var bound = false
+        runOnMainSync { bound = targetContext.bindService(intent, connection, Context.BIND_AUTO_CREATE) }
+        return try { bound && done.await(15, TimeUnit.SECONDS) && available }
+        finally { if (bound) runOnMainSync { runCatching { targetContext.unbindService(connection) } } }
+    }
+
+    private fun dnsSmoke(output: Bundle) {
+        AvaDnsSupport.initialize(targetContext)
+        val kinds = listOf("dnstt", "slipstream", "masterdns", "cottendns", "soar")
+        var ok = true
+        for (kind in kinds) {
+            val present = runCatching { dnsWorkerAvailable(kind) }.getOrDefault(false)
+            output.putString("dns_" + kind, if (present) "native loaded" else "unavailable")
+            ok = ok && present
+        }
+        val executable = java.io.File(targetContext.applicationInfo.nativeLibraryDir, "libslipstream_client.so")
+        val versionOk = runCatching {
+            val proc = ProcessBuilder(executable.absolutePath, "--version").redirectErrorStream(true).start()
+            try { proc.waitFor(5, TimeUnit.SECONDS) && proc.exitValue() == 0 }
+            finally { if (proc.isAlive) proc.destroyForcibly() }
+        }.getOrDefault(false)
+        output.putString("slipstream_executable", if (versionOk) "ready" else "unavailable")
+        finish(if (ok && versionOk) Activity.RESULT_OK else Activity.RESULT_CANCELED, output)
+    }
+
     override fun onStart(){
         val output=Bundle()
         try{
             check(targetContext.packageName.endsWith(".lab"))
+            if (args?.getString("dnsSmoke") == "yes") { dnsSmoke(output); return }
             check(AvaSingNative.available())
             output.putString("native","sing-box 1.14.11 available")
             val link=targetContext.filesDir.resolve("protocol-lab-subscription.txt")
