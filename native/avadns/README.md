@@ -28,3 +28,30 @@ A successful parse or local SOCKS bind is not evidence that a remote tunnel
 works. Test encrypted local real data, Android protected-socket behavior, and
 a real provisioned gateway independently. Unsupported variants must fail
 closed; no silent direct path or weakened TLS/key checks.
+
+## Lab verification (2026-12-29)
+
+- All seven import labels (DNSTT, VayDNS, SlipStream, MasterDNS, StormDNS,
+  CottenDNS, Soar), strict standalone formats and a synthetic HTTPS Rebecca
+  subscription passed the Kotlin production parser; TypeScript selection and
+  quick import checks passed. The current live Rebecca test subscription does
+  not yet contain their server configurations.
+- Real local upstream-server payload fixtures passed for all five independent
+  families; DNSTT/VayDNS used UDP, authenticated DoH and authenticated DoT;
+  CottenDNS exercised TCP and generic UDP payload; MasterDNS/StormDNS exercised
+  TCP and DNS payload; Soar DNS/UDP and DNS/TCP; SlipStream bidirectional TCP,
+  certificate-pin rejection and zero DNS packets on denied protection.
+- All five independent JNI families built against API 24 for all four Go ABIs
+  with native markers and 16 KiB ELF alignment. The additional official
+  SlipStream Rust Android executable built and verified **ARM64 only**;
+  remaining Rust ABIs are mapped but not built or runtime-tested.
+- ARM64 lab APK (package `com.avatun.mobile.lab`, version
+  `2.1.1-protocol-lab`, code 43) built, signature verified, and installed on
+  the test phone. The debug-only
+  `ProtocolLabInstrumentation -e dnsSmoke yes` reported native loaded for
+  all five workers and SlipStream executable ready. This does not start
+  a VPN or establish remote data transfer. Full live rb endpoint testing
+  and public release remain separate.
+
+APK SHA-256:
+`823ed4587894197705147cf8ba03d79d20e412bedf1d5c127f53fd3651112643`
