@@ -60,6 +60,14 @@ public class Check {
   var sd=AvaSingProfile.INSTANCE.parse(sudoku);
   need(sd!=null && sd.forIP("192.0.2.1").getJSONObject(0).getString("key").equals("synthetic"),"Sudoku compact link");
   need(AvaSingProfile.INSTANCE.parse(sudoku.replace("key=synthetic&",""))==null,"Sudoku missing key");
+  String rbSudoku="sudoku://vpn.example.test:443?key="+"01".repeat(32)+"&aead=chacha20-poly1305&ascii=prefer_entropy&mask=1";
+  var rbSd=AvaSingProfile.INSTANCE.parse(rbSudoku);
+  need(rbSd!=null && rbSd.forIP("192.0.2.1").getJSONObject(0).getString("httpmask").equals("legacy"),"Rebecca mask enabled");
+  var rbSdOff=AvaSingProfile.INSTANCE.parse(rbSudoku.replace("mask=1","mask=0"));
+  need(rbSdOff!=null && rbSdOff.forIP("192.0.2.1").getJSONObject(0).getString("httpmask").equals("off"),"Rebecca mask disabled");
+  need(AvaSingProfile.INSTANCE.parse(rbSudoku+"&httpmask=off")==null,"reject conflicting mask values");
+  need(AvaSingProfile.INSTANCE.parse(rbSudoku.replace("mask=1","mask=invalid"))==null,"reject malformed mask");
+
   String encoded=java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(new JSONObject().put("h","vpn.example.test").put("p",443).put("k","synthetic").put("a","ascii").put("hd",true).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
   need(AvaSingProfile.INSTANCE.parse("sudoku://"+encoded)!=null,"Sudoku official short link");
   System.out.println("Mieru, TrustTunnel, Naive, ShadowQUIC and Sudoku URI/rejection fixtures passed.");

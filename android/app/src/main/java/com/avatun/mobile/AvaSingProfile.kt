@@ -72,13 +72,18 @@ internal object AvaSingProfile {
             query[key]=decode(pair.substringAfter('=',""))
         }
         if(kind=="sudoku"){
-            require(query.keys.all { it in setOf("key","aead","ascii","httpmask","packed") })
+            require(query.keys.all { it in setOf("key","aead","ascii","httpmask","mask","packed") })
             val user=uri.rawUserInfo?.let { decode(it.replace("+","%2B")) }
             require(user==null || query["key"]==null || user==query["key"])
             val key=user?:query["key"]?:error("key")
-            val packed=when(query["packed"]?.lowercase()){null,"0","false"->false;"1","true"->true;else->error("packed")}
+            // Rebecca uses mask=1 to mean HTTP masking enabled, mask=0 disabled.
+            // Normalize to the native legacy/off dialect; reject ambiguous links.
+            val rbMask=flag(query["mask"])?.let { if(it)"legacy" else "off" }
+            val explicitMask=query["httpmask"]
+            require(rbMask==null || explicitMask==null || rbMask==explicitMask)
+            val packed=flag(query["packed"])?:false
             return@runCatching sudokuProfile(host,uri.port,key,query["aead"]?:"chacha20-poly1305",
-                query["ascii"]?:"prefer_entropy",query["httpmask"]?:"legacy",packed)
+                query["ascii"]?:"prefer_entropy",explicitMask?:rbMask?:"legacy",packed)
         }
         if(kind=="shadowquic"){
             require(query.keys.all { it in setOf("sni","alpn","zero_rtt") })
