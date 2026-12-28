@@ -52,7 +52,7 @@ public class HwidCheck {
     need(!first.equals(id(custom,custom)),"Custom port isolated");
     AvaSubscriptionIdentity.INSTANCE.initialize(other,"14","Other device");
     need(!first.equals(id(a,a)),"Separate install gets separate ID");
-    AvaSubscriptionIdentity.INSTANCE.initialize(root,"15","Updated Model");
+    AvaSubscriptionIdentity.INSTANCE.initialize(root,"15","DM-B70104");
     need(first.equals(id(a,a)),"Returning to existing private seed retains ID across process/update");
     need(AvaSubscriptionIdentity.INSTANCE.headers(url(a),url(b)).get("X-Device-OS").equals("Android"),"Standard device headers");
     AtomicInteger foreignRequests=new AtomicInteger(0),requests=new AtomicInteger(0);
@@ -66,7 +66,7 @@ public class HwidCheck {
       need(expected.equals(e.getRequestHeaders().getFirst("X-HWID")),"Identical scoped ID on actual request");
       need("Android".equals(e.getRequestHeaders().getFirst("X-Device-OS")),"OS metadata");
       need("15".equals(e.getRequestHeaders().getFirst("X-Ver-OS")),"OS version");
-      need("Updated Model".equals(e.getRequestHeaders().getFirst("X-Device-Model")),"Non-serial model");
+      need("DM-B70104".equals(e.getRequestHeaders().getFirst("X-Device-Model")),"Preserve standard Android Build.MODEL verbatim for server-side model mapping");
       String p=e.getRequestURI().getPath();
       if(p.equals("/redirect")||p.equals("/foreign")){
         e.getResponseHeaders().set("Location",p.equals("/redirect")?"/usage":"http://127.0.0.1:"+foreign.getAddress().getPort()+"/");
@@ -97,7 +97,7 @@ public class HwidCheck {
       AvaSubscriptionIdentity.INSTANCE.initialize(other,"14","Other");
       Path seed=root.toPath().resolve("ava-subscription-hwid.key");
       Files.write(seed,new byte[]{1,2,3});
-      AvaSubscriptionIdentity.INSTANCE.initialize(root,"15","Updated Model");
+      AvaSubscriptionIdentity.INSTANCE.initialize(root,"15","DM-B70104");
       before=requests.get();
       expect(base+"/usage","E_HWID_STORAGE");
       need(requests.get()==before&&Files.size(seed)==3,"Damaged seed never silently rotates or sends a new identity");
