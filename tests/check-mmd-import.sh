@@ -192,8 +192,13 @@ public class MixedCheck {
       try{
         var output=XraySubscription.INSTANCE.fetch(live);
         System.out.println("Total imported rows: "+output.getRows().size());
-        for(var row:output.getRows())
+        for(var row:output.getRows()) {
           System.out.println(row.getKind()+": "+(row.getNativeConfig()!=null||row.getProfile()!=null?"importable":"metadata only"));
+          if(row.getKind().equals("MASQUE")&&row.getProfile()!=null&&row.getProfile().startsWith("ava-outbound:")) {
+            var cfg=new org.json.JSONObject(row.getProfile().substring("ava-outbound:".length()));
+            System.out.println("MASQUE client ALPN: "+cfg.getJSONObject("streamSettings").getJSONObject("tlsSettings").getJSONArray("alpn"));
+          }
+        }
         return;
       }catch(Throwable failure){
         throw new AssertionError("Live Rebecca import failed: "+(failure instanceof XraySubscription.ImportError err ? err.getCode() : failure.getClass().getSimpleName()));
