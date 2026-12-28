@@ -50,11 +50,12 @@ func resolveEDNSUDPSize(configured int) uint16 {
 }
 
 type Client struct {
-	socketControl socketControlFunc
-	cfg           config.ClientConfig
-	log           *logger.Logger
-	codec         *security.Codec
-	balancer      *Balancer
+	socketControl         socketControlFunc
+	embeddedListenerReady atomic.Bool
+	cfg                   config.ClientConfig
+	log                   *logger.Logger
+	codec                 *security.Codec
+	balancer              *Balancer
 
 	connections        []Connection
 	connectionsByKey   map[string]int

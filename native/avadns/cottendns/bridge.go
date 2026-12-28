@@ -5,6 +5,7 @@ package cottendns
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -54,7 +55,7 @@ var boolOptions = map[string]bool{
 	"LEGACY_SESSION_ID": true, "FAST_CONNECT": true, "ADAPTIVE_DUPLICATION": true, "DNS_EDNS_COOKIE": true, "MTU_ADAPTIVE_GROUPING": true,
 }
 var enumOptions = map[string][]string{
-	"STARTUP_MODE": {"resolvers"}, "CONFIG_PRESET": {"default", "speed", "survival", "tcp-survival"}, "TUNNEL_MODE": {"legacy"},
+	"STARTUP_MODE": {"resolvers"}, "CONFIG_PRESET": {"default", "speed", "survival", "tcp-survival"}, "TUNNEL_MODE": {"legacy", "cottenmax"},
 	"RESOLVER_IP_MODE": {"auto", "dual", "ipv4", "ipv6"}, "RESOLVER_TRANSPORT": {"auto", "udp", "tcp"},
 }
 
@@ -166,6 +167,16 @@ func normalizeOptions(input map[string]any) (map[string]any, error) {
 				return nil, errors.New("unsupported CottenDNS mode")
 			}
 			out[name] = s
+		case name == "COTTENMAX_SERVER_PUBLIC_KEY":
+			key, ok := value.(string)
+			if !ok {
+				return nil, errors.New("invalid CottenMax server public key")
+			}
+			decoded, e := base64.StdEncoding.DecodeString(key)
+			if e != nil || len(decoded) != 32 {
+				return nil, errors.New("invalid CottenMax server public key")
+			}
+			out[name] = key
 		case name == "QUERY_TYPES":
 			a, ok := value.([]any)
 			if !ok || len(a) < 1 || len(a) > 6 {
@@ -207,7 +218,7 @@ func configFromJSON(data []byte, port int, username, password string) (config.Cl
 	if err := d.Decode(new(any)); err != io.EOF {
 		return zero, errors.New("trailing CottenDNS profile data")
 	}
-	if p.Type != "" && p.Type != "cottendns" || p.Encryption == nil || *p.Encryption < 3 || *p.Encryption > 5 || !cleanCredential(p.Key, 1, 2048) {
+	if p.Type != "" && p.Type != "cottendns" || !cleanCredential(p.Key, 1, 2048) {
 		return zero, errors.New("invalid CottenDNS domain/key/encryption")
 	}
 	domains := strings.FieldsFunc(p.Domain, func(r rune) bool { return r == ',' || r == ' ' })
@@ -232,12 +243,32 @@ func configFromJSON(data []byte, port int, username, password string) (config.Cl
 	if err != nil {
 		return zero, err
 	}
+	mode := config.TunnelLegacy
+	if explicit, ok := opts["TUNNEL_MODE"].(string); ok {
+		mode = explicit
+	}
+	if mode == config.TunnelLegacy && p.Encryption == nil {
+		return zero, errors.New("legacy CottenDNS encryption is required")
+	}
+	if p.Encryption != nil {
+		if *p.Encryption < 3 || *p.Encryption > 5 {
+			return zero, errors.New("unauthenticated legacy encryption rejected")
+		}
+		opts["DATA_ENCRYPTION_METHOD"] = *p.Encryption
+	}
+	// CottenMax uses its own ephemeral authenticated X25519/Ed25519 wire
+	// mode and existing shared secret, not the legacy encryption-method ID.
+	// If its link omits a method, retain the upstream internal config default.
+	if mode == config.TunnelLegacy && opts["COTTENMAX_SERVER_PUBLIC_KEY"] != nil {
+		return zero, errors.New("CottenMax pin on legacy profile")
+	}
+
 	// Mobile-safe defaults; user tuning cannot alter these identity/policy keys.
 	for k, v := range map[string]any{
-		"DOMAINS": domains, "ENCRYPTION_KEY": p.Key, "DATA_ENCRYPTION_METHOD": *p.Encryption,
+		"DOMAINS": domains, "ENCRYPTION_KEY": p.Key,
 		"PROTOCOL_TYPE": "SOCKS5", "LISTEN_IP": "127.0.0.1", "LISTEN_PORT": port, "SOCKS5_AUTH": true, "SOCKS5_USER": username, "SOCKS5_PASS": password,
 		"LOCAL_DNS_ENABLED": false, "LOCAL_DNS_CACHE_PERSIST_TO_FILE": false, "RESOLVER_DISCOVERY_ENABLED": false,
-		"LOG_TO_FILE": false, "LOG_LEVEL": "ERROR", "STARTUP_MODE": "resolvers", "TUNNEL_MODE": "legacy",
+		"LOG_TO_FILE": false, "LOG_LEVEL": "ERROR", "STARTUP_MODE": "resolvers", "TUNNEL_MODE": mode,
 		"RESOLVER_TLS_INSECURE_SKIP_VERIFY": false, "RESOLVER_HTTP3_FALLBACK": false,
 		"RX_TX_WORKERS": 2, "TUNNEL_PROCESS_WORKERS": 2,
 	} {
@@ -257,7 +288,7 @@ func configFromJSON(data []byte, port int, username, password string) (config.Cl
 	if err != nil {
 		return zero, errors.New("CottenDNS options rejected by core")
 	}
-	if cfg.TunnelMode != config.TunnelLegacy || cfg.ResolverDiscoveryEnabled || cfg.ListenIP != "127.0.0.1" || !cfg.SOCKS5Auth || cfg.LocalDNSEnabled || cfg.LogToFile {
+	if cfg.TunnelMode != mode || cfg.ResolverDiscoveryEnabled || cfg.ListenIP != "127.0.0.1" || !cfg.SOCKS5Auth || cfg.LocalDNSEnabled || cfg.LogToFile {
 		return zero, errors.New("invalid CottenDNS safety policy")
 	}
 	switch cfg.ResolverTransport {

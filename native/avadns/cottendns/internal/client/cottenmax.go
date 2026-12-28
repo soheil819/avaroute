@@ -61,6 +61,8 @@ func (c *Client) runCottenMax(ctx context.Context) error {
 		return err
 	}
 	defer listener.Stop()
+	c.embeddedListenerReady.Store(true)
+	defer c.embeddedListenerReady.Store(false)
 	if c.cfg.LocalDNSEnabled {
 		c.ensureLocalDNSCachePersistence(ctx)
 		dns := NewDNSListener(c)
@@ -276,6 +278,46 @@ func (c *Client) newCottenMaxEngine() (*cottenmax.Client, error) {
 	}
 	var dialTCP func(context.Context, string, string) (net.Conn, error)
 	var listenPacket func(context.Context, string, string) (net.PacketConn, error)
+	if c.socketControl != nil {
+		// Embedded CottenMax must never use the engine's default unrestricted
+		// socket factories. Its UDP/TCP paths are independently protected before
+		// bind/connect; unsupported encrypted transports fail closed.
+		switch c.cfg.ResolverTransport {
+		case "auto", "udp", "tcp":
+		default:
+			return nil, fmt.Errorf("unsupported embedded CottenMax resolver transport")
+		}
+		if c.cfg.ResolverDiscoveryEnabled {
+			return nil, fmt.Errorf("embedded CottenMax discovery disabled")
+		}
+		allowed := make(map[string]bool, len(resolvers))
+		for _, endpoint := range resolvers {
+			allowed[endpoint] = true
+		}
+		listenPacket = func(ctx context.Context, network, address string) (net.PacketConn, error) {
+			if network != "udp" && network != "udp4" && network != "udp6" {
+				return nil, fmt.Errorf("invalid CottenMax UDP socket")
+			}
+			lc := net.ListenConfig{Control: c.socketControl}
+			pc, err := lc.ListenPacket(ctx, network, address)
+			if err != nil {
+				return nil, err
+			}
+			if udp, ok := pc.(*net.UDPConn); ok {
+				_ = udp.SetReadBuffer(256 << 10)
+				_ = udp.SetWriteBuffer(256 << 10)
+			}
+			return &embeddedResolverPacketConn{PacketConn: pc, allowed: allowed}, nil
+		}
+		dialTCP = func(ctx context.Context, network, address string) (net.Conn, error) {
+			host, _, err := net.SplitHostPort(address)
+			if network != "tcp" || err != nil || net.ParseIP(host) == nil || !allowed[address] {
+				return nil, fmt.Errorf("unapproved CottenMax resolver")
+			}
+			d := net.Dialer{Timeout: 5 * time.Second, Control: c.socketControl}
+			return d.DialContext(ctx, network, address)
+		}
+	}
 	if c.cfg.ResolverTransport == "dot" {
 		if c.cfg.ResolverTLSInsecureSkipVerify && strings.TrimSpace(c.cfg.ResolverTLSPin) == "" {
 			return nil, fmt.Errorf("cottenmax DoT requires certificate verification or RESOLVER_TLS_PIN")
@@ -317,4 +359,17 @@ func (c *Client) newCottenMaxEngine() (*cottenmax.Client, error) {
 		return nil, err
 	}
 	return engine, nil
+}
+
+// The embedded engine can send only to explicitly selected resolver IP:ports.
+type embeddedResolverPacketConn struct {
+	net.PacketConn
+	allowed map[string]bool
+}
+
+func (p *embeddedResolverPacketConn) WriteTo(data []byte, addr net.Addr) (int, error) {
+	if addr == nil || !p.allowed[addr.String()] {
+		return 0, fmt.Errorf("unapproved CottenMax resolver")
+	}
+	return p.PacketConn.WriteTo(data, addr)
 }

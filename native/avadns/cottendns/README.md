@@ -1,6 +1,6 @@
 # AvaRoute independent CottenDNS native core
 
-This is the actual **CottenDNS legacy client**, not Xray DNS emulation, and
+This is the actual **CottenDNS legacy and CottenMax client**, not Xray DNS emulation, and
 not a generic direct SOCKS proxy. It embeds the official Go implementation from
 [TaJirax/cottenDNS](https://github.com/TaJirax/cottenDNS/tree/ac8e86ed83a5006ab320468daaebe759d9574da6),
 pinned at commit `ac8e86ed83a5006ab320468daaebe759d9574da6`. The upstream
@@ -26,18 +26,24 @@ Profile example (synthetic values):
 {"type":"cottendns","domain":"t.example.test","mkey":"synthetic-key-for-fixture-only","encryption":5,"resolvers":["192.0.2.1:53"],"options":{"RESOLVER_TRANSPORT":"auto"}}
 ```
 
-Only AES-GCM profile methods 3, 4 and 5 are accepted. Methods 0–2
-(none/XOR/unauthenticated ChaCha20) are rejected. Literal resolver IPs and
+Legacy profiles require authenticated AES-GCM method IDs 3, 4 or 5. Methods
+0–2 (none/XOR/unauthenticated ChaCha20) are rejected. A CottenMax profile
+sets `options.TUNNEL_MODE=cottenmax` and may omit the legacy encryption
+field entirely. It uses the unchanged existing shared credential for its
+upstream authenticated ephemeral wire protocol; optional
+`options.COTTENMAX_SERVER_PUBLIC_KEY` is a validated Ed25519 public key pin.
+Max is not replaced with the legacy protocol. Literal resolver IPs and
 optional ports are required. If the profile omits resolvers, AvaRoute must
 supply `system_resolvers` from its verified physical network. There is no
 hardcoded public DNS, DNS discovery, CIDR scan or hostname resolver fallback.
 
-Supported underlays: legacy resolver UDP, TCP or auto (first UDP, then TCP
-using the same explicitly selected resolver pool). CottenMax, encrypted
-DNS resolver transports DoT/DoH/DoH3/DoQ, unknown advanced options and
-unprotected routes are intentionally not selectable. Upstream code for these
-retained modes is included as source dependency, not exposed to imported
-profiles.
+Supported resolver underlays in both modes: UDP, TCP or auto (same
+explicit resolver pool; legacy tries UDP then TCP, Max uses its own path
+selection). Encrypted DNS resolver transports DoT/DoH/DoH3/DoQ, unknown
+advanced options and unprotected routes are intentionally not selectable.
+The official Max SOCKS implementation supports TCP payloads; generic
+SOCKS UDP ASSOCIATE is explicitly unsupported and rejected, not silently
+routed directly. Legacy supports both TCP and UDP payloads.
 
 The upstream client owns an authenticated loopback SOCKS5 listener; startup
 waits for its session handshake and listener readiness (35s deadline,
@@ -46,7 +52,10 @@ an externally reachable gateway or successful traffic. The Android worker
 must transfer each socket via SCM_RIGHTS to the VpnService's per-session
 abstract Unix socket; only its positive acknowledgement permits use. FD
 protection applies to all supported outbound probe, pooled, data and closing
-UDP/TCP sockets before connect or bind. Rejection/missing path fails closed.
+UDP/TCP sockets before connect or bind, including CottenMax's independent
+engine ListenPacket and DialTCP hooks. Max additionally constrains packets
+and TCP dials to the selected literal resolver endpoints. Rejection/missing
+path fails closed.
 On non-Android hosts a blank protect path is allowed only for development
 fixtures; Android requires it. The bridge never writes secrets to disk,
 logs raw profile values, or bypasses a failed tunnel. The local UDP association
@@ -60,8 +69,12 @@ closes listeners, resolver sockets and accepted local connections.
 - Client files `client.go`, `embedded_socket_control.go`, `transport.go`,
   `tunnel_runtime.go`, `tcp_data.go`, `async_runtime.go`:
   per-client socket control used on all supported remote paths.
+- `cottenmax.go`: protected, allowlisted resolver packet and TCP factories;
+  Max startup reports readiness only after both authenticated transfer probe
+  and listener start, with no legacy downgrade.
 - `tcp_listener.go` and `socks_manager.go`: track and close embedded local
-  connections across async handoff/teardown; bind UDP association to loopback.
+  connections across async handoff/teardown; preserve TCP half-close; bind UDP
+  association to loopback.
 - `dispatcher.go`: clear a stale selected ping stream when choosing the
   pending reset instead, avoiding a ping incorrectly labelled as reset stream
   (same one-line issue identified by the RawlineMobile reference).
@@ -83,8 +96,20 @@ over locally framed UDP and TCP DNS resolvers; the only synthetic target egress
 is an explicit fixture-local mapper. They exercise real encrypted tunneled
 TCP and UDP payload, SOCKS auth rejection, positive protection acknowledgements and
 zero packets emitted on protection denial. They also verify bridge teardown.
-No live endpoint, device, or public server is required. Actual Android APK and
-gateway tests must be reported separately.
+The Max tests also run the official CottenMax server (distinct from legacy)
+and verified real encrypted TCP egress over UDP and framed TCP DNS resolver
+paths, protected FD acknowledgements, explicit rejection of unsupported
+generic UDP and no network packets on denied protection.
+
+Live interoperability, 2026-12-28/29: the user-authorized rb subscription's
+actual CottenMax profile (no legacy method field) was tested from the Mac
+over its existing route and the verified authoritative DNS endpoint, supplied
+explicitly for the test. Official Max authenticated transfer probe and
+listener were ready in 1.354s; real tunneled Google HTTP 204 in 1.602s and
+Cloudflare HTTP 204 in 1.173s. No credentials were logged or retained in
+the repository. This is not a physical underlay or Android device test;
+the client app must use a verified selected underlay resolver if the
+profile omits it.
 
 The parent Android JNI shared-library build links this module; the host and
 ARM64 package compilation alone do not prove Android VpnService interoperability.

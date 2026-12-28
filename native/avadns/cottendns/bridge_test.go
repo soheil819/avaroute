@@ -127,7 +127,7 @@ func TestProfilePolicy(t *testing.T) {
 		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["resolver.test"]}`,
 		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["192.0.2.0/24"]}`,
 		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["1.1.1.1"],"options":{"RESOLVER_TRANSPORT":"doh"}}`,
-		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["1.1.1.1"],"options":{"TUNNEL_MODE":"cottenmax"}}`,
+		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["1.1.1.1"],"options":{"TUNNEL_MODE":"unknown"}}`,
 		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["1.1.1.1"],"options":{"LISTEN_IP":"0.0.0.0"}}`,
 		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["1.1.1.1"],"options":{"LOG_TO_FILE":true}}`,
 		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["1.1.1.1"],"options":{"RESOLVER_TLS_INSECURE_SKIP_VERIFY":true}}`,

@@ -227,3 +227,17 @@ func (c *embeddedTrackedConn) Close() error {
 	})
 	return c.err
 }
+
+// Preserve TCP half-close across the embedded connection tracker.
+func (c *embeddedTrackedConn) CloseWrite() error {
+	if half, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return half.CloseWrite()
+	}
+	return net.ErrClosed
+}
+func (c *embeddedTrackedConn) CloseRead() error {
+	if half, ok := c.Conn.(interface{ CloseRead() error }); ok {
+		return half.CloseRead()
+	}
+	return net.ErrClosed
+}

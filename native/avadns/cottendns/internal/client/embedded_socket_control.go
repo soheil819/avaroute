@@ -21,5 +21,5 @@ func (c *Client) SetEmbeddedSocketControl(control socketControlFunc) {
 // EmbeddedReady is true only after upstream established the session, started
 // runtime I/O, and successfully bound its authenticated SOCKS listener.
 func (c *Client) EmbeddedReady() bool {
-	return c != nil && c.runtimePhase.Load() == clientPhaseConnected
+	return c != nil && c.runtimePhase.Load() == clientPhaseConnected && (c.cfg.TunnelMode != "cottenmax" || c.embeddedListenerReady.Load())
 }
