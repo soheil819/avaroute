@@ -60,7 +60,7 @@ export const wrapperSubscriptionKind = (kind: string) =>
 // Keep newly advertised server protocols visible without making incomplete
 // or unsupported rows selectable. The normal selector remains fail-closed.
 export const extendedSubscriptionKind = (kind: string) =>
-  ['MIERU','TRUSTTUNNEL','SHADOWQUIC','SUDOKU','NAIVE','WS','WSS','WSTUNNEL','STUNNEL+TLS','STUNNEL','STEALTH','SOFTETHER','SOFTETHER (SSTP)','MTPROTO','SMARTDNS','PPTP'].includes(kind.toUpperCase());
+  ['MIERU','TRUSTTUNNEL','SHADOWQUIC','SUDOKU','NAIVE','WS','WSS','WSTUNNEL','STUNNEL+TLS','STUNNEL','STEALTH','SOFTETHER','SOFTETHER (SSTP)','MTPROTO','SMARTDNS','PPTP','DNSTT','VAYDNS','SLIPSTREAM','MASTERDNS','STORMDNS','COTTENDNS','SOAR','DNS TUNNEL'].includes(kind.toUpperCase());
 
 export function subscriptionRowsForDisplay<Row extends SubscriptionSelectionRow>(
   rows: readonly Row[],
@@ -87,6 +87,8 @@ export function selectSubscriptionDefault<Row extends SubscriptionSelectionRow>(
   rows.forEach((row, index) => {
     if (legacyL2tpKind(row.kind) && (row.kind!=='L2TP/IPsec'||row.profile)) return;
     if (wrapperSubscriptionKind(row.kind) && !((row.kind==='STUNNEL+TLS' && /^stunnel\+tls:\/\//i.test(row.profile ?? '')) || (row.kind==='WSTUNNEL' && /^wss:\/\//i.test(row.profile ?? '')))) return;
+    if (['DNSTT','VAYDNS','SLIPSTREAM','MASTERDNS','STORMDNS','COTTENDNS','SOAR','DNS TUNNEL'].includes(row.kind.toUpperCase()) &&
+      !/^dnst:\/\//i.test(row.profile ?? '')) return;
     const nativeEngine = subscriptionNativeEngine(row);
     const engine = nativeEngine
       ? capabilities[nativeEngine] && parseSubscriptionNativeArgs(row) ? nativeEngine : null

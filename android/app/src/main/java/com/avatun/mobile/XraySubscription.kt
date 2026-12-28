@@ -608,8 +608,13 @@ internal object XraySubscription {
         val additions = native.map(::nativeRow).filter { row ->
             row.nativeConfig?.let { seen.add(row.kind to it) } ?: true
         }
-        if (compatibleBase.size + additions.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
-        return (compatibleBase + additions).ifEmpty { null }
+        val existingDns=compatibleBase.filter { it.kind in setOf("DNSTT","VayDNS","SlipStream","MasterDNS","StormDNS","CottenDNS","Soar","DNS Tunnel") }
+            .map { Triple(it.kind,it.name,it.profile) }.toMutableSet()
+        val dnsAdditions = if(shareSource==verifiedCanonical) emptyList() else verifiedCanonical.orEmpty().lineSequence()
+            .filter(DnsCarrierProfile::isLink).map { dnsCarrierRow(it) }
+            .filter { existingDns.add(Triple(it.kind,it.name,it.profile)) }.toList()
+        if (compatibleBase.size + additions.size + dnsAdditions.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
+        return (compatibleBase + additions + dnsAdditions).ifEmpty { null }
     }
 
     private fun rebeccaPinnedProfiles(json: String): Map<Hysteria2Profile.PinnedIdentity, String> {
@@ -657,7 +662,8 @@ internal object XraySubscription {
     fun parse(body: String): List<Row> = parseWith(body) { null }
 
     private fun parseWith(body: String, rebeccaWireGuard: Boolean = false, trustedRebeccaLinks: Set<String> = emptySet(), substitute: (String) -> String?): List<Row> {
-        fun projected(line: String, i: Int): Row? {
+        fun projected(line: String, i: Int, resolverHints: List<String> = emptyList()): Row? {
+            if (DnsCarrierProfile.isLink(line)) return dnsCarrierRow(line, resolverHints)
             if (WstunnelProfile.isLink(line)) {
                 val name = shareLinkName(line,Uri.parse(line),"WSTUNNEL") ?: "WSTunnel $i"
                 val safe = WstunnelProfile.canonical(line)?.takeIf { AvaSingSupport.available() }
@@ -711,11 +717,27 @@ internal object XraySubscription {
             catch (_: Exception) { throw ImportError("E_SUB_FORMAT") }
         } else {
             if (content.startsWith("<")) throw ImportError("E_SUB_FORMAT")
-            val candidates = content.lineSequence().map(String::trim)
-                .filter { scheme.containsMatchIn(it) && !it.startsWith("http://") && !it.startsWith("https://") }
-                .take(MAX_ROWS + 1).toList()
-            if (candidates.size > MAX_ROWS) throw ImportError("E_SUB_SIZE")
-            candidates.mapIndexedNotNull { i, link -> projected(link, i + 1) }
+            val candidates = mutableListOf<Pair<String, MutableList<String>>>()
+            var acceptResolverHints=false
+            for(line in content.lineSequence().map(String::trim)) {
+                if(scheme.containsMatchIn(line)) {
+                    acceptResolverHints=false
+                    if(line.startsWith("http://",true)||line.startsWith("https://",true)) continue
+                    candidates += line to mutableListOf<String>()
+                    acceptResolverHints=DnsCarrierProfile.isLink(line)
+                    if(candidates.size>MAX_ROWS)throw ImportError("E_SUB_SIZE")
+                } else if(acceptResolverHints && line.isNotBlank()) {
+                    val hints = DnsCarrierProfile.resolverLine(line)
+                    if(hints.isEmpty())acceptResolverHints=false
+                    else {
+                        val target = candidates.last().second
+                        val fresh=hints.filterNot(target::contains)
+                        if(target.size + fresh.size > 16)throw ImportError("E_SUB_SIZE")
+                        target += fresh
+                    }
+                }
+            }
+            candidates.mapIndexedNotNull { i, (link,hints) -> projected(link, i+1, hints) }
         }
         if (rows.isEmpty()) throw ImportError("E_SUB_EMPTY")
         return rows
@@ -728,6 +750,9 @@ internal object XraySubscription {
     private val transports = setOf("xhttp", "splithttp", "raw", "tcp", "ws", "grpc", "httpupgrade", "http", "h2", "kcp", "hysteria")
 
     fun isShareLink(text: String): Boolean {
+        if(DnsCarrierProfile.isLink(text) || text.trimStart().startsWith("{")) {
+            return DnsCarrierProfile.parse(text)?.let { DnsCarrierProfile.available(it.kind) } == true
+        }
         if (text.length !in 10..XrayIpc.MAX_CONFIG || text.any(Char::isWhitespace)) return false
         if (MmdSubscription.carrierLabel(text)=="L2TP/IPsec") return false
         if (StunnelProfile.isLink(text)) return StunnelProfile.canonical(text) != null
@@ -812,7 +837,17 @@ internal object XraySubscription {
         return null
     }
 
+    private fun dnsCarrierRow(link: String, hints: List<String> = emptyList()): Row {
+        val p = DnsCarrierProfile.parse(link,hints)
+        if(p==null) {
+            val kind = DnsCarrierProfile.advertisedKind(link)
+            return Row(kind,kind,null)
+        }
+        return Row(p.title,p.displayKind,runCatching { p.canonicalLink() }.getOrNull()?.takeIf { DnsCarrierProfile.available(p.kind) })
+    }
+
     private fun linkRow(link: String, number: Int): Row? {
+        if(DnsCarrierProfile.isLink(link))return dnsCarrierRow(link)
         // A descriptive L2TP card is not a valid Trojan runtime profile. Without
         // the verified MMD source, keep only the protocol label, never its secret.
         if(MmdSubscription.carrierLabel(link)=="L2TP/IPsec")return Row("L2TP/IPsec","L2TP/IPsec",null)
@@ -834,6 +869,11 @@ internal object XraySubscription {
     }
 
     private fun jsonRow(profile: JSONObject, number: Int): Row {
+        if(DnsCarrierProfile.isJson(profile)) {
+            val p = DnsCarrierProfile.parseJson(profile)
+            val kind = p?.displayKind ?: DnsCarrierProfile.displayKind(profile.optString("type")) ?: "DNS Tunnel"
+            return Row(p?.title ?: kind,kind,p?.let { runCatching { it.canonicalLink() }.getOrNull()?.takeIf { _ -> DnsCarrierProfile.available(it.kind) } })
+        }
         val outbounds = profile.optJSONArray("outbounds")
         val primary = outbounds?.optJSONObject(0) ?: profile
         val knownHelper = setOf("freedom", "blackhole", "dns")

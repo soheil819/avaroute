@@ -27,6 +27,12 @@ const expected=[
  ['ssh://synthetic:dummy@proxy.example.test:22#Fixture','profile',undefined],
  ['softether://synthetic:dummy@proxy.example.test:443/REBECCA?sstp=1','profile',undefined],
  ['wireguard://synthetic@proxy.example.test:51820?address=192.0.2.1','profile',undefined],
+ ['dnst://dns.example.test/dnstt/socks?pubkey='+'ab'.repeat(32),'profile',undefined],
+ ['slipnet://synthetic-record','profile',undefined],
+ ['stormdns://synthetic-record','profile',undefined],
+ ['cottendns://synthetic-record','profile',undefined],
+ ['soar://synthetic-record','profile',undefined],
+ ['{"type":"vaydns","domain":"dns.example.test","pubkey":"fixture"}','profile',undefined],
  ['{"outbounds":[{"protocol":"vless","settings":{}}]}','profile',undefined]
 ];
 for(const [raw,kind,provider] of expected){

@@ -107,6 +107,16 @@ public class MixedCheck {
       send(e,200,"""
        {"user":{},"openvpn":{"profiles":[]},"wireguard":{"profiles":[]},"ikev2":[],"l2tp":[],"anyconnect":[]}
        """);
+    }else if(route.equals(rebecca+"-dnscarrier")){
+      // The Xray export and /info list have equal row counts; DNS links must
+      // still supplement the Xray-only negotiated feed.
+      send(e,200,"[{\"protocol\":\"vless\",\"settings\":{}},{\"protocol\":\"trojan\",\"settings\":{}}]");
+    }else if(route.equals(rebecca+"-dnscarrier/info")){
+      var doc=new org.json.JSONObject("{\"user\":{},\"openvpn\":{\"profiles\":[]},\"wireguard\":{\"profiles\":[]},\"ikev2\":[],\"l2tp\":[],\"anyconnect\":[]}");
+      doc.getJSONObject("user").put("links",new org.json.JSONArray(List.of(
+        "dnst://dns.example.test/dnstt/socks?pubkey="+"ab".repeat(32)+"#Fixture",
+        "dnst://dns.example.test/masterdns/socks?mkey=fixture-key&encryption=2#Legacy")));
+      send(e,200,doc.toString());
     }else if(route.equals(rebecca+"-json")){
       send(e,200,"[]");
     }else if(route.equals(rebecca+"-json/info")){
@@ -325,6 +335,13 @@ public class MixedCheck {
       var genericStunnel="stunnel+tls://vpn.example.test:443?sni=vpn.example.test&target=127.0.0.1%3A48469#Stunnel";
       need(XraySubscription.INSTANCE.parse(genericStunnel).get(0).getProfile()==null&&!XraySubscription.INSTANCE.isShareLink(genericStunnel),"Legacy wrapper requires verified Rebecca context");
       need(XraySubscription.INSTANCE.isShareLink(stunnel)&&stunnel.equals(XraySubscription.INSTANCE.parse(stunnel).get(0).getProfile()),"Explicit standalone SOCKS5/TLS profile roundtrips");
+      var rbDns=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca+"-dnscarrier")).getRows();
+      need(rbDns.size()==4&&rbDns.get(2).getKind().equals("DNSTT")&&rbDns.get(3).getKind().equals("MasterDNS"),
+        "Rebecca equal-count negotiated Xray feed still exposes supplementary DNS carrier links");
+      need(rbDns.get(3).getProfile()==null&&rbDns.get(3).getNativeConfig()==null,
+        "Legacy unauthenticated encryption remains metadata-only");
+      need(rbDns.get(2).getProfile()==null || rbDns.get(2).getProfile().startsWith("dnst://"),
+        "DNSTT row uses canonical independent core, never a generic Xray alias");
       var rb=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca));
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");

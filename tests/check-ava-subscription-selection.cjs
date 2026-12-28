@@ -106,3 +106,11 @@ assert.equal(choose([stunnel],{xray:false}),null);
 const wstunnel={kind:'WSTUNNEL',name:'WSTunnel TCP',profile:'wss://server.example.test:443?prefix=fixture&target=127.0.0.1%3A48468&inner=socks5'};
 assert.equal(choose([wstunnel],cap).engine,'xray');
 assert.equal(choose([wstunnel],{xray:false}),null);
+
+for(const kind of ['DNSTT','VayDNS','SlipStream','MasterDNS','StormDNS','CottenDNS','Soar']){
+ const carrier={name:'fixture',kind,profile:'dnst://fixture'};
+ assert.equal(choose([carrier],{xray:true}).engine,'xray');
+ assert.equal(choose([{...carrier,profile:'vless://fixture'}],{xray:true}),null);
+ assert.equal(choose([{...carrier,profile:null}],{xray:true}),null);
+ assert.equal(display([{...carrier,profile:null}],{xray:true},true).length,1);
+}

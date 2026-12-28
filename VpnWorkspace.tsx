@@ -39,7 +39,7 @@ import VpnProtocolDesign,{ProtocolCardIcon,SelectedCheckBadge,SubscriptionProfil
 import {ScreenHalo, useHomeRates, type Rate} from './VpnHomeDesign';
 import {extraEngines,isExtraEngine,type ExtraEngine} from './ExtraVpnProfiles';
 import XrayQrPreview, {nativeQr, type XrayQrOutput} from './XrayQrPreview';
-import {classifyXrayQr,xrayQrExport,type XrayQrKind} from './XrayQrPayload';
+import {classifyXrayQr,dnsCarrierKinds,xrayQrExport,type XrayQrKind} from './XrayQrPayload';
 import {parseSubscriptionNativeArgs,selectSubscriptionDefault,subscriptionNativeEngine,subscriptionRowsForDisplay,extendedSubscriptionKind,wrapperSubscriptionKind,type SubscriptionSelectionEngine} from './AvaSubscriptionSelection';
 import {classifyQuickImport,type SubscriptionProvider} from './AvaQuickImport';
 
@@ -134,6 +134,11 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
   }
   const link=row.profile?.trim();
   if(!link)return undefined;
+  if(dnsCarrierKinds.has(row.kind.toLowerCase())||row.kind.toLowerCase()==='dns tunnel') {
+    // Opaque DNS-carrier share encodings contain private keys and passwords,
+    // never use their base64 body as an endpoint label.
+    return undefined;
+  }
   if(['MASQUE','HYSTERIA','HYSTERIA2','HY2','WIREGUARD_XRAY'].includes(row.kind) && link.startsWith('ava-outbound:')){
     try{
       const data=JSON.parse(link.slice('ava-outbound:'.length));
@@ -175,12 +180,13 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy · TCP','NAIVE+HTTPS':'NaiveProxy HTTPS · TCP','NAIVE+QUIC':'NaiveProxy QUIC','STUNNEL+TLS':'Stunnel TLS · TCP',STUNNEL:'Stunnel TLS',STEALTH:'Stealth',SOFTETHER:'SoftEther',WS:'WSTunnel (WS)',WSS:'WSTunnel (WSS)',WSTUNNEL:'WSTunnel TLS · TCP'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy · TCP','NAIVE+HTTPS':'NaiveProxy HTTPS · TCP','NAIVE+QUIC':'NaiveProxy QUIC','STUNNEL+TLS':'Stunnel TLS · TCP',STUNNEL:'Stunnel TLS',STEALTH:'Stealth',SOFTETHER:'SoftEther',WS:'WSTunnel (WS)',WSS:'WSTunnel (WSS)',WSTUNNEL:'WSTunnel TLS · TCP',DNSTT:'DNSTT',VAYDNS:'VayDNS',SLIPSTREAM:'SlipStream',MASTERDNS:'MasterDNS',STORMDNS:'StormDNS',COTTENDNS:'CottenDNS',SOAR:'Soar'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {
   const link=row.profile?.trim();
   if(!link)return undefined;
+  if(dnsCarrierKinds.has(row.kind.toLowerCase())||row.kind.toLowerCase()==='dns tunnel')return undefined;
   const clean=(value:string)=>value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g,'').trim().slice(0,100);
   const decode=(value:string)=>{try{return decodeURIComponent(value.replace(/\+/g,'%2B'));}catch{return value;}};
   const nameKeys=['remarks','remark','ps','name','title','tag','config-name'];
@@ -231,7 +237,22 @@ function subscriptionConfigLabel(row:SubscriptionRow):string|undefined {
 }
 function singleProfileLabelRow(value:string):SubscriptionRow|undefined {
   const scheme=/^([a-z][a-z0-9+.-]*):\/\//i.exec(value)?.[1];
-  if(scheme)return {kind:scheme.toUpperCase(),name:'',profile:value};
+  if(scheme){
+    const lower=scheme.toLowerCase();
+    if(lower==='dnst'||lower==='slipnet') {
+      const explicit=lower==='dnst'&&/^dnst:\/\/[^/?#]+\/([a-z]+)\//i.exec(value)?.[1];
+      const label=typeof explicit==='string'&&dnsCarrierKinds.has(explicit.toLowerCase())?explicit.toUpperCase():'DNS Tunnel';
+      return {kind:label,name:'',profile:value};
+    }
+    return {kind:scheme.toUpperCase(),name:'',profile:value};
+  }
+  if(value.startsWith('{')){
+    try{
+      const data=JSON.parse(value);
+      const kind=data.type??data.transport?.type??data.import_type;
+      if(typeof kind==='string'&&dnsCarrierKinds.has(kind.toLowerCase()))return {kind:kind.toUpperCase(),name:'',profile:value};
+    }catch{}
+  }
   if(value.startsWith('ava-outbound:')){
     try{
       const protocol=JSON.parse(value.slice('ava-outbound:'.length))?.protocol;
@@ -1287,7 +1308,9 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const inFlight = checking || pending || loadingSub || testing || probeBulk.running || savedBusy || qrBusy;
   const liveConnection = dnsLive || !!activeEngine || !!recentlySubmitted.current;
   const quickKind=classifyQuickImport(quickInput);
-  const wrapperReason=(row:SubscriptionRow)=>['STUNNEL+TLS','WSTUNNEL','NAIVE'].includes(row.kind)&&!!row.profile
+  const wrapperReason=(row:SubscriptionRow)=>dnsCarrierKinds.has(row.kind.toLowerCase())&&!row.profile
+    ?tx('هستهٔ DNS یا تنظیمات امنیتی سازگار در دسترس نیست.','DNS engine or compatible secure settings unavailable.')
+    :['STUNNEL+TLS','WSTUNNEL','NAIVE'].includes(row.kind)&&!!row.profile
     ?tx('فقط TCP؛ DNS از طریق اتصال TCP؛ UDP مسدود است.','TCP only; DNS through TCP; other UDP blocked.')
     :wrapperSubscriptionKind(row.kind)
       ?['WS','WSS','WSTUNNEL'].includes(row.kind.toUpperCase())

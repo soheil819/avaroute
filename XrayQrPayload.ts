@@ -2,10 +2,11 @@ export type XrayQrKind = 'profile' | 'subscription';
 export type XrayQrPayload = {kind: XrayQrKind; value: string};
 
 const Link = /^(vless|vmess|trojan|ss|socks|socks5|hy2|hysteria2):\/\//;
-const NormalizedLink = /^(hy2|hysteria2|masque|anytls|tuic|shadowtls|ssh|wireguard|mieru|mierus|smartdns|tg|naive\+https|naive\+quic|tt|trusttunnel|sq|shadowquic|sudoku|softether|stunnel\+tls|wss):\/\//i;
+const NormalizedLink = /^(hy2|hysteria2|masque|anytls|tuic|shadowtls|ssh|wireguard|mieru|mierus|smartdns|tg|naive\+https|naive\+quic|tt|trusttunnel|sq|shadowquic|sudoku|softether|stunnel\+tls|wss|dnst|slipnet|masterdns|stormdns|cottendns|soar):\/\//i;
 const Subscription = /^(https?):\/\/(\[[a-fA-F0-9:.]+\]|[a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?(?:[/?][^#\s\\]*)?$/i;
 const BadChars = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 const Prefix = 'ava-outbound:';
+export const dnsCarrierKinds = new Set(['dnstt','vaydns','slipstream','masterdns','stormdns','cottendns','soar']);
 const protocols = new Set(['vless','vmess','trojan','shadowsocks','socks','hysteria','masque','wireguard']);
 
 // A scan only stages a value for review. Existing native validation still runs before network or storage.
@@ -28,6 +29,9 @@ export function classifyXrayQr(raw: unknown): XrayQrPayload | null {
   try {
     const data = JSON.parse(prefixed ? value.slice(Prefix.length) : value);
     if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    if (!prefixed && (dnsCarrierKinds.has(data.type) || data.schema === 'whitedns.profile' || dnsCarrierKinds.has(data.transport?.type))) {
+      return {kind:'profile',value:JSON.stringify(data)};
+    }
     const outbound = prefixed || !data.outbounds ? data :
       Array.isArray(data.outbounds) && data.outbounds.length === 1 ? data.outbounds[0] : null;
     if (!outbound || !protocols.has(outbound.protocol) || !outbound.settings ||
