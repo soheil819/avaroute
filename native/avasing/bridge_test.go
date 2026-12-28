@@ -2,6 +2,7 @@
 package avasing
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -9,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -22,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/miekg/dns"
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/option"
 )
@@ -108,6 +111,10 @@ func TestProtocolRoundTrips(t *testing.T) {
 				client["uuid"] = uid
 				client["congestion_control"] = "bbr"
 				client["udp_relay_mode"] = "native"
+				client["heartbeat"] = "10s"
+				client["zero_rtt_handshake"] = false
+				server["heartbeat"] = "10s"
+				server["zero_rtt_handshake"] = false
 				tlsServer["alpn"] = []string{"h3"}
 				tlsClient["alpn"] = []string{"h3"}
 			case "shadowtls":
@@ -157,6 +164,9 @@ func TestProtocolRoundTrips(t *testing.T) {
 			if e != nil || string(b) != "avasing-ok" {
 				t.Fatalf("unexpected response %q %v", b, e)
 			}
+			if kind == "anytls" || kind == "tuic" {
+				checkBridgeUDPQuery(t, bridgePort, u, pw)
+			}
 		})
 	}
 }
@@ -166,5 +176,97 @@ func TestFailClosed(t *testing.T) {
 			s.Close()
 			t.Fatal("accepted unsafe config")
 		}
+	}
+}
+
+// Query a synthetic DNS server through the bridge's authenticated SOCKS UDP
+// association. AnyTLS must convert the datagram to UoT and back without using
+// a direct fallback; TUIC must carry it using the configured native relay.
+func checkBridgeUDPQuery(t *testing.T, port int, username, password string) {
+	t.Helper()
+	listener, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	dnsPort := uint16(listener.LocalAddr().(*net.UDPAddr).Port)
+	queried := make(chan struct{}, 1)
+	server := &dns.Server{PacketConn: listener, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, m *dns.Msg) {
+		response := new(dns.Msg)
+		response.SetReply(m)
+		response.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: "test.example.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.IPv4(192, 0, 2, 42)}}
+		if w.WriteMsg(response) == nil {
+			select {
+			case queried <- struct{}{}:
+			default:
+			}
+		}
+	})}
+	go func() { _ = server.ActivateAndServe() }()
+	defer server.Shutdown()
+	control, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer control.Close()
+	control.SetDeadline(time.Now().Add(6 * time.Second))
+	exchange := func(send []byte, expected []byte) {
+		t.Helper()
+		if _, err := control.Write(send); err != nil {
+			t.Fatal(err)
+		}
+		reply := make([]byte, len(expected))
+		if _, err := io.ReadFull(control, reply); err != nil || !bytes.Equal(reply, expected) {
+			t.Fatalf("SOCKS negotiation failed: %v", err)
+		}
+	}
+	exchange([]byte{5, 1, 2}, []byte{5, 2})
+	auth := append([]byte{1, byte(len(username))}, []byte(username)...)
+	auth = append(auth, byte(len(password)))
+	auth = append(auth, []byte(password)...)
+	exchange(auth, []byte{1, 0})
+	if _, err = control.Write([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
+		t.Fatal(err)
+	}
+	relay := make([]byte, 10)
+	if _, err = io.ReadFull(control, relay); err != nil || relay[1] != 0 || relay[3] != 1 {
+		t.Fatalf("UDP associate failed: %v", err)
+	}
+	udp, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IP(relay[4:8]), Port: int(binary.BigEndian.Uint16(relay[8:10]))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer udp.Close()
+	udp.SetDeadline(time.Now().Add(6 * time.Second))
+	q := new(dns.Msg)
+	q.SetQuestion("test.example.", dns.TypeA)
+	payload, err := q.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := binary.BigEndian.AppendUint16([]byte{0, 0, 0, 1, 127, 0, 0, 1}, dnsPort)
+	if _, err = udp.Write(append(header, payload...)); err != nil {
+		t.Fatal(err)
+	}
+	answer := make([]byte, 1024)
+	n, err := udp.Read(answer)
+	if err != nil || n < 10 {
+		t.Fatalf("UDP DNS response missing: %v", err)
+	}
+	if !bytes.Equal(answer[:10], header) {
+		t.Fatal("wrong SOCKS UDP response endpoint")
+	}
+	result := new(dns.Msg)
+	if err = result.Unpack(answer[10:n]); err != nil || !result.Response || result.Id != q.Id || result.Rcode != dns.RcodeSuccess || len(result.Answer) != 1 {
+		t.Fatalf("invalid DNS answer: %v", err)
+	}
+	record, ok := result.Answer[0].(*dns.A)
+	if !ok || !record.A.Equal(net.IPv4(192, 0, 2, 42)) {
+		t.Fatal("wrong DNS payload")
+	}
+	select {
+	case <-queried:
+	case <-time.After(time.Second):
+		t.Fatal("DNS fixture did not receive query")
 	}
 }

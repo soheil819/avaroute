@@ -170,7 +170,7 @@ internal object AvaSingProfile {
         val baseKeys=setOf("sni","alpn","fp","insecure","allow_insecure","allowInsecure","skip-cert-verify")
         val protocolKeys=when(kind){
             "anytls"->emptySet()
-            "tuic"->setOf("congestion_control","udp_relay_mode")
+            "tuic"->setOf("congestion_control","udp_relay_mode","zero_rtt_handshake","heartbeat")
             else->setOf("version","handshake_port","method","ss_password","strict_mode","wildcard_sni")
         }
         require(query.keys.all { it in baseKeys || it in protocolKeys })
@@ -192,11 +192,20 @@ internal object AvaSingProfile {
             "anytls"->JSONArray().put(entry(kind,"proxy").put("password",secret(decode(user))).put("tls",tls))
             "tuic"->{
                 require(':' in user)
-                val id=decode(user.substringBefore(':'));require(UUID.fromString(id).toString().equals(id,true))
+                val id=decode(user.substringBefore(':').replace("+","%2B"));require(UUID.fromString(id).toString().equals(id,true))
                 val cc=query["congestion_control"]?:"bbr";require(cc in setOf("bbr","cubic","new_reno"))
                 val udp=query["udp_relay_mode"]?:"native";require(udp in setOf("native","quic"))
-                JSONArray().put(entry(kind,"proxy").put("uuid",id).put("password",secret(decode(user.substringAfter(':'))))
-                    .put("congestion_control",cc).put("udp_relay_mode",udp).put("tls",tls))
+                // Match Rebecca's TUIC defaults explicitly; never enable early
+                // data unless the user-provided link explicitly requests it.
+                val zeroRtt=flag(query["zero_rtt_handshake"])?:false
+                val heartbeat=query["heartbeat"]?:"10s"
+                val duration=Regex("([0-9]{1,6})(ms|s|m)").matchEntire(heartbeat)?:error("heartbeat")
+                val durationMs=duration.groupValues[1].toLong()*when(duration.groupValues[2]){"ms"->1L;"s"->1000L;else->60000L}
+                require(durationMs in 1000..300000)
+                if(!tls.has("alpn"))tls.put("alpn",JSONArray(listOf("h3")))
+                JSONArray().put(entry(kind,"proxy").put("uuid",id).put("password",secret(decode(user.substringAfter(':').replace("+","%2B"))))
+                    .put("congestion_control",cc).put("udp_relay_mode",udp).put("zero_rtt_handshake",zeroRtt)
+                    .put("heartbeat",heartbeat).put("tls",tls))
             }
             else->{
                 val version=query["version"]?.toIntOrNull()?:3;require(version in 2..3)
