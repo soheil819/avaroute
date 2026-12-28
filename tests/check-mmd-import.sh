@@ -102,7 +102,7 @@ public class MixedCheck {
       send(e,200,"[]");
     }else if(route.equals(rebecca+"-json/info")){
       var doc=new org.json.JSONObject("{\"user\":{},\"openvpn\":{\"profiles\":[]},\"wireguard\":{\"profiles\":[]},\"ikev2\":[],\"l2tp\":[],\"anyconnect\":[]}");
-      doc.getJSONObject("user").put("links",new org.json.JSONArray(List.of("vless://fixture@server.example.test:443#VPN","mierus://fixture:@vpn.example.test:443?transport=TCP#Mieru","tt://vpn.example.test:443#TT","sudoku://vpn.example.test:443?ascii=prefer_entropy#Sudoku")));
+      doc.getJSONObject("user").put("links",new org.json.JSONArray(List.of("vless://fixture@server.example.test:443#VPN","mierus://fixture:@vpn.example.test:443?transport=TCP#Mieru","tt://vpn.example.test:443#TT","sudoku://vpn.example.test:443?ascii=prefer_entropy#Sudoku","stunnel+tls://vpn.example.test:443?sni=vpn.example.test&target=127.0.0.1%3A48469#Stunnel","wss://vpn.example.test:443?prefix=fixture&target=127.0.0.1%3A48468#WSTunnel")));
       send(e,200,doc.toString());
     }else if(route.equals(rebecca)){
       e.getResponseHeaders().set("Subscription-Userinfo","total=100");
@@ -284,8 +284,14 @@ public class MixedCheck {
       need(XraySubscription.INSTANCE.parse(unsafeJson.toString()).get(0).getProfile()==null,"Untrusted HTTP headers are not imported");
       System.out.println("MASQUE subscription, direct link projection, certificate pin and guard tests passed");
       var rbJson=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca+"-json")).getRows();
-      need(rbJson.stream().map(XraySubscription.Row::getKind).toList().equals(List.of("VLESS","MIERU","TRUSTTUNNEL","SUDOKU")),"Rebecca JSON negotiation uses canonical info link feed");
+      need(rbJson.stream().map(XraySubscription.Row::getKind).toList().equals(List.of("VLESS","MIERU","TRUSTTUNNEL","SUDOKU","STUNNEL+TLS","WSS")),"Rebecca JSON negotiation uses canonical info link feed");
       need(rbJson.subList(1,4).stream().allMatch(row->row.getProfile()==null),"No credentials fabricated for incomplete canonical links");
+      var stunnel=rbJson.get(4).getProfile();
+      need(stunnel!=null&&stunnel.contains("inner=socks5")&&!stunnel.contains("127.0.0.1"),"Verified Rebecca wrapper keeps only remote TLS/SOCKS endpoint");
+      need(rbJson.get(5).getProfile()==null,"WSTunnel engine unavailable, never a generic WebSocket proxy");
+      var genericStunnel="stunnel+tls://vpn.example.test:443?sni=vpn.example.test&target=127.0.0.1%3A48469#Stunnel";
+      need(XraySubscription.INSTANCE.parse(genericStunnel).get(0).getProfile()==null&&!XraySubscription.INSTANCE.isShareLink(genericStunnel),"Legacy wrapper requires verified Rebecca context");
+      need(XraySubscription.INSTANCE.isShareLink(stunnel)&&stunnel.equals(XraySubscription.INSTANCE.parse(stunnel).get(0).getProfile()),"Explicit standalone SOCKS5/TLS profile roundtrips");
       var rb=XraySubscription.INSTANCE.fetch(link.replace(path,rebecca));
       var rbRows=rb.getRows();
       need("total=100".equals(rb.getUsage()),"Rebecca retains subscription counters");
