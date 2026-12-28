@@ -78,3 +78,12 @@ ready, and production parser on the physical phone imported 29 live rb
 rows, including one selectable CottenDNS/CottenMax row. The main app
 was not changed. Updated lab APK SHA-256:
 `ce9dd5e86d8daf38f523901ad3b7b6d1143ad0abc602f33d77ee29301ceb0672`.
+
+The actual readable standalone CottenMax URI also saved successfully on
+the device with its original, complete shared key. The profile without
+explicit resolvers selected the mobile network DNS endpoints and failed
+readiness after roughly 35 seconds despite successful FD protection.
+A separate canonical profile with the **verified node resolver explicitly
+supplied** was saved without hardcoding it into the application; the
+user then confirmed working traffic on the physical phone. This profile
+specific result does not imply other networks' recursive resolvers work.
