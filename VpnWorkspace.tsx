@@ -40,7 +40,7 @@ import {ScreenHalo, useHomeRates, type Rate} from './VpnHomeDesign';
 import {extraEngines,isExtraEngine,type ExtraEngine} from './ExtraVpnProfiles';
 import XrayQrPreview, {nativeQr, type XrayQrOutput} from './XrayQrPreview';
 import {classifyXrayQr,xrayQrExport,type XrayQrKind} from './XrayQrPayload';
-import {parseSubscriptionNativeArgs,selectSubscriptionDefault,subscriptionNativeEngine,subscriptionRowsForDisplay,type SubscriptionSelectionEngine} from './AvaSubscriptionSelection';
+import {parseSubscriptionNativeArgs,selectSubscriptionDefault,subscriptionNativeEngine,subscriptionRowsForDisplay,extendedSubscriptionKind,type SubscriptionSelectionEngine} from './AvaSubscriptionSelection';
 import {classifyQuickImport,type SubscriptionProvider} from './AvaQuickImport';
 
 type Screen = 'home' | 'dns' | 'protocols' | 'add' | 'setup' | 'library' | 'subscriptions';
@@ -175,7 +175,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy','STUNNEL+TLS':'Stunnel TLS',SOFTETHER:'SoftEther',WSS:'WSS'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {
@@ -1503,7 +1503,17 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             : undefined
         : row.profile && !cap.xray
           ? tx('موتور اتصال روی این دستگاه در دسترس نیست.','The connection engine is unavailable on this device.')
-          : tx('این مورد پروفایل قابل اتصال نیست.','This item is not a connectable profile.'),
+          : row.kind==='SmartDNS'
+            ? tx('فقط DNS؛ از Just DNS استفاده کن.','DNS only; use Just DNS.')
+          : row.kind==='MTProto'
+            ? tx('فقط پروکسی تلگرام.','Telegram proxy only.')
+          : row.kind==='PPTP'
+            ? tx('در اندروید پشتیبانی نمی‌شود.','Not supported on Android.')
+          : extendedSubscriptionKind(row.kind)
+            ? ['WSS','STUNNEL+TLS','SOFTETHER','NAIVE'].includes(row.kind)
+              ? tx('هسته یا تنظیمات لازم هنوز در دسترس نیست.','Required engine or settings unavailable.')
+              : tx('اطلاعات اتصال ناقص یا ناسازگار است.','Incomplete or incompatible connection settings.')
+            : tx('این مورد پروفایل قابل اتصال نیست.','This item is not a connectable profile.'),
       ping,
       pingTone,
       selected: selected===i||selectedNative===i,
@@ -1794,9 +1804,9 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
               {showImportedRows&&rows.length>0&&pickingProfile&&<>
                 <View style={[styles.card,styles.librarySummary]}>
                   <View style={styles.libraryHeading}>
-                    <Text style={[styles.libraryHint,styles.fill]}>{profileTiles.length ? tx('یک کانفیگ انتخاب کن؛ اتصال از صفحهٔ اصلی شروع می‌شود.','Choose a profile, then connect from the home screen.') : tx('این ساب کانفیگ قابل‌اتصال روی این دستگاه ندارد.','This subscription has no profiles that can connect on this device.')}</Text>
+                    <Text style={[styles.libraryHint,styles.fill]}>{libraryCounts.available ? tx('یک کانفیگ انتخاب کن؛ اتصال از صفحهٔ اصلی شروع می‌شود.','Choose a profile, then connect from the home screen.') : tx('این ساب کانفیگ قابل‌اتصال روی این دستگاه ندارد.','This subscription has no profiles that can connect on this device.')}</Text>
                     {libraryCounts.total>0&&<View style={styles.libraryCounter}>
-                      <Text style={styles.libraryCounterLabel}>{libraryCounts.total.toLocaleString(locale)} {tr('کانفیگ')}</Text>
+                      <Text style={styles.libraryCounterLabel}>{libraryCounts.available.toLocaleString(locale)}{libraryCounts.available!==libraryCounts.total?' / '+libraryCounts.total.toLocaleString(locale):''} {tr('کانفیگ')}</Text>
                     </View>}
                   </View>
                   <View style={styles.libraryActions}>

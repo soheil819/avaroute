@@ -85,4 +85,8 @@ assert.equal(extra.extraProfileArgs('l2tp',{...manual,psk:'x\n'}),null);
 assert.equal(parse(bad), null);
 assert.equal(parse(malformed), null);
 assert.equal(parse(ssh)[1], '2020');
+const extended=['MIERU','TRUSTTUNNEL','SHADOWQUIC','SUDOKU','NAIVE','WSS','STUNNEL+TLS','SOFTETHER','MTProto','SmartDNS','PPTP'].map(kind=>({kind,name:kind,profile:null}));
+assert.deepEqual(indexes(display(extended,cap,true)),[0,1,2,3,4,5,6,7,8,9,10]);
+assert.equal(choose(extended,cap),null,'Incomplete advertised protocols are visible but never selectable');
+assert.equal(choose([...extended,xray],cap).index,11);
 console.log('Subscription selection checks passed');

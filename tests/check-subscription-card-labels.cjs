@@ -59,7 +59,7 @@ assert.deepEqual(render({ ...xray, profile: xray.profile + '?remarks=Panel%20Eas
 const vmess = 'vmess://' + Buffer.from(JSON.stringify({ ps: 'Panel West', add: 'vm.example.test', port: '443' })).toString('base64url');
 assert.deepEqual(render({ kind: 'VMESS', name: 'VMESS 1', profile: vmess }), ['VMess', 'Panel West', 'vm.example.test:443']);
 assert.deepEqual(render({ kind: 'WireGuard', name: 'Panel Direct', profile: null, nativeConfig: JSON.stringify(['Endpoint = wg.example.test:51820']) }),
-  ['WireGuard', 'Panel Direct', 'wg.example.test:51820']);
+  ['WireGuard (Native)', 'Panel Direct', 'wg.example.test:51820']);
 assert.deepEqual(render(xray), ['VLESS', 'Unnamed configuration', 'edge.example.test:8443']);
 assert.deepEqual(render({kind:'VLESS',name:'Panel outer name',profile:'ava-outbound:'+JSON.stringify({protocol:'vless',tag:'inner'})}),
   ['VLESS','Panel outer name']);

@@ -53,13 +53,18 @@ export function parseSubscriptionNativeArgs(row: SubscriptionSelectionRow): stri
 
 const legacyL2tpKind = (kind: string) => /^l2tp(?:[\s/+-]*ipsec)?$/i.test(kind.trim());
 
+// Keep newly advertised server protocols visible without making incomplete
+// or unsupported rows selectable. The normal selector remains fail-closed.
+export const extendedSubscriptionKind = (kind: string) =>
+  ['MIERU','TRUSTTUNNEL','SHADOWQUIC','SUDOKU','NAIVE','WSS','STUNNEL+TLS','SOFTETHER','MTPROTO','SMARTDNS','PPTP'].includes(kind.toUpperCase());
+
 export function subscriptionRowsForDisplay<Row extends SubscriptionSelectionRow>(
   rows: readonly Row[],
   capabilities: Partial<Record<SubscriptionSelectionEngine, boolean>>,
   picker: boolean,
 ): {row: Row; i: number}[] {
   return rows.map((row,i)=>({row,i})).filter(({row}) =>
-    picker ? selectSubscriptionDefault([row], capabilities) !== null :
+    picker ? selectSubscriptionDefault([row], capabilities) !== null || extendedSubscriptionKind(row.kind) :
       (!legacyL2tpKind(row.kind) || !row.profile && (!row.nativeConfig || !!parseSubscriptionNativeArgs(row))));
 }
 
