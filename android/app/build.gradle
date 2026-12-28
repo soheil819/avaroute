@@ -9,17 +9,19 @@ def avaDirectUpdates = findProperty('avaDirectUpdates') == 'true'
 // engine support. Refuse an enabled build if any packaged ABI lacks its
 // Cronet-tagged JNI version marker.
 def avaNaive = findProperty('avaNaive') == 'true'
-if (avaNaive) {
-    def allAbis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
-    def abis = findProperty('avaSplitAbis') == 'true' ? allAbis :
-        (findProperty('reactNativeArchitectures') ?: allAbis.join(',')).split(',').collect { it.trim() }
-    def marker = 'avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36-wstunnel/11.1.0-naive'
-    abis.each { abi ->
-        if (!allAbis.contains(abi)) throw new GradleException("Invalid AvaSing ABI: ${abi}")
-        def nativeCore = file("src/main/jniLibs/${abi}/libavasing.so")
-        if (!nativeCore.isFile() || !new String(nativeCore.bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker)) {
-            throw new GradleException("AvaNaive requires a matching Cronet-enabled AvaSing library for ${abi}; build it with scripts/build-avasing.sh.")
-        }
+def allAvasingAbis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
+def avasingAbis = findProperty('avaSplitAbis') == 'true' ? allAvasingAbis :
+    (findProperty('reactNativeArchitectures') ?: allAvasingAbis.join(',')).split(',').collect { it.trim() }
+def cronetMarker = 'avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36-wstunnel/11.1.0-naive'
+avasingAbis.each { abi ->
+    if (!allAvasingAbis.contains(abi)) throw new GradleException("Invalid AvaSing ABI: ${abi}")
+    def nativeCore = file("src/main/jniLibs/${abi}/libavasing.so")
+    def tagged = nativeCore.isFile() && new String(nativeCore.bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains(cronetMarker)
+    if (avaNaive && !tagged) {
+        throw new GradleException("AvaNaive requires a matching Cronet-enabled AvaSing library for ${abi}; build it with scripts/build-avasing.sh.")
+    }
+    if (!avaNaive && tagged) {
+        throw new GradleException("Cronet-enabled AvaSing library detected for ${abi}; use -PavaNaive=true or restore the matching non-Cronet library.")
     }
 }
 
