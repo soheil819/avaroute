@@ -3,6 +3,7 @@ package dnstun
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -46,6 +47,7 @@ type config struct {
 type resolver struct {
 	kind, addr, authority, serverName string
 	url                               *url.URL
+	rootCAs                           *x509.CertPool
 }
 type profile struct {
 	domain          dns.Name

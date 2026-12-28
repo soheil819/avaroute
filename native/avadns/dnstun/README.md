@@ -30,8 +30,13 @@ underlying network if no resolver was given), `record_type`,
 (`type: socks`, optional paired `user`, `password`). Internal protected
 DoH/DoT transports require an explicitly pre-resolved numeric IP in
 `resolver_ips` keyed by resolver URI, with verified TLS authority retained;
-those transports are not advertised in the app until separately tested.
-No host DNS lookup or proxy environment fallback is allowed.
+DoH and DoT are tested against local TLS DNS relays with the actual pinned
+upstream server in both wire modes, including rejection of an incorrect TLS
+hostname; production uses the system trust store and cannot accept a
+profile-provided CA or bypass TLS verification. The enclosing Android
+parser/network layer must inject that IP mapping by resolving on the
+selected underlying network; it must not trust a mapping from the share.
+No host DNS lookup, redirect, or proxy environment fallback is allowed.
 
 Host fixture and pinned upstream actual-server test:
 
@@ -46,6 +51,6 @@ This runs UDP DNS underlay roundtrips against actual VayDNS server v0.2.8
 in both native and original DNSTT-compatible modes, verifies protected FD
 acknowledgements, real TCP payload and a valid DNS-over-TCP A response
 through the remote SOCKS5 backend, and rejects unauthenticated/invalid
-profiles. Local fixture success does not establish a live rb-node endpoint
+profiles. Also verifies TCP payloads through DoH/DoT TLS DNS relays and wrong-hostname rejection in both wire modes. Local fixture success does not establish a live rb-node endpoint
 or actual Android device success. The ARM64 Go package cross-compiles with
 NDK 27.1 Android API 24; the enclosing app builds the separate JNI worker.

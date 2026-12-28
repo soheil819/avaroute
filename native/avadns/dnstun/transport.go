@@ -80,6 +80,7 @@ func protectedControl(ctx context.Context, path string) func(string, string, sys
 type exactDoH struct {
 	base *http.Transport
 	spec string
+	ctx  context.Context
 }
 
 func (r exactDoH) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -87,8 +88,27 @@ func (r exactDoH) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Method != "POST" || req.URL.String() != r.spec {
 		return nil, errors.New("DoH endpoint changed")
 	}
-	return r.base.RoundTrip(req)
+	if r.ctx.Err() != nil {
+		return nil, r.ctx.Err()
+	}
+	ctx, cancel := context.WithCancel(req.Context())
+	stop := context.AfterFunc(r.ctx, cancel)
+	resp, err := r.base.RoundTrip(req.WithContext(ctx))
+	if err != nil {
+		stop()
+		cancel()
+		return nil, err
+	}
+	resp.Body = &boundedBody{ReadCloser: resp.Body, done: func() { stop(); cancel() }}
+	return resp, nil
 }
+
+type boundedBody struct {
+	io.ReadCloser
+	done func()
+}
+
+func (b *boundedBody) Close() error { e := b.ReadCloser.Close(); b.done(); return e }
 func openResolver(ctx context.Context, r resolver, path string) (net.PacketConn, net.Addr, *client.ForgedStats, func(), error) {
 	control := protectedControl(ctx, path)
 	noop := func() {}
@@ -102,7 +122,7 @@ func openResolver(ctx context.Context, r resolver, path string) (net.PacketConn,
 		conn, stats, e := client.NewUDPPacketConn(addr, control, 8, 2*time.Second, true, turbotunnel.QueueSize, turbotunnel.DefaultQueueOverflowMode)
 		return conn, addr, stats, noop, e
 	case "doh":
-		transport := &http.Transport{Proxy: nil, ForceAttemptHTTP2: true, TLSClientConfig: &tls.Config{ServerName: r.serverName, MinVersion: tls.VersionTLS12}, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second, IdleConnTimeout: 15 * time.Second}
+		transport := &http.Transport{Proxy: nil, ForceAttemptHTTP2: true, DisableCompression: true, TLSClientConfig: &tls.Config{ServerName: r.serverName, MinVersion: tls.VersionTLS12, RootCAs: r.rootCAs}, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second, IdleConnTimeout: 15 * time.Second}
 		transport.DialContext = func(requestCtx context.Context, network, addr string) (net.Conn, error) {
 			if addr != r.authority || network != "tcp" || ctx.Err() != nil {
 				return nil, protectionDenied
@@ -110,15 +130,19 @@ func openResolver(ctx context.Context, r resolver, path string) (net.PacketConn,
 			d := net.Dialer{Timeout: 10 * time.Second, Control: control}
 			return d.DialContext(requestCtx, "tcp", r.addr)
 		}
-		conn, e := client.NewHTTPPacketConn(exactDoH{transport, r.url.String()}, r.url.String(), 8, turbotunnel.QueueSize, turbotunnel.DefaultQueueOverflowMode)
+		conn, e := client.NewHTTPPacketConn(exactDoH{transport, r.url.String(), ctx}, r.url.String(), 8, turbotunnel.QueueSize, turbotunnel.DefaultQueueOverflowMode)
 		return conn, turbotunnel.DummyAddr{}, nil, transport.CloseIdleConnections, e
 	case "dot":
 		dial := func(requestCtx context.Context, network, addr string) (net.Conn, error) {
 			if network != "tcp" || addr != r.authority || ctx.Err() != nil {
 				return nil, protectionDenied
 			}
-			d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second, Control: control}, Config: &tls.Config{ServerName: r.serverName, MinVersion: tls.VersionTLS12}}
-			return d.DialContext(requestCtx, "tcp", r.addr)
+			d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second, Control: control}, Config: &tls.Config{ServerName: r.serverName, MinVersion: tls.VersionTLS12, RootCAs: r.rootCAs}}
+			dialCtx, cancel := context.WithCancel(requestCtx)
+			stop := context.AfterFunc(ctx, cancel)
+			defer stop()
+			defer cancel()
+			return d.DialContext(dialCtx, "tcp", r.addr)
 		}
 		conn, e := client.NewTLSPacketConn(r.authority, dial, turbotunnel.QueueSize, turbotunnel.DefaultQueueOverflowMode)
 		return conn, turbotunnel.DummyAddr{}, nil, noop, e
