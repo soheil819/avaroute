@@ -175,3 +175,21 @@ that network path; successful HTTP 204 or verified DNS/ICMP proves real data flo
   teardown; native service sessions are closed before replying, native sockets
   are protected and bound to the chosen underlying network. Added redacted
   diagnostics to AvaSing and SSTP. Lab build installed; no production release.
+
+## Follow-up after backend SNI correction (2026-12-28 23:59 local)
+
+* Backend SSTP instrumentation matched the exact phone disconnect at
+  20:25:43 UTC: `peer_set=1 ifname_set=0 ipremote_set=0 calling_sid_set=1
+  rc=32`, followed by `TERMINATE_HARD reason=vpn_admit_rc_32`.
+  The node callback endpoint returned HTTPS HEAD 405 in 0.36s with valid TLS,
+  so general DNS/TCP/TLS reachability is healthy. The actual POST response
+  status or timeout still needs redacted logging; this is not an MPPE issue.
+* Compared checksum-verified official Xray 26.10.31 and 26.11.9 on Mac and
+  the phone's cellular underlay. Both fail with the current `h3,h2` export.
+  On the phone, 26.11.9 with ALPN only h2 returned repeat HTTP 204 (1.20s,
+  0.78s); VLESS positive control also returned 204. A standalone MASQUE H2
+  profile with verified corrected SNI was connected in the actual Android
+  app and reported Germany / 242ms. No downgrade or certificate bypass.
+  Export H2 explicitly for networks where H3 fails, preserving H3 options.
+* Exact server Xray JSON now safely accepts and strips `show=false`, without
+  enabling diagnostics or weakening TLS. Regression tests and Lab build pass.
