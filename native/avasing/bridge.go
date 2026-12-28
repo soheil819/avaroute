@@ -47,6 +47,11 @@ func RegistryContext(ctx context.Context) context.Context {
 	direct.RegisterOutbound(out)
 	anytls.RegisterOutbound(out)
 	tuic.RegisterOutbound(out)
+	registerMieru(out)
+	registerNaive(in, out)
+	registerTrustTunnel(out)
+	registerShadowQuic(out)
+	registerSudoku(out)
 	shadowtls.RegisterOutbound(out)
 	shadowsocks.RegisterOutbound(out)
 	dnsRegistry := dns.NewTransportRegistry()
@@ -65,7 +70,7 @@ func Start(outboundJSON string, protectPath string, port int, username, password
 	for i, e := range entries {
 		t, _ := e["type"].(string)
 		tag, _ := e["tag"].(string)
-		if i == 0 && (tag != "proxy" || (t != "anytls" && t != "tuic" && t != "shadowsocks")) {
+		if i == 0 && (tag != "proxy" || (t != "anytls" && t != "tuic" && t != "shadowsocks" && t != "mieru" && t != "naive" && t != "trusttunnel" && t != "shadowquic" && t != "sudoku")) {
 			return nil, errors.New("invalid final outbound")
 		}
 		if i == 1 && (t != "shadowtls" || tag != "carrier") {
@@ -89,7 +94,7 @@ func Start(outboundJSON string, protectPath string, port int, username, password
 		if protectPath != "" && e["detour"] == nil {
 			e["protect_path"] = protectPath
 		}
-		if e["detour"] == nil && t != "shadowsocks" {
+		if e["detour"] == nil && t != "shadowsocks" && t != "mieru" && t != "sudoku" {
 			tls, ok := e["tls"].(map[string]any)
 			if !ok || tls["enabled"] != true || tls["insecure"] == true {
 				return nil, errors.New("verified TLS required")

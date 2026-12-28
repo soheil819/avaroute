@@ -116,6 +116,23 @@ internal object MmdSubscription {
         return Card(proto,host,uri.port,user,if(hasPass)secret else null,psk,l2tpKey)
     }
 
+    /** Rebecca uses ssh://user:password@host:port#name rather than the
+     * historical base64 MMD encoding. Never invent credentials or skip host key verification. */
+    fun shareSsh(line:String):Card? = runCatching {
+        require(line.startsWith("ssh://",true) && line.length in 10..8192 && line.none(Char::isWhitespace))
+        val uri=URI(line)
+        require(uri.scheme.equals("ssh",true) && uri.rawQuery==null && uri.rawPath.orEmpty() in setOf("","/"))
+        val host=uri.host?.removeSurrounding("[","]") ?: error("host")
+        require(Regex("[A-Za-z0-9.:-]{1,253}").matches(host) && !host.equals("localhost",true) &&
+            !host.startsWith("127.") && host !in setOf("0.0.0.0","::","::1") && uri.port in 1..65535)
+        val info=uri.rawUserInfo ?: error("userinfo")
+        require(':' in info)
+        val user=decode(info.substringBefore(':')) ?: error("user")
+        val password=decode(info.substringAfter(':')) ?: error("password")
+        require(safe(user,256) && user.none(Char::isWhitespace) && safe(password,1024))
+        Card("SSH",host,uri.port,user,password,false)
+    }.getOrNull()
+
     fun legacySsh(line:String):Card?{
         if(!line.startsWith("ssh://")||line.length>8192)return null
         val encoded=line.removePrefix("ssh://").substringBefore('#')

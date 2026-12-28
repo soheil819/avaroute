@@ -359,7 +359,7 @@ internal class XrayLibraryStore(context: Context) {
                     val json = tokener.nextValue() as JSONObject
                     tokener.nextClean() == '\u0000' && XraySubscription.checkedOutbound(json).length() > 0
                 }
-                else -> XraySubscription.isShareLink(value)
+                else -> XraySubscription.isShareLink(value) || XraySubscription.standaloneNativeRow(value)?.nativeConfig != null
             }
         } catch (_: Exception) { false }
         if (!accepted) throw IllegalArgumentException("Invalid Xray library source.")

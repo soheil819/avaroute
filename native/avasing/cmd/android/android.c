@@ -4,7 +4,13 @@
 #include <jni.h>
 #include "_cgo_export.h"
 #define API(fn) Java_com_avatun_mobile_AvaSingNative_##fn
-JNIEXPORT jstring JNICALL API(nativeVersion)(JNIEnv *e,jobject o) {return (*e)->NewStringUTF(e,"avasing/1.14.11");}
+JNIEXPORT jstring JNICALL API(nativeVersion)(JNIEnv *e,jobject o) {
+#ifdef AVA_NAIVE
+ return (*e)->NewStringUTF(e,"avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36-naive");
+#else
+ return (*e)->NewStringUTF(e,"avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36");
+#endif
+}
 JNIEXPORT jlong JNICALL API(nativeStart)(JNIEnv *e,jobject o,jbyteArray data,jstring path,jint port,jstring user,jstring pass){
     jsize n=(*e)->GetArrayLength(e,data);
     if(n<1||n>32768)return -1;

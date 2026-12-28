@@ -692,7 +692,7 @@ internal object XraySubscription {
     fun isShareLink(text: String): Boolean {
         if (text.length !in 10..XrayIpc.MAX_CONFIG || text.any(Char::isWhitespace)) return false
         if (MmdSubscription.carrierLabel(text)=="L2TP/IPsec") return false
-        if (AvaSingProfile.isLink(text)) return AvaSingSupport.available() && AvaSingProfile.parse(text) != null
+        if (AvaSingProfile.isLink(text)) return AvaSingSupport.available() && (!text.startsWith("naive+",true) || BuildConfig.AVA_NAIVE && text.startsWith("naive+https://",true)) && AvaSingProfile.parse(text) != null
         if (MasqueProfile.isLink(text)) return MasqueProfile.fromLink(text) != null
         if (Hysteria2Profile.normalizeLink(text) != null) return (AvaSingSupport.hysteriaAvailable() && AvaHysteriaProfile.parse(text)!=null) || Hysteria2Profile.safeLink(text)
         return scheme.find(text)?.value?.removeSuffix("://") in shareKinds
@@ -737,15 +737,42 @@ internal object XraySubscription {
             ?: metadataName(uri)?.takeUnless { isGeneratedProfileName(it,kind) }
     }
 
+    /** Standalone native links are not Xray profiles; route them through
+     * the same validated profile import and engine selection used by subscriptions. */
+    fun standaloneNativeRow(link: String, number: Int = 1): Row? {
+        if(link.startsWith("tg://",true)) {
+            return if(RebeccaSubscription.validMTProtoLink(link))
+                Row("MTProto","MTProto",null,JSONArray().put(link).toString()) else null
+        }
+
+        if(link.startsWith("ssh://",true)) {
+            val card = MmdSubscription.shareSsh(link) ?: MmdSubscription.legacySsh(link) ?: return null
+            val row = nativeRow(MmdSubscription.local(card))
+            val title=runCatching { shareLinkName(link,Uri.parse(link),"SSH") }.getOrNull()
+                ?.takeUnless { candidate -> candidate.contains(card.user) || card.pass?.let { candidate.contains(it) }==true }
+            return row.copy(name=title ?: "SSH $number")
+        }
+        if(link.startsWith("smartdns://",true)) return runCatching {
+            val uri=java.net.URI(link)
+            require(uri.rawUserInfo==null && uri.rawQuery==null && uri.rawPath.orEmpty() in setOf("","/"))
+            val host=uri.host?:error("host")
+            require(uri.port in 1..65535)
+            val endpoint=JustDnsVpn.parseResolver("$host:${uri.port}")?:error("resolver")
+            Row("SmartDNS","SmartDNS",null,JSONArray().put(endpoint).toString())
+        }.getOrNull()
+        if(link.startsWith("wireguard://",true)) {
+            val profile = WireGuardSubscriptionLink.parse(link, number) ?: return null
+            return Row(profile.name, "WireGuard", null, JSONArray().put(profile.config).toString())
+        }
+        return null
+    }
+
     private fun linkRow(link: String, number: Int): Row? {
         // A descriptive L2TP card is not a valid Trojan runtime profile. Without
         // the verified MMD source, keep only the protocol label, never its secret.
         if(MmdSubscription.carrierLabel(link)=="L2TP/IPsec")return Row("L2TP/IPsec","L2TP/IPsec",null)
-        if (link.startsWith("wireguard://", true)) {
-            val profile = WireGuardSubscriptionLink.parse(link, number) ?: return null
-            return Row(profile.name, "WireGuard", null, JSONArray().put(profile.config).toString())
-        }
-        val kind = scheme.find(link)?.value?.removeSuffix("://")?.uppercase() ?: return null
+        standaloneNativeRow(link, number)?.let { return it }
+        val kind = scheme.find(link)?.value?.removeSuffix("://")?.uppercase()?.let { if(it=="MIERUS")"MIERU" else if(it=="TT")"TRUSTTUNNEL" else if(it=="SQ")"SHADOWQUIC" else if(it.startsWith("NAIVE+"))"NAIVE" else it } ?: return null
         val uri = Uri.parse(link)
         val name = shareLinkName(link,uri,kind) ?: "$kind $number"
         if (isQuotaBanner(name)) return Row(name, "INFO", null)

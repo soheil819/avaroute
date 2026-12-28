@@ -8,7 +8,7 @@ import java.util.UUID
 
 /** Parse the exact Rebecca share-link contract. Never accept arbitrary sing-box JSON. */
 internal object AvaSingProfile {
-    private val kinds = setOf("anytls", "tuic", "shadowtls")
+    private val kinds = setOf("anytls", "tuic", "shadowtls", "mieru", "mierus", "naive+https", "naive+quic", "tt", "trusttunnel", "sq", "shadowquic", "sudoku")
     private val hostPattern = Regex("^[A-Za-z0-9.:-]{1,253}$")
     private val cipherMethods = setOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305")
     private val fingerprints = setOf("chrome","firefox","safari","edge","ios","android","random","randomized","chrome_pq")
@@ -23,18 +23,129 @@ internal object AvaSingProfile {
             return result
         }
     }
+    private fun sudokuProfile(host:String,port:Int,key:String,aead:String,table:String,mask:String,packed:Boolean):Profile {
+        require(hostPattern.matches(host) && !host.equals("localhost",true) && !host.startsWith("127.") &&
+            host !in setOf("::1","0.0.0.0","::") && port in 1..65535)
+        require(key.isNotBlank() && secret(key)==key && aead in setOf("chacha20-poly1305","aes-128-gcm"))
+        val ascii=when(table){"entropy"->"prefer_entropy";"ascii"->"prefer_ascii";else->table}
+        require(ascii in setOf("prefer_entropy","prefer_ascii","up_ascii_down_entropy","up_entropy_down_ascii"))
+        require(mask in setOf("legacy","off"))
+        val outbound=JSONObject().put("type","sudoku").put("tag","proxy").put("server",host)
+            .put("server_port",port).put("key",key).put("aead",aead).put("ascii",ascii).put("httpmask",mask).put("packed",packed)
+        return Profile("sudoku",host,port,JSONArray().put(outbound))
+    }
     fun parse(link: String): Profile? = runCatching {
         require(link.length in 10..32768 && link.none(Char::isWhitespace) && isLink(link))
+        // Official Sudoku short links encode a compact JSON record in base64url.
+        // Rebecca additionally exports URL-style links; both require a supplied key.
+        if(link.startsWith("sudoku://",true) && '@' !in link && '?' !in link && ':' !in link.substringAfter("://").substringBefore('#')) {
+            val encoded=link.substringAfter("://").substringBefore('#')
+            if(encoded.matches(Regex("[A-Za-z0-9_-]{10,8192}={0,2}"))){
+                val raw=String(android.util.Base64.decode(encoded,android.util.Base64.URL_SAFE),Charsets.UTF_8)
+                val data=JSONObject(raw)
+                require(data.keys().asSequence().all { it in setOf("n","h","p","k","a","e","m","x","hd","hm","ht","hh","hy","hx","t","ts") })
+                require(data.optString("hm","legacy") in setOf("","legacy") && !data.optBoolean("ht") &&
+                    data.optString("hh").isEmpty() && data.optString("hy").isEmpty() &&
+                    data.optString("hx","off") in setOf("","off") && data.optString("t").isEmpty() &&
+                    (data.optJSONArray("ts")?.length()?:0)==0)
+                return@runCatching sudokuProfile(data.getString("h"),data.getInt("p"),data.getString("k"),
+                    data.optString("e","chacha20-poly1305"),data.optString("a","entropy"),
+                    if(data.optBoolean("hd"))"off" else "legacy",data.optBoolean("x"))
+            }
+        }
         val uri=URI(link)
-        val kind=uri.scheme.lowercase()
+        val rawKind=uri.scheme.lowercase()
+        val kind=rawKind.let { if(it=="mierus")"mieru" else if(it.startsWith("naive+"))"naive" else if(it=="tt")"trusttunnel" else if(it=="sq")"shadowquic" else it }
         val host=uri.host?.removeSurrounding("[","]") ?: error("host")
-        require(hostPattern.matches(host) && !host.equals("localhost",true) && !host.startsWith("127.") && host !in setOf("::1","0.0.0.0","::") && uri.port in 1..65535)
+        require(hostPattern.matches(host) && !host.equals("localhost",true) && !host.startsWith("127.") && host !in setOf("::1","0.0.0.0","::") && (uri.port in 1..65535 || kind=="mieru" && uri.port==-1))
         require(uri.rawPath.isNullOrEmpty() || uri.rawPath=="/")
         val query=linkedMapOf<String,String>()
         for(pair in uri.rawQuery.orEmpty().split('&').filter(String::isNotEmpty)) {
             val key=decode(pair.substringBefore('='))
             require(key !in query)
             query[key]=decode(pair.substringAfter('=',""))
+        }
+        if(kind=="sudoku"){
+            require(query.keys.all { it in setOf("key","aead","ascii","httpmask","packed") })
+            val user=uri.rawUserInfo?.let { decode(it.replace("+","%2B")) }
+            require(user==null || query["key"]==null || user==query["key"])
+            val key=user?:query["key"]?:error("key")
+            val packed=when(query["packed"]?.lowercase()){null,"0","false"->false;"1","true"->true;else->error("packed")}
+            return@runCatching sudokuProfile(host,uri.port,key,query["aead"]?:"chacha20-poly1305",
+                query["ascii"]?:"prefer_entropy",query["httpmask"]?:"legacy",packed)
+        }
+        if(kind=="shadowquic"){
+            require(query.keys.all { it in setOf("sni","alpn") })
+            val sni=query["sni"]?.takeIf(String::isNotEmpty)?:error("sni")
+            require(hostPattern.matches(sni))
+            val alpn=query["alpn"]?.split(',')?:listOf("h3")
+            require(alpn.size in 1..3 && alpn.all { it in setOf("h3","h2","http/1.1") })
+            val info=uri.rawUserInfo?:error("userinfo")
+            require(':' in info)
+            val username=secret(decode(info.substringBefore(':').replace("+","%2B")))
+            val password=secret(decode(info.substringAfter(':').replace("+","%2B")))
+            require(username.length<=256 && username.none(Char::isWhitespace))
+            val tls=JSONObject().put("enabled",true).put("server_name",sni).put("insecure",false).put("alpn",JSONArray(alpn))
+            val outbound=JSONObject().put("type","shadowquic").put("tag","proxy").put("server",host)
+                .put("server_port",uri.port).put("username",username).put("password",password).put("tls",tls)
+            return@runCatching Profile(kind,host,uri.port,JSONArray().put(outbound))
+        }
+        if(kind=="trusttunnel"){
+            require(query.keys.all { it in setOf("sni","quic","alpn") })
+            val quic=when(query["quic"]?.lowercase()){null,"0","false"->false;"1","true"->true;else->error("quic")}
+            val alpn=query["alpn"]
+            require(alpn==null || alpn==(if(quic)"h3" else "h2"))
+            val sni=query["sni"]?.takeIf(String::isNotEmpty)?:host
+            require(hostPattern.matches(sni))
+            val info=uri.rawUserInfo?:error("userinfo")
+            require(':' in info)
+            val username=secret(decode(info.substringBefore(':').replace("+","%2B")))
+            val password=secret(decode(info.substringAfter(':').replace("+","%2B")))
+            require(username.length<=256 && username.none(Char::isWhitespace))
+            val tls=JSONObject().put("enabled",true).put("server_name",sni).put("insecure",false)
+            val outbound=JSONObject().put("type","trusttunnel").put("tag","proxy").put("server",host)
+                .put("server_port",uri.port).put("username",username).put("password",password)
+                .put("quic",quic).put("tls",tls)
+            return@runCatching Profile(kind,host,uri.port,JSONArray().put(outbound))
+        }
+        if(kind=="naive"){
+            require(query.keys.all { it in setOf("sni","alpn") })
+            val quic=rawKind=="naive+quic"
+            val alpn=query["alpn"]
+            require(alpn==null || alpn==(if(quic)"h3" else "h2"))
+            val sni=query["sni"]?.takeIf(String::isNotEmpty)?:host
+            require(hostPattern.matches(sni))
+            val info=uri.rawUserInfo?:error("userinfo")
+            require(':' in info)
+            val username=secret(decode(info.substringBefore(':').replace("+","%2B")))
+            val password=secret(decode(info.substringAfter(':').replace("+","%2B")))
+            require(username.length<=256 && username.none(Char::isWhitespace))
+            val tls=JSONObject().put("enabled",true).put("server_name",sni).put("insecure",false)
+            // Official Naive HTTPS/QUIC selects its own ALPN; sing-box rejects custom ALPN.
+            val outbound=JSONObject().put("type","naive").put("tag","proxy").put("server",host)
+                .put("server_port",uri.port).put("username",username).put("password",password)
+                .put("quic",quic).put("tls",tls)
+            return@runCatching Profile(kind,host,uri.port,JSONArray().put(outbound))
+        }
+        if(kind=="mieru"){
+            // Rebecca's compact dialect carries the port in the URL and
+            // transport in the query. The official simple form uses protocol.
+            require(query.keys.all { it in setOf("transport","protocol","port") })
+            val queryPort=query["port"]?.toIntOrNull()
+            require(query["port"]==null || queryPort in 1..65535)
+            require(uri.port==-1 || queryPort==null || uri.port==queryPort)
+            val port=uri.port.takeIf { it in 1..65535 } ?: queryPort ?: error("port")
+            require(query["transport"]==null || query["protocol"]==null || query["transport"].equals(query["protocol"],true))
+            val transport=(query["transport"]?:query["protocol"]?:error("transport")).uppercase()
+            require(transport in setOf("TCP","UDP"))
+            val info=uri.rawUserInfo?:error("userinfo")
+            require(':' in info) // Do not assume the account's password.
+            val username=secret(decode(info.substringBefore(':').replace("+","%2B")))
+            val password=secret(decode(info.substringAfter(':').replace("+","%2B")))
+            require(username.length<=256 && username.none(Char::isWhitespace))
+            val entry=JSONObject().put("type","mieru").put("tag","proxy").put("server",host)
+                .put("server_port",port).put("username",username).put("password",password).put("transport",transport)
+            return@runCatching Profile(kind,host,port,JSONArray().put(entry))
         }
         val baseKeys=setOf("sni","alpn","fp","insecure","allow_insecure","allowInsecure","skip-cert-verify")
         val protocolKeys=when(kind){

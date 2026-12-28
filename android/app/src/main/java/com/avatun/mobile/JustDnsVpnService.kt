@@ -29,13 +29,44 @@ internal object JustDnsVpn {
 
     fun supported() = XrayCapabilities.supported(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
 
+    private fun ipv4(value:String):String? {
+        val fields=value.split('.')
+        if(fields.size != 4 || fields.any { it.length !in 1..3 || it.any { c -> c !in '0'..'9' } })return null
+        val parts=fields.map { it.toInt() }
+        if(parts.any { it>255 } || parts[0] !in 1..223 || parts[0]==127)return null
+        return parts.joinToString(".").takeUnless { it==DNS_ADDRESS || it==TUN_ADDRESS }
+    }
+
+    /** DNS endpoints are explicit; optional port supports the Rebecca SmartDNS
+     * service without confusing its DNS-only mode with a full VPN. */
     fun parseResolver(value: String?): String? {
-        val fields = value?.trim()?.split('.') ?: return null
-        if (fields.size != 4 || fields.any { it.length !in 1..3 || it.any { c -> c !in '0'..'9' } }) return null
-        val parts = fields.map { it.toInt() }
-        if (parts.any { it > 255 } || parts[0] !in 1..223 || parts[0] == 127) return null
-        val ip = parts.joinToString(".")
-        return ip.takeUnless { it == DNS_ADDRESS || it == TUN_ADDRESS }
+        val input=value?.trim()?:return null
+        if(input.length !in 1..259 || input.any(Char::isWhitespace))return null
+        val parts=input.split(':')
+        if(parts.size>2)return null
+        val port=if(parts.size==2) parts[1].toIntOrNull()?.takeIf { it in 1..65535 } ?: return null else 53
+        val host=parts[0]
+        val normalized=ipv4(host) ?: host.takeIf {
+            it.length<=253 && it.contains('.') && !it.matches(Regex("[0-9.]+")) &&
+                !it.endsWith(".local",true) && it.split('.').all { part ->
+                part.matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"))
+            }
+        }?.lowercase() ?: return null
+        return normalized+if(port==53)"" else ":$port"
+    }
+
+    fun redirectTarget(context:Context,input:String):String? {
+        val resolver=parseResolver(input)?:return null
+        val host=resolver.substringBefore(':')
+        val port=resolver.substringAfter(':',"53")
+        val ip=ipv4(host) ?: runCatching {
+            val cm=context.getSystemService(ConnectivityManager::class.java)
+            val network=cm.activeNetwork ?: return null
+            val caps=cm.getNetworkCapabilities(network)?:return null
+            if(caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))return null
+            network.getAllByName(host).mapNotNull{ipv4(it.hostAddress.orEmpty())}.firstOrNull()
+        }.getOrNull() ?: return null
+        return "$ip:$port"
     }
 
     fun conflict(context: Context): String? {
@@ -56,7 +87,7 @@ internal object JustDnsVpn {
         .put("outbounds", JSONArray()
             .put(JSONObject().put("protocol", "blackhole").put("tag", "blocked"))
             .put(JSONObject().put("protocol", "freedom").put("tag", "dns-direct")
-                .put("settings", JSONObject().put("redirect", "$resolver:53"))))
+                .put("settings", JSONObject().put("redirect", if(resolver.contains(':'))resolver else "$resolver:53"))))
         .put("routing", JSONObject().put("rules", JSONArray().put(JSONObject()
             .put("type", "field").put("inboundTag", JSONArray().put("dns-in"))
             .put("ip", JSONArray().put("$DNS_ADDRESS/32")).put("port", "53")
@@ -101,6 +132,7 @@ class JustDnsVpnService : VpnService() {
                         val failed = try {
                             check(!stopping && prepare(this) == null)
                             JustDnsVpn.conflict(this)?.let { throw Conflict(it) }
+                            val target=JustDnsVpn.redirectTarget(this,upstream) ?: error("DNS resolver unavailable")
                             protector = this
                             if (!controllerRegistered) {
                                 LibXray.registerDialerController(controller)
@@ -115,7 +147,7 @@ class JustDnsVpnService : VpnService() {
                                 .establish() ?: error("VPN consent unavailable")
                             tun = device
                             coreAttempted = true
-                            check(invoke("runXray", JSONObject().put("xrayJson", JustDnsVpn.config(device.fd, upstream).toString())))
+                            check(invoke("runXray", JSONObject().put("xrayJson", JustDnsVpn.config(device.fd, target).toString())))
                             null
                         } catch (e: Conflict) { e.reason }
                         catch (_: Exception) { "start" }

@@ -72,6 +72,19 @@ type RememberedAnyConnect = {server: string; username: string};
 type Phase = 'connected' | 'connecting' | 'reconnecting' | 'disconnected' | 'failed' | 'unsupported' | 'unknown';
 type OpenVpnSummary={hasPassword:boolean;canConnect:boolean;fingerprint?:string};
 
+function smartDnsEndpoint(row:SubscriptionRow):string|null {
+  if(row.kind!=='SmartDNS'||!row.nativeConfig)return null;
+  try{
+    const args=JSON.parse(row.nativeConfig);
+    if(!Array.isArray(args)||args.length!==1||typeof args[0]!=='string')return null;
+    const endpoint=args[0];
+    const parts=endpoint.split(':');
+    if(parts.length>2||!/^([A-Za-z0-9.-]{1,253})$/.test(parts[0])||
+       (parts.length===2&&(!/^\d{1,5}$/.test(parts[1])||Number(parts[1])<1||Number(parts[1])>65535)))return null;
+    return endpoint;
+  }catch{return null;}
+}
+
 function telegramProxyLink(row:SubscriptionRow):string|null {
   if(row.kind!=='MTProto'||!row.nativeConfig)return null;
   try{
@@ -246,7 +259,7 @@ const native = {
     status():Promise<Phase>;disconnect():Promise<boolean>;rates():Promise<Rate|null>},
   xray: NativeModules.AvaXray as undefined | {
     rates(): Promise<Rate|null>; restoreSelection(): Promise<StoredSelection|null>; rememberSelection(id:string|null, value:string|null, rows:string|null, selected:number, usage:string|null): Promise<boolean>;
-    capability(): Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
+    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
   },
   wireguard: NativeModules.AvaWireGuard as undefined | {
     capability(): Promise<boolean>; connect(config: string): Promise<string>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
@@ -448,7 +461,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   };
   const [screen, setScreen] = useState<Screen>('home');
   const [pickingProfile,setPickingProfile]=useState(false);
-  const [dnsOrigin,setDnsOrigin]=useState<'add'|'protocols'>('protocols');
+  const [dnsOrigin,setDnsOrigin]=useState<'add'|'protocols'|'library'>('protocols');
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>('home');
   const [mmdOpenVpnDraft,setMmdOpenVpnDraft]=useState<{config:string;username:string;tryId:number}|null>(null);
   const draftSequence=useRef(0);
@@ -588,7 +601,18 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           setSelectedNative(chosen&&chosen.engine!=='xray'?chosen.index:null);
           if(chosen)restoredEngine=selectableUiEngine(chosen.engine);
           setUsage(restored.usage?{url:restored.value,value:restored.usage}:null);
-        } else setProfile(restored.value);
+        } else {
+          const nativeRow=await native.xray?.parseStandaloneNative?.(restored.value).catch(()=>null);
+          if(!active)return;
+          if(nativeRow){
+            const dnsEndpoint=smartDnsEndpoint(nativeRow);
+            setRows([nativeRow]);setSelected(null);setSelectedNative(dnsEndpoint||telegramProxyLink(nativeRow)?null:0);setProfile('');
+            if(dnsEndpoint){setDnsDraft(dnsEndpoint);if(!runtimeEngineIds.some(id=>['connected','connecting','reconnecting'].includes(next[id])))go('dns');}
+            else if(telegramProxyLink(nativeRow)&&!runtimeEngineIds.some(id=>['connected','connecting','reconnecting'].includes(next[id])))go('library');
+            const target=subscriptionNativeEngine(nativeRow);
+            if(target)restoredEngine=selectableUiEngine(target);
+          }else {setProfile(restored.value);setSelectedNative(null);}
+        }
       }
       setEngine(engineIds.find(id => next[id] === 'connected' || next[id] === 'connecting' || next[id] === 'reconnecting') ?? restoredEngine ?? engineIds.find(id => available[id]) ?? 'xray');
       setChecking(false);
@@ -806,8 +830,15 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         setSavedOpen(false);
         await importSubscription(value, item.id);
       } else {
-        setSource('single'); setProfile(value); setActiveSaved(item.id); setProbeDelay(null); setProbeFeedback(null); setSavedOpen(false); go('home');
-        await keepSelection(item.id,value);
+        const nativeRow=await native.xray.parseStandaloneNative?.(value);
+        setSource('single');setRefetchUrl('');setActiveSaved(item.id);setProbeDelay(null);setProbeFeedback(null);setSavedOpen(false);
+        setSelected(null);setUsage(null);setMmdConnected(null);
+        if(nativeRow){
+          setRows([nativeRow]);setSelectedNative(smartDnsEndpoint(nativeRow)||telegramProxyLink(nativeRow)?null:0);setProfile('');
+          const target=subscriptionNativeEngine(nativeRow);
+          if(target)setEngine(selectableUiEngine(target));
+        }else{setRows([]);setSelectedNative(null);setProfile(value);setEngine('xray');}
+        const dnsEndpoint=nativeRow&&smartDnsEndpoint(nativeRow);if(dnsEndpoint){setDnsDraft(dnsEndpoint);setDnsOrigin('add');go('dns');}else if(nativeRow&&telegramProxyLink(nativeRow))go('library');else go('home');await keepSelection(item.id,value);
       }
     } catch { setError(message(errors.E_SAVED_ACCESS)); }
     finally { setSavedBusy(false); }
@@ -831,7 +862,13 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         await keepSelection(item.id,value,[]);
       }
       if (draft.kind === 'profile' && (item.id === activeSaved || (!draft.id && source === 'single'))) {
-        setProfile(draft.value.trim()); setActiveSaved(item.id); setProbeDelay(null);
+        const nativeRow=await native.xray.parseStandaloneNative?.(draft.value.trim());
+        setActiveSaved(item.id);setProbeDelay(null);setSource('single');setRefetchUrl('');setSelected(null);setUsage(null);setMmdConnected(null);
+        if(nativeRow){
+          setRows([nativeRow]);setSelectedNative(smartDnsEndpoint(nativeRow)||telegramProxyLink(nativeRow)?null:0);setProfile('');
+          const target=subscriptionNativeEngine(nativeRow);
+          if(target)setEngine(selectableUiEngine(target));
+        }else{setRows([]);setSelectedNative(null);setProfile(draft.value.trim());setEngine('xray');}
         await keepSelection(item.id,draft.value.trim());
       }
       setDraft(null);
@@ -850,7 +887,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           await native.xray!.deleteSaved(item.id);
           setSaved(await native.xray!.listSaved());
           if (item.id === activeSaved) {
-            setActiveSaved(null); setProfile(''); setRefetchUrl(''); setRows([]); setSelected(null); setDelays({}); setBulkResultsCurrent(false);
+            setActiveSaved(null); setProfile(''); setRefetchUrl(''); setRows([]); setSelected(null); setSelectedNative(null); setDelays({}); setBulkResultsCurrent(false);
           }
         } catch { setError(message(errors.E_SAVED_ACCESS)); }
         finally { setSavedBusy(false); }
@@ -879,11 +916,15 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         setQrNotice({text:tr("این QR لینک HTTP/HTTPS ساب یا کانفیگ تکی سازگار نداره."),error:true});
         return;
       }
+      if(parsed.kind==='profile'&&/^(?:ssh|wireguard|smartdns|tg):\/\//i.test(parsed.value)){
+        setQuickInput(parsed.value);setQuickReturn('home');go('add');return;
+      }
       if(parsed.kind==='subscription'&&(isAvaIssuedLink(parsed.value)||
         /^https?:\/\/[^/]+(?:\/[^/?#]+)*\/sub\/[^/?#]+(?:\?[^#]*)?$/.test(parsed.value))){avaScanned=parsed.value;}
       if(!avaScanned){
       setSource(parsed.kind === 'subscription' ? 'subscription' : 'single');
       setProfile(parsed.value);
+      setSelectedNative(null);
       setSavedOpen(false);
       setActiveSaved(null);
       setProbeDelay(null); setProbeFeedback(null); setError('');
@@ -1270,8 +1311,14 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       setSaved(await native.xray.listSaved());
       setQuickInput('');setQrNotice(null);
       if(candidate.kind==='profile'&&!liveConnection&&!saveOnly){
-        setEngine('xray');setSource('single');setProfile(candidate.value);setActiveSaved(item.id);
-        setRefetchUrl('');setRows([]);setSelected(null);await keepSelection(item.id,candidate.value);go('home');
+        const nativeRow=await native.xray.parseStandaloneNative?.(candidate.value);
+        setSource('single');setActiveSaved(item.id);setRefetchUrl('');setSelected(null);setUsage(null);setMmdConnected(null);
+        if(nativeRow){
+          setRows([nativeRow]);setSelectedNative(smartDnsEndpoint(nativeRow)||telegramProxyLink(nativeRow)?null:0);setProfile('');
+          const target=subscriptionNativeEngine(nativeRow);
+          if(target)setEngine(selectableUiEngine(target));
+        }else{setRows([]);setSelectedNative(null);setProfile(candidate.value);setEngine('xray');}
+        await keepSelection(item.id,candidate.value);const dnsEndpoint=nativeRow&&smartDnsEndpoint(nativeRow);if(dnsEndpoint){setDnsDraft(dnsEndpoint);setDnsOrigin('add');go('dns');}else if(nativeRow&&telegramProxyLink(nativeRow))go('library');else go('home');
       }else if(candidate.kind==='profile'){
         setQrNotice({text:tx('کانفیگ ذخیره شد؛ اتصال فعلی تغییر نکرد.','Profile saved. Your active connection was not changed.')});
       }else{
@@ -1280,7 +1327,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     }catch(reason){setError(lookupError((reason as {code?:string})?.code||'')||message(errors.E_SAVED_ACCESS));}
     finally{lock.current=false;setSavedBusy(false);}
   };
-  const stagedNative=source==='subscription'&&selectedNative!==null&&rows[selectedNative]?
+  const stagedNative=(source==='subscription'||!profile.trim())&&selectedNative!==null&&rows[selectedNative]?
     selectSubscriptionDefault([rows[selectedNative]],cap):null;
   const nativeChoice=stagedNative&&stagedNative.engine!=='xray'&&engine===selectableUiEngine(stagedNative.engine)?stagedNative:null;
   const currentEngine = activeEngine || recentlySubmitted.current?.target || mmdConnected?.target || nativeChoice?.engine || engine;
@@ -1414,9 +1461,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     ?tx('اندروید نتوانست به سرور IKEv2 دسترسی پیدا کند.','Android could not reach the IKEv2 server.')
     :tx('اندروید اتصال IKEv2 را برقرار نکرد. آدرس سرور، گواهی و تنظیمات ورود را بررسی کن.',
         'Android could not establish IKEv2. Check the server address, certificate, and sign-in configuration.');
-  const libraryEntries=screen==='library'&&source==='subscription'
+  const showImportedRows=source==='subscription'||(!profile.trim()&&rows.length===1&&!!rows[0].nativeConfig);
+  const libraryEntries=screen==='library'&&showImportedRows
     ? subscriptionRowsForDisplay(rows,cap,pickingProfile) : [];
-  const libraryCounts=screen==='library'&&source==='subscription'
+  const libraryCounts=screen==='library'&&showImportedRows
     ? libraryEntries.reduce((stats,{row})=>({total:stats.total+Number(row.kind!=='INFO'),available:stats.available+Number(selectSubscriptionDefault([row],cap)!==null)}),{total:0,available:0})
     : {total:0,available:0};
   const librarySelectedIndex=selectedNative??selected;
@@ -1743,7 +1791,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                 </View>
               </View>)}
             </View>}
-              {source==='subscription'&&rows.length>0&&pickingProfile&&<>
+              {showImportedRows&&rows.length>0&&pickingProfile&&<>
                 <View style={[styles.card,styles.librarySummary]}>
                   <View style={styles.libraryHeading}>
                     <Text style={[styles.libraryHint,styles.fill]}>{profileTiles.length ? tx('یک کانفیگ انتخاب کن؛ اتصال از صفحهٔ اصلی شروع می‌شود.','Choose a profile, then connect from the home screen.') : tx('این ساب کانفیگ قابل‌اتصال روی این دستگاه ندارد.','This subscription has no profiles that can connect on this device.')}</Text>
@@ -1780,7 +1828,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                   unavailableLabel={tx('در این دستگاه در دسترس نیست','Unavailable on this device')}/>
                 {libraryEntries.length>visibleRows&&<Action secondary label={tr('نمایش کانفیگ‌های بیشتر')} onPress={()=>setVisibleRows(visibleRows+35)}/>}
               </>}
-              {source === 'subscription' && rows.length > 0 && !pickingProfile && <>
+              {showImportedRows && rows.length > 0 && !pickingProfile && <>
                 <View style={[styles.card,styles.librarySummary]}>
                   <View style={styles.libraryHeading}>
                     <Text accessibilityRole="header" style={[styles.cardTitle,styles.libraryHeadingTitle]}>{tr('کانفیگ‌های این ساب')}</Text>
@@ -1823,6 +1871,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                     {layoutRow.items.map(({row,i})=>{
                       const selectable = row.profile !== null;
                       const telegramLink=telegramProxyLink(row);
+                      const smartDns=smartDnsEndpoint(row);
                       const imported=mmdEngine(row);
                       const canUseImported=!!imported&&cap[imported]&&!!parseSubscriptionNativeArgs(row);
                       const isSelected = selected === i||selectedNative===i;
@@ -1842,7 +1891,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                         : delays[i] === null || bulk?.status === 'failure' ? 'bad' : null;
                       const delayColors = delayTone ? getLatencyColors(palette, delayTone) : null;
                       const connectedColors = getLatencyColors(palette, 'connected');
-                      const unavailableReason = telegramLink ? tx('فقط پروکسی تلگرام','Telegram proxy only') : !selectable ? (
+                      const unavailableReason = smartDns ? tx('فقط DNS؛ تغییر IP عمومی ندارد','DNS only; public IP unchanged') : telegramLink ? tx('فقط پروکسی تلگرام','Telegram proxy only') : !selectable ? (
                         imported ? (!hasNativeArgs ? tx('اطلاعات اتصال این پروفایل کامل نیست.','This profile is missing required connection settings.') :
                           canUseImported ? '' : tx('موتور اتصال روی این دستگاه در دسترس نیست.','The connection engine is unavailable on this device.')) :
                         tx('در این نسخه پشتیبانی نمی‌شود یا تنظیمات کافی ندارد.','Not supported or missing required settings.')
@@ -1914,6 +1963,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                             onShare={shareRow}>
                             {details}
                           </XraySubscriptionGesture> :
+                          smartDns ?
+                          <Pressable accessibilityRole="button" accessibilityLabel={tx("تنظیم SmartDNS","Set up SmartDNS")} disabled={inFlight||liveConnection}
+                            onPress={()=>{setDnsDraft(smartDns);setDnsOrigin('library');go('dns');}}
+                            style={[styles.librarySquareCard,!singleColumnLibrary&&styles.librarySquareAspect,{backgroundColor:cardSurface,borderColor:cardBorder,borderRadius:palette.surfaceRadius}]}>{details}</Pressable> :
                           telegramLink ?
                           <Pressable accessibilityRole="button" accessibilityLabel={tx("باز کردن در تلگرام","Open in Telegram")}
                             onPress={()=>void Linking.openURL(telegramLink).catch(()=>setProbeFeedback({entry:i,text:tx("تلگرام نصب نیست یا لینک باز نشد.","Telegram could not open the proxy link.")}))}
@@ -1971,8 +2024,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             </View>}
             {!!qrNotice && <Text accessibilityLiveRegion="polite" style={qrNotice.error ? styles.error : styles.note}>{qrNotice.text}</Text>}
             <View style={styles.engines}>
-              <Pressable accessibilityRole="tab" accessibilityState={{selected: source === 'subscription'}} disabled={loadingSub || pending || testing} onPress={() => { if (source === 'subscription') return; setSource('subscription'); setActiveSaved(null); setProfile(''); setError(''); setProbeFeedback(null); }} style={[styles.engine, source === 'subscription' && styles.selected]}><ControlLabel style={styles.engineLabel}>{tr("لینک ساب")}</ControlLabel></Pressable>
-              <Pressable accessibilityRole="tab" accessibilityState={{selected: source === 'single'}} disabled={loadingSub || pending || testing} onPress={() => { if (source === 'single') return; setSource('single'); setActiveSaved(null); setProfile(''); setError(''); setProbeFeedback(null); }} style={[styles.engine, source === 'single' && styles.selected]}><ControlLabel style={styles.engineLabel}>{tr("کانفیگ تکی")}</ControlLabel></Pressable>
+              <Pressable accessibilityRole="tab" accessibilityState={{selected: source === 'subscription'}} disabled={loadingSub || pending || testing} onPress={() => { if (source === 'subscription') return; setSource('subscription'); setActiveSaved(null); setProfile(''); setSelectedNative(null); setError(''); setProbeFeedback(null); }} style={[styles.engine, source === 'subscription' && styles.selected]}><ControlLabel style={styles.engineLabel}>{tr("لینک ساب")}</ControlLabel></Pressable>
+              <Pressable accessibilityRole="tab" accessibilityState={{selected: source === 'single'}} disabled={loadingSub || pending || testing} onPress={() => { if (source === 'single') return; setSource('single'); setActiveSaved(null); setProfile(''); setSelectedNative(null); setError(''); setProbeFeedback(null); }} style={[styles.engine, source === 'single' && styles.selected]}><ControlLabel style={styles.engineLabel}>{tr("کانفیگ تکی")}</ControlLabel></Pressable>
             </View>
             {source === 'single' ? <>
               <Text style={styles.note}>{tr("لینک‌های VLESS، VMess، Trojan، Shadowsocks، SOCKS و Hysteria2. TLS نامعتبر پذیرفته نمی‌شود.")}</Text>

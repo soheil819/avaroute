@@ -105,6 +105,7 @@ android {
         versionName (findProperty('avaLab') == 'true' ? "2.1.1-protocol-lab" : "2.1.1")
         manifestPlaceholders.avaAppLabel = findProperty('avaLab') == 'true' ? "AvaRoute Lab" : "@string/app_name"
 
+        buildConfigField "boolean", "AVA_NAIVE", (findProperty('avaNaive') == 'true').toString()
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
     if (avaDirectUpdates) {

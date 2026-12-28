@@ -105,6 +105,18 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
     }
 
     @ReactMethod
+    fun parseStandaloneNative(source: String, promise: Promise) = libraryAction(promise) {
+        XraySubscription.standaloneNativeRow(source)?.takeIf { it.nativeConfig != null }?.let { row ->
+            Arguments.createMap().apply {
+                putString("name",row.name)
+                putString("kind",row.kind)
+                putString("profile",null)
+                putString("nativeConfig",row.nativeConfig)
+            }
+        }
+    }
+
+    @ReactMethod
     fun savedSource(id: String, promise: Promise) = libraryAction(promise) { library.getSource(id) }
 
     @ReactMethod

@@ -13,13 +13,13 @@ export const dnsNative = NativeModules.AvaAndroidSetup as undefined | {
 const copy = {
   card:['Change DNS without changing your IP','تغییر DNS بدون تغییر آی‌پی','IP değişmeden DNS’i değiştir','تغییر DNS بدون تغییر آی‌پی','گۆڕینی DNS بەبێ گۆڕینی ئای‌پی','Смена DNS без смены IP','更改 DNS，不改变 IP'],
   title:['Only DNS goes through this VPN. Your public IP and other traffic stay on your usual connection.','فقط DNS از این VPN عبور می‌کند. آی‌پی عمومی و بقیهٔ ترافیک روی اتصال معمول می‌ماند.','Bu VPN yalnızca DNS trafiğini taşır. Genel IP ve diğer trafik değişmez.','فقط DNS از ای VPN رد مووه. آی‌پی عمومی و بقیهٔ ترافیک رو اتصال معمول می‌مونه.','تەنیا DNS بەم VPNـەدا تێدەپەڕێت. ئای‌پیی گشتی و ترافیکی تر ناگۆڕێن.','Через VPN идут только DNS-запросы. Публичный IP и остальной трафик не меняются.','只有 DNS 请求经过此 VPN。公网 IP 和其他流量不变。'],
-  input:['DNS server IPv4 address','آدرس IPv4 سرور DNS','DNS sunucusunun IPv4 adresi','آدرس IPv4 سرور DNS','ناونیشانی IPv4ی ڕاژەی DNS','IPv4-адрес DNS-сервера','DNS 服务器的 IPv4 地址'],
+  input:['DNS server (IP or hostname, optional port)','آدرس IP یا دامنهٔ DNS (با پورت اختیاری)','DNS sunucusunun IPv4 adresi','آدرس IP یا دامنهٔ DNS (با پورت اختیاری)','ناونیشانی IPv4ی ڕاژەی DNS','IPv4-адрес DNS-сервера','DNS 服务器的 IPv4 地址'],
   note:['Uses unencrypted DNS. Apps with their own DNS can still bypass it.','DNS رمزگذاری نشده است. برنامه‌هایی که DNS خودشان را دارند ممکن است از آن استفاده نکنند.','DNS şifrelenmez. Kendi DNS’i olan uygulamalar bu ayarı atlayabilir.','DNS رمزگذاری نیَه. برنامه با DNS خودش ممکنه از ای تنظیم رد بووه.','DNS شفرە نەکراوە. بەرنامەی خاوەن DNSی تایبەت دەتوانێت ئەمە بەکار نەهێنێت.','DNS не шифруется. Приложения со своим DNS могут его обходить.','DNS 未加密。使用自身 DNS 的应用可能绕过此设置。'],
   start:['Enable Just DNS','روشن کردن Just DNS','Just DNS’i aç','Just DNS ره روشن کو','Just DNS چالاک بکە','Включить Just DNS','启用 Just DNS'],
   stop:['Turn off Just DNS','خاموش کردن Just DNS','Just DNS’i kapat','Just DNS ره خاموش کو','Just DNS ناچالاک بکە','Выключить Just DNS','关闭 Just DNS'],
   on:['Just DNS is active','Just DNS فعال است','Just DNS etkin','Just DNS فعاله','Just DNS چالاکە','Just DNS включён','Just DNS 已启用'],
   working:['Applying DNS settings…','در حال تغییر تنظیمات DNS…','DNS ayarları uygulanıyor…','تنظیمات DNS داره عوض مووه…','ڕێکخستنەکانی DNS جێبەجێ دەکرێن…','Применяются настройки DNS…','正在应用 DNS 设置…'],
-  invalid:['Enter a valid IPv4 address.','یک آدرس IPv4 معتبر وارد کن.','Geçerli bir IPv4 adresi gir.','یه آدرس IPv4 درست بنویس.','ناونیشانێکی IPv4ی دروست بنووسە.','Введите корректный IPv4-адрес.','请输入有效的 IPv4 地址。'],
+  invalid:['Enter a valid DNS host and port.','آدرس و پورت معتبر DNS وارد کن.','Geçerli bir IPv4 adresi gir.','یه آدرس IPv4 درست بنویس.','ناونیشانێکی IPv4ی دروست بنووسە.','Введите корректный IPv4-адрес.','请输入有效的 IPv4 地址。'],
   busy:['Disconnect the current VPN before enabling Just DNS.','قبل از روشن کردن Just DNS، VPN فعلی را قطع کن.','Önce mevcut VPN bağlantısını kes.','اول VPN فعلی ره قطع کو.','سەرەتا VPNـە ئێستاکە ببڕە.','Сначала отключите текущий VPN.','请先断开当前 VPN。'],
   private:['Set Android Private DNS to Automatic or Off first.','اول در اندروید Private DNS را روی خودکار یا خاموش بگذار.','Önce Android Özel DNS’i Otomatik veya Kapalı yap.','اول تو اندروید Private DNS ره خودکار یا خاموش کو.','سەرەتا Private DNS لە ئەندرۆید بکە بە خۆکار یان ناچالاک.','Сначала установите для частного DNS режим «Автоматически» или «Выкл.».','请先将 Android 私人 DNS 设为“自动”或“关闭”。'],
   consent:['Android VPN permission wasn’t granted.','مجوز VPN اندروید داده نشد.','Android VPN izni verilmedi.','اجازهٔ VPN اندروید داده نَبوو.','مۆڵەتی VPNی ئەندرۆید نەدرا.','Разрешение Android на VPN не выдано.','未授予 Android VPN 权限。'],
@@ -60,7 +60,7 @@ export default function JustDns({language,palette:p,status,blocked,busy,toggle,h
     <Text style={[styles.note,{textAlign:align,writingDirection:dir,color:p.ink}]}>{t('title')}</Text>
     <Text style={[styles.note,{textAlign:align,writingDirection:dir,color:p.muted}]}>{t('note')}</Text>
     <Text style={[styles.label,{textAlign:align,writingDirection:dir,color:p.muted}]}>{t('input')}</Text>
-    <TextInput value={on?(status.resolver??host):host} editable={!on&&!waiting} maxLength={15}
+    <TextInput value={on?(status.resolver??host):host} editable={!on&&!waiting} maxLength={259}
       onChangeText={value=>{setHost(value);setMessage(null);}}
       returnKeyType="go" onSubmitEditing={()=>{if(!disabled)void submit();}}
       accessibilityLabel={t('input')} placeholder="1.1.1.1" placeholderTextColor={p.muted} autoCapitalize="none" autoCorrect={false} keyboardType="url"

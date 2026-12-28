@@ -179,6 +179,14 @@ internal object RebeccaSubscription {
                 }.getOrDefault(false)
                 add(MmdSubscription.Profile("MTProto","MTProto",if(valid)listOf(link!!)else null))
             }
+            // SmartDNS is DNS-only; no registration of the account's IP slots is performed.
+            for(rec in array(root,"smartdns")){
+                val host=text(rec,"server",253)
+                val port=rec.optInt("dns_port", -1)
+                val endpoint=if(host!=null && port in 1..65535 && rec.optString("mode")=="smartdns")
+                    JustDnsVpn.parseResolver("$host:$port") else null
+                add(MmdSubscription.Profile("SmartDNS",title(rec,"SmartDNS"),endpoint?.let(::listOf)))
+            }
             for (rec in ovRecords) {
                 val name = title(rec, "OpenVPN")
                 val profile = (textMultiline(rec, "body") ?: body(rec, "ov", ".ovpn"))?.let { openVpn(name, it) }

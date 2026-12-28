@@ -24,6 +24,8 @@ const expected=[
  ['https://panel.example.test/other/ava/mmd/sub/'+auth,'subscription','regular'],
  ['vless://synthetic@proxy.example.test:443#Fixture','profile',undefined],
  ['trojan://synthetic@proxy.example.test:443#Fixture','profile',undefined],
+ ['ssh://synthetic:dummy@proxy.example.test:22#Fixture','profile',undefined],
+ ['wireguard://synthetic@proxy.example.test:51820?address=192.0.2.1','profile',undefined],
  ['{"outbounds":[{"protocol":"vless","settings":{}}]}','profile',undefined]
 ];
 for(const [raw,kind,provider] of expected){

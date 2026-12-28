@@ -31,7 +31,7 @@ import kotlin.concurrent.thread
 
 /** Dedicated native library, kept separate from libXray. */
 internal object AvaSingNative {
-    private val loaded=runCatching { System.loadLibrary("avasing");nativeVersion()=="avasing/1.14.11" }.getOrDefault(false)
+    private val loaded=runCatching { System.loadLibrary("avasing");nativeVersion()==("avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36"+if(BuildConfig.AVA_NAIVE)"-naive" else "") }.getOrDefault(false)
     fun available()=loaded
     private external fun nativeVersion():String
     external fun nativeStart(data:ByteArray,path:String,port:Int,user:String,password:String):Long

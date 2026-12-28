@@ -4,6 +4,7 @@
 package main
 
 /*
+#cgo with_naive_outbound CFLAGS: -DAVA_NAIVE
 #include <stdint.h>
 */
 import "C"
