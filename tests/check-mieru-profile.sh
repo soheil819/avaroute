@@ -29,6 +29,10 @@ public class Check {
    JSONObject out=p.forIP("192.0.2.1").getJSONObject(0);
    need(out.getString("type").equals("mieru")&&out.getString("password").equals("p+ass")&&out.getInt("server_port")==443,"unmodified URI semantics");
   }
+  var mtu=AvaSingProfile.INSTANCE.parse(compact+"&mtu=1280");
+  need(mtu!=null && mtu.forIP("192.0.2.1").getJSONObject(0).getInt("mtu")==1280,"RB Mieru MTU preserved");
+  need(AvaSingProfile.INSTANCE.parse(compact+"&mtu=1199")==null,"reject invalid MTU");
+  need(AvaSingProfile.INSTANCE.parse(compact+"&mtu=invalid")==null,"reject malformed MTU");
   for(String raw:new String[]{compact.replace(":p%2Bass",""),compact+"&port=444",compact+"&insecure=1",compact.replace("TCP","INVALID"),compact.replace("vpn.example.test","127.0.0.1"),simple.replace("443","0")}){
     need(AvaSingProfile.INSTANCE.parse(raw)==null,"reject incomplete and unsafe profiles");
   }
@@ -42,8 +46,15 @@ public class Check {
     need(out.getJSONObject("tls").getBoolean("enabled")&&!out.getJSONObject("tls").getBoolean("insecure"),"verified TLS");
     need(AvaSingProfile.INSTANCE.parse(raw.replace(":synthetic",""))==null,"missing password rejected");
   }
+  String rbTT="tt://fixture:synthetic@vpn.example.test:443?sni=front.example.test&h3=1";
+  var rbH3=AvaSingProfile.INSTANCE.parse(rbTT);
+  need(rbH3!=null && rbH3.forIP("192.0.2.1").getJSONObject(0).getBoolean("quic"),"RB TrustTunnel h3 mapped to QUIC");
+  need(AvaSingProfile.INSTANCE.parse(rbTT+"&quic=0")==null,"conflicting QUIC flags rejected");
+  need(AvaSingProfile.INSTANCE.parse(rbTT.replace("h3=1","h3=unknown"))==null,"invalid h3 flag rejected");
   String sq="shadowquic://fixture:synthetic@vpn.example.test:443?sni=front.example.test&alpn=h3";
   need(AvaSingProfile.INSTANCE.parse(sq)!=null,"ShadowQUIC link");
+  need(AvaSingProfile.INSTANCE.parse(sq+"&zero_rtt=1")!=null,"RB ShadowQUIC early data capability accepted with authenticated handshake");
+  need(AvaSingProfile.INSTANCE.parse(sq+"&zero_rtt=wrong")==null,"invalid early data flag rejected");
   need(AvaSingProfile.INSTANCE.parse(sq.replace(":synthetic",""))==null,"ShadowQUIC missing password");
   String sudoku="sudoku://vpn.example.test:443?key=synthetic&aead=chacha20-poly1305&ascii=prefer_entropy&httpmask=off";
   var sd=AvaSingProfile.INSTANCE.parse(sudoku);

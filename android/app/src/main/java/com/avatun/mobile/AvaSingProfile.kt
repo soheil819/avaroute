@@ -14,6 +14,12 @@ internal object AvaSingProfile {
     private val fingerprints = setOf("chrome","firefox","safari","edge","ios","android","random","randomized","chrome_pq")
     private fun decode(s: String) = URLDecoder.decode(s, "UTF-8")
     private fun secret(s: String) = s.takeIf { it.isNotEmpty() && it.length <= 2048 && it.none(Char::isISOControl) } ?: error("secret")
+    private fun flag(value: String?): Boolean? = when(value?.lowercase()) {
+        null -> null
+        "0", "false" -> false
+        "1", "true" -> true
+        else -> error("invalid boolean flag")
+    }
     fun isLink(s: String) = s.substringBefore("://").lowercase() in kinds && "://" in s
     data class Profile(val kind: String, val host: String, val port: Int, val entries: JSONArray) {
         fun forIP(ip: String): JSONArray {
@@ -75,7 +81,10 @@ internal object AvaSingProfile {
                 query["ascii"]?:"prefer_entropy",query["httpmask"]?:"legacy",packed)
         }
         if(kind=="shadowquic"){
-            require(query.keys.all { it in setOf("sni","alpn") })
+            require(query.keys.all { it in setOf("sni","alpn","zero_rtt") })
+            // RB custom.5 advertises whether the server allows early data.
+            // A full authenticated handshake remains compatible and avoids replay.
+            flag(query["zero_rtt"])
             val sni=query["sni"]?.takeIf(String::isNotEmpty)?:error("sni")
             require(hostPattern.matches(sni))
             val alpn=query["alpn"]?.split(',')?:listOf("h3")
@@ -91,8 +100,11 @@ internal object AvaSingProfile {
             return@runCatching Profile(kind,host,uri.port,JSONArray().put(outbound))
         }
         if(kind=="trusttunnel"){
-            require(query.keys.all { it in setOf("sni","quic","alpn") })
-            val quic=when(query["quic"]?.lowercase()){null,"0","false"->false;"1","true"->true;else->error("quic")}
+            require(query.keys.all { it in setOf("sni","quic","h3","alpn") })
+            val standardQuic=flag(query["quic"])
+            val rebeccaH3=flag(query["h3"])
+            require(standardQuic==null || rebeccaH3==null || standardQuic==rebeccaH3)
+            val quic=standardQuic?:rebeccaH3?:false
             val alpn=query["alpn"]
             require(alpn==null || alpn==(if(quic)"h3" else "h2"))
             val sni=query["sni"]?.takeIf(String::isNotEmpty)?:host
@@ -130,7 +142,9 @@ internal object AvaSingProfile {
         if(kind=="mieru"){
             // Rebecca's compact dialect carries the port in the URL and
             // transport in the query. The official simple form uses protocol.
-            require(query.keys.all { it in setOf("transport","protocol","port") })
+            require(query.keys.all { it in setOf("transport","protocol","port","mtu") })
+            val mtu=query["mtu"]?.toIntOrNull()
+            require(query["mtu"]==null || mtu in 1200..1500)
             val queryPort=query["port"]?.toIntOrNull()
             require(query["port"]==null || queryPort in 1..65535)
             require(uri.port==-1 || queryPort==null || uri.port==queryPort)
@@ -145,6 +159,7 @@ internal object AvaSingProfile {
             require(username.length<=256 && username.none(Char::isWhitespace))
             val entry=JSONObject().put("type","mieru").put("tag","proxy").put("server",host)
                 .put("server_port",port).put("username",username).put("password",password).put("transport",transport)
+            mtu?.let { entry.put("mtu",it) }
             return@runCatching Profile(kind,host,port,JSONArray().put(entry))
         }
         val baseKeys=setOf("sni","alpn","fp","insecure","allow_insecure","allowInsecure","skip-cert-verify")

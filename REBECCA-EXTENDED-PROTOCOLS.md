@@ -3,9 +3,9 @@ Baseline: AvaRoute 2.1.1. No production release or server changes made by this b
 The supplied test subscription was inspected without copying real credentials,
 endpoints or tokens into this repository. Ordinary encoded body contains 18
 links; /info separately exposes 10 native/auxiliary records. GRE array is empty.
-The current public/private RB panel/node main commits predate the new server
-engines, so exact implementation details for unpublished carriers are not
-available from GitHub yet.
+The initial audit predated the new server engines. The follow-up below uses
+both released custom.5 tags; the original sample was obtained before that
+release and does not establish live custom.5 gateway compatibility.
 
 | Protocol | Existing or candidate client | Evidence / limitation |
 |---|---|---|
@@ -48,3 +48,39 @@ unreachable/incomplete URI alone is not proof of working VPN connectivity.
 ## Local lab checkpoint
 ARM64 debug lab package com.avatun.mobile.lab, version 2.1.1-protocol-lab (43).
 All four non-Cronet AvaSing Android ABI libraries built; Android lab APK assembled and signature verified. Combined host protocol roundtrips and Kotlin/TypeScript import/rejection fixtures passed. No phone installation or live RB gateway validation performed.
+
+## custom.5 server-contract follow-up
+
+Reviewed exact tags `rb-node v1.10.2-custom.5` (8a03101) and
+`rb-panel v1.14.0-custom.5` (e1dc4a5). No private server source or real
+credentials are copied into this repository.
+
+* Mieru's exported `mtu` now reaches the client transport config, with the
+  node's 1200–1500 range. The Go integration test uses MTU 1280 on both TCP
+  and UDP. The optional `traffic-pattern` is not accepted as an arbitrary
+  protobuf field: the node builds this value as a string, while upstream
+  Mieru v3.41.0 expects a structured TrafficPattern.
+* TrustTunnel's `h3=1` is mapped to native QUIC; conflicts with the existing
+  `quic` option are rejected. ShadowQUIC's `zero_rtt` capability is accepted
+  without sending replayable application data before authenticated handshake.
+* The panel's share constructors can format complete links, but its
+  `runtimeProxySettings` credential derivation does not include Naive,
+  Mieru, TrustTunnel, ShadowQUIC or SoftEther. `resolveInbound` also omits
+  extra tunnel settings such as the Sudoku master key. The node independently
+  chooses usernames/credentials and caches a generated Sudoku key when none
+  is supplied. Therefore a missing password/key is not recoverable by a
+  legitimate subscription client; the panel/node must export the same
+  authorized per-profile credentials and settings. Do not synthesize them
+  or borrow credentials from unrelated profiles.
+* WSS is the actual erebe/wstunnel wrapper; stunnel is an OpenVPN TCP TLS
+  wrapper by default. Both need an explicit compatible inner configuration
+  with authentication, not merely a carrier URL. SoftEther is a native VPN
+  server with optional SSTP/OpenVPN/L2TP compatibility; flags alone do not
+  supply a complete authenticated inner profile. Keep these profiles visible
+  but unconnectable until the actual supported contract is available.
+* Naive still requires a successful Cronet-compatible Android build; the
+  normal lab build does not advertise it as connectable.
+
+Validation here: Kotlin parser fixtures + host Go transport test suite;
+actual custom.5 gateway handshakes remain to be verified with a complete
+subscription and the appropriate client engines.

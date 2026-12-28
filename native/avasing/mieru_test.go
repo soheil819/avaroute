@@ -157,7 +157,7 @@ func TestMieruRoundTrip(t *testing.T) {
 					}()
 				}
 			}()
-			cfg, _ := json.Marshal([]any{map[string]any{"type": "mieru", "tag": "proxy", "server": "127.0.0.1", "server_port": port, "username": "fixture", "password": "synthetic-secret", "transport": tr}})
+			cfg, _ := json.Marshal([]any{map[string]any{"type": "mieru", "tag": "proxy", "server": "127.0.0.1", "server_port": port, "username": "fixture", "password": "synthetic-secret", "transport": tr, "mtu": 1280}})
 			bridgePort := freePort(t, "tcp")
 			user := "synthetic-user-1234"
 			password := "synthetic-password-very-long"

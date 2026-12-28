@@ -26,6 +26,7 @@ type mieruOptions struct {
 	Username  string `json:"username"`
 	Password  string `json:"password"`
 	Transport string `json:"transport"`
+	MTU       int32  `json:"mtu,omitempty"`
 }
 
 // Only the selected, pre-resolved server is reachable by the transport dialer.
@@ -62,6 +63,13 @@ func newMieruOutbound(ctx context.Context, _ adapter.Router, _ log.ContextLogger
 	if net.ParseIP(o.Server) == nil || o.ServerPort == 0 || len(o.Username) == 0 || len(o.Password) == 0 || len(o.Username) > 256 || len(o.Password) > 2048 {
 		return nil, errors.New("invalid Mieru profile")
 	}
+	mtu := o.MTU
+	if mtu == 0 {
+		mtu = 1400
+	}
+	if mtu < 1200 || mtu > 1500 {
+		return nil, errors.New("invalid Mieru MTU")
+	}
 	var transport pb.TransportProtocol
 	switch o.Transport {
 	case "TCP":
@@ -80,7 +88,7 @@ func newMieruOutbound(ctx context.Context, _ adapter.Router, _ log.ContextLogger
 	err = c.Store(&mieru.ClientConfig{Profile: &pb.ClientProfile{
 		ProfileName: proto.String("avaroute"), User: &pb.User{Name: proto.String(o.Username), Password: proto.String(o.Password)},
 		Servers:       []*pb.ServerEndpoint{{IpAddress: proto.String(o.Server), PortBindings: []*pb.PortBinding{{Port: proto.Int32(int32(o.ServerPort)), Protocol: transport.Enum()}}}},
-		HandshakeMode: pb.HandshakeMode_HANDSHAKE_STANDARD.Enum(), Mtu: proto.Int32(1400),
+		HandshakeMode: pb.HandshakeMode_HANDSHAKE_STANDARD.Enum(), Mtu: proto.Int32(mtu),
 	}, Dialer: underlay, PacketDialer: underlay})
 	if err != nil {
 		return nil, err
