@@ -469,7 +469,10 @@ open class XrayVpnService : VpnService() {
                 .put("policy", JSONObject().put("system", JSONObject()
                     .put("statsInboundUplink", true).put("statsInboundDownlink", true)))
             options.routing.apply(core, outbounds)
-            if (profile?.let(StunnelProfile::isLink) == true || sing?.kind == "wstunnel")
+            // The Naive HTTPS outbound does not negotiate UDP-over-TCP in
+            // Rebecca's share contract. Resolve DNS through the same tunneled
+            // TCP path and deny other UDP, rather than allowing underlay DNS.
+            if (profile?.let(StunnelProfile::isLink) == true || sing?.kind in setOf("wstunnel", "naive"))
                 StunnelProfile.applyTcpOnly(core, outbounds, options.dns)
             invoke("runXray", JSONObject().put("xrayJson", core.toString()))
             check(!revoked)
