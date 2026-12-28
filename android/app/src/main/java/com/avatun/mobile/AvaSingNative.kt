@@ -18,6 +18,7 @@ import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.system.Os
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetAddress
@@ -25,6 +26,8 @@ import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -61,7 +64,7 @@ abstract class AvaProxyCoreService:Service(){
     protected abstract fun startNative(data:ByteArray,path:String,port:Int,user:String,password:String):Long
     protected abstract fun stopNative(id:Long)
     private val worker=AvaCoreWorker()
-    private val sessions=mutableSetOf<Long>()
+    private val sessions=mutableMapOf<String,Long>()
     private val receiver=Messenger(Handler(Looper.getMainLooper()){ message->
         if(message.sendingUid!=applicationInfo.uid)return@Handler true
         val data=message.data
@@ -73,17 +76,22 @@ abstract class AvaProxyCoreService:Service(){
         if(!worker.submit {
             var result=-1L
             try{
+                val token=data.getString("token").orEmpty()
+                require(token.length==36 && UUID.fromString(token).toString()==token)
                 if(what==1&&nativeAvailable()){
+                    require(token !in sessions)
                     val path=data.getString("path").orEmpty()
                     val json=data.getByteArray("json")?:error("config")
                     try{
                         require(path.startsWith("@ava-sb-"))
                         result=startNative(json,path,data.getInt("port"),data.getString("user").orEmpty(),data.getString("pass").orEmpty())
-                        if(result>0)sessions.add(result)
+                        if(result>0)sessions[token]=result
                     }finally{json.fill(0)}
                 }else if(what==2){
-                    val id=data.getLong("id",-1)
-                    if(sessions.remove(id)){stopNative(id);result=0}
+                    // A client may time out before receiving the native ID.
+                    // The client-generated token still allows ordered cleanup.
+                    sessions.remove(token)?.let{stopNative(it)}
+                    result=0
                 }
             }catch(_:Throwable){result=-1}
             respond(result)
@@ -97,7 +105,7 @@ abstract class AvaProxyCoreService:Service(){
         true
     })
     private fun clearSessions(){
-        sessions.toList().forEach{runCatching{stopNative(it)}}
+        sessions.values.toList().forEach{runCatching{stopNative(it)}}
         sessions.clear()
     }
     override fun onBind(intent:Intent?):IBinder{
@@ -125,17 +133,22 @@ class AvaHysteriaCoreService:AvaProxyCoreService(){
     override fun stopNative(id:Long)=AvaHysteriaNative.nativeStop(id)
 }
 
-internal class AvaSingRemoteSession(private val context:Context,hysteria:Boolean=false):AutoCloseable{
+internal class AvaSingRemoteSession(context:Context,hysteria:Boolean=false):AutoCloseable{
+    // Android removes all of a destroyed Service's bindings. Own the native
+    // connection with the process context instead and release it explicitly.
+    private val context=context.applicationContext
     private val ready=CountDownLatch(1)
+    private val closed=AtomicBoolean(false)
     @Volatile private var remote:Messenger?=null
-    private var id=-1L
+    private val token=UUID.randomUUID().toString()
+    private var startSent=false
     private val connection=object:ServiceConnection{
-        override fun onServiceConnected(name:ComponentName,binder:IBinder){remote=Messenger(binder);ready.countDown()}
+        override fun onServiceConnected(name:ComponentName,binder:IBinder){if(!closed.get())remote=Messenger(binder);ready.countDown()}
         override fun onServiceDisconnected(name:ComponentName){remote=null;ready.countDown()}
         override fun onNullBinding(name:ComponentName){ready.countDown()}
         override fun onBindingDied(name:ComponentName){remote=null;ready.countDown()}
     }
-    private val bound=context.bindService(Intent(context,if(hysteria) AvaHysteriaCoreService::class.java else AvaSingCoreService::class.java),connection,Context.BIND_AUTO_CREATE)
+    private val bound=this.context.bindService(Intent(this.context,if(hysteria) AvaHysteriaCoreService::class.java else AvaSingCoreService::class.java),connection,Context.BIND_AUTO_CREATE)
     private fun request(operation:Int,data:Bundle):Long{
         check(bound && ready.await(8,TimeUnit.SECONDS))
         val target=remote?:error("core disconnected")
@@ -145,77 +158,133 @@ internal class AvaSingRemoteSession(private val context:Context,hysteria:Boolean
             if(message.sendingUid==context.applicationInfo.uid){result=message.data.getLong("result",-1);done.countDown()}
             true
         })
+        data.putString("token",token)
+        // Record intent before sending so timeout/lost response still cleans
+        // up the native session if the remote worker accepted the request.
+        if(operation==1)startSent=true
         target.send(Message.obtain(null,operation).apply{replyTo=response;this.data=data})
-        check(done.await(15,TimeUnit.SECONDS))
+        check(done.await(if(operation==1)15 else 5,TimeUnit.SECONDS))
         return result
     }
     fun start(bytes:ByteArray,path:String,port:Int,user:String,password:String){
-        id=request(1,Bundle().apply{putByteArray("json",bytes);putString("path",path);putInt("port",port);putString("user",user);putString("pass",password)})
-        check(id>0)
+        check(!closed.get())
+        check(request(1,Bundle().apply{putByteArray("json",bytes);putString("path",path);putInt("port",port);putString("user",user);putString("pass",password)})>0)
     }
     override fun close(){
-        if(id>0)runCatching{request(2,Bundle().apply{putLong("id",id)})}
-        id=-1
-        if(bound)runCatching{context.unbindService(connection)}
+        if(!closed.compareAndSet(false,true))return
+        try{
+            if(startSent&&remote!=null)runCatching{request(2,Bundle())}
+        }finally{
+            if(bound)runCatching{context.unbindService(connection)}
+            remote=null
+        }
     }
 }
 internal class AvaSingBridge private constructor(
-    private val session:AvaSingRemoteSession, private val protector:LocalServerSocket, val outbound:JSONObject
+    private val session:AvaSingRemoteSession, private val protector:LocalServerSocket,
+    private val closed:AtomicBoolean, val outbound:JSONObject
 ):AutoCloseable {
     override fun close(){
-        // The native runtime may be waiting on a protect request; close it first.
-        runCatching { session.close() }
+        if(!closed.compareAndSet(false,true))return
+        // Deny/close protect requests first, then stop the native core and
+        // unbind before the owning VPN service can be released.
         runCatching { protector.close() }
+        runCatching { session.close() }
     }
     companion object {
-        fun open(service:VpnService,profile:AvaSingProfile.Profile):AvaSingBridge =
-            openBridged(service,profile.host,false){ip->profile.forIP(ip).toString()}
-        fun openHysteria(service:VpnService,profile:AvaHysteriaProfile.Profile):AvaSingBridge =
-            openBridged(service,profile.host,true){ip->profile.forIP(ip).toString()}
-        private fun openBridged(service:VpnService,host:String,hysteria:Boolean,config:(String)->String):AvaSingBridge{
+        fun open(service:VpnService,profile:AvaSingProfile.Profile,isActive:()->Boolean):AvaSingBridge {
+            val entry=profile.entries.getJSONObject(0)
+            val transport=when(profile.kind){
+                "tuic","shadowquic"->"udp"
+                "trusttunnel","naive"->if(entry.optBoolean("quic"))"udp" else "tcp"
+                "mieru"->if(entry.optString("transport")=="UDP")"udp" else "tcp"
+                else->"tcp"
+            }
+            return openBridged(service,profile.host,profile.kind,transport,false,isActive){ip->profile.forIP(ip).toString()}
+        }
+        fun openHysteria(service:VpnService,profile:AvaHysteriaProfile.Profile,isActive:()->Boolean):AvaSingBridge =
+            openBridged(service,profile.host,"hysteria2","udp",true,isActive){ip->profile.forIP(ip).toString()}
+        private fun openBridged(service:VpnService,host:String,kind:String,transport:String,hysteria:Boolean,isActive:()->Boolean,config:(String)->String):AvaSingBridge{
+            // Fixed stage/category labels only; never log addresses, URLs,
+            // credentials, config JSON, or exception messages.
+            fun diagnostic(stage:String){if(BuildConfig.DEBUG)Log.i("AvaSingBridge","$kind $stage")}
+            diagnostic("opening")
+            check(isActive())
             check(if(hysteria) AvaSingSupport.hysteriaAvailable() else AvaSingSupport.available())
             val manager=service.getSystemService(ConnectivityManager::class.java)
-            val network=manager.allNetworks.firstOrNull { n->
-                manager.getNetworkCapabilities(n)?.let { c ->
-                    c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
-                        c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                }==true
-            }?:error("no underlying network")
-            val ip=network.getAllByName(host).firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress }
+            fun suitable(n:android.net.Network)=manager.getNetworkCapabilities(n)?.let{c->
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
+                    c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            }==true
+            // Resolve and bind on the same underlay. Prefer the actual active
+            // network, not an arbitrary stale/metered network from allNetworks.
+            val network=manager.activeNetwork?.takeIf(::suitable)
+                ?:manager.allNetworks.firstOrNull(::suitable)?:error("no underlying network")
+            val ip=network.getAllByName(host).firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress && !it.isMulticastAddress }
                 ?.hostAddress?.substringBefore('%')?:error("unreachable server")
+            check(isActive())
+            diagnostic("underlay-resolved")
             val socketName="ava-sb-"+UUID.randomUUID().toString()
             val server=LocalServerSocket(socketName)
-            thread(name="ava-sing-protect",isDaemon=true) {
-                while(true){
-                    val peer=try{server.accept()}catch(_:Exception){break}
-                    peer.use { s ->
-                        runCatching {
-                            if(s.peerCredentials.uid!=Process.myUid())return@runCatching
-                            s.soTimeout=3000
-                            if(s.inputStream.read()!=1)return@runCatching
-                            val fds=s.ancillaryFileDescriptors?:return@runCatching
-                            try{
-                                if(fds.size!=1)return@runCatching
-                                ParcelFileDescriptor.dup(fds[0]).use{pfd->
-                                    if(service.protect(pfd.fd)){s.outputStream.write(1);s.outputStream.flush()}
-                                }
-                            }finally{fds.forEach{fd->runCatching{Os.close(fd)}}}
+            val closed=AtomicBoolean(false)
+            val protectReports=AtomicInteger(0)
+            fun protectionReport(stage:String){if(protectReports.incrementAndGet()<=8)diagnostic(stage)}
+            var session:AvaSingRemoteSession?=null
+            var bytes:ByteArray?=null
+            try{
+                thread(name="ava-sing-protect",isDaemon=true) {
+                    while(!closed.get()&&isActive()){
+                        val peer=try{server.accept()}catch(_:Exception){break}
+                        peer.use { s ->
+                            runCatching {
+                                if(s.peerCredentials.uid!=Process.myUid())return@runCatching
+                                s.soTimeout=3000
+                                val marker=s.inputStream.read()
+                                val fds=s.ancillaryFileDescriptors?:return@runCatching
+                                try{
+                                    if(marker!=1||fds.size!=1||closed.get()||!isActive()||!suitable(network)){
+                                        protectionReport("protect-rejected")
+                                        return@runCatching
+                                    }
+                                    ParcelFileDescriptor.dup(fds[0]).use{pfd->
+                                        if(!service.protect(pfd.fd)){
+                                            protectionReport("$transport-protect-denied")
+                                            return@runCatching
+                                        }
+                                        try{network.bindSocket(pfd.fileDescriptor)}catch(_:Exception){
+                                            protectionReport("$transport-bind-denied")
+                                            return@runCatching
+                                        }
+                                        if(!closed.get()&&isActive()){
+                                            s.outputStream.write(1);s.outputStream.flush()
+                                            protectionReport("$transport-protect-ok")
+                                        }
+                                    }
+                                }finally{fds.forEach{fd->runCatching{Os.close(fd)}}}
+                            }
                         }
                     }
                 }
-            }
-            val port=ServerSocket(0,1,InetAddress.getByName("127.0.0.1")).use{it.localPort}
-            val user=UUID.randomUUID().toString().replace("-","")
-            val pass=UUID.randomUUID().toString()+UUID.randomUUID().toString()
-            val bytes=config(ip).toByteArray(Charsets.UTF_8)
-            val session=AvaSingRemoteSession(service,hysteria)
-            try{session.start(bytes,"@$socketName",port,user,pass)}
-            catch(e:Throwable){runCatching{session.close()};server.close();throw e}
-            finally{bytes.fill(0)}
-            val auth=JSONObject().put("user",user).put("pass",pass)
-            val upstream=JSONObject().put("address","127.0.0.1").put("port",port).put("users",JSONArray().put(auth))
-            val out=JSONObject().put("protocol","socks").put("settings",JSONObject().put("servers",JSONArray().put(upstream)))
-            return AvaSingBridge(session,server,out)
+                val port=ServerSocket(0,1,InetAddress.getByName("127.0.0.1")).use{it.localPort}
+                val user=UUID.randomUUID().toString().replace("-","")
+                val pass=UUID.randomUUID().toString()+UUID.randomUUID().toString()
+                bytes=config(ip).toByteArray(Charsets.UTF_8)
+                session=AvaSingRemoteSession(service,hysteria)
+                check(isActive())
+                session.start(bytes,"@$socketName",port,user,pass)
+                check(isActive())
+                diagnostic("core-started")
+                val auth=JSONObject().put("user",user).put("pass",pass)
+                val upstream=JSONObject().put("address","127.0.0.1").put("port",port).put("users",JSONArray().put(auth))
+                val out=JSONObject().put("protocol","socks").put("settings",JSONObject().put("servers",JSONArray().put(upstream)))
+                return AvaSingBridge(session,server,closed,out)
+            }catch(e:Throwable){
+                diagnostic("core-open-failed")
+                closed.set(true)
+                runCatching{server.close()}
+                runCatching{session?.close()}
+                throw e
+            }finally{bytes?.fill(0)}
         }
     }
 }

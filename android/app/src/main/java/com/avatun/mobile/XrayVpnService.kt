@@ -120,6 +120,7 @@ open class XrayVpnService : VpnService() {
         if (message.sendingUid != applicationInfo.uid) return@Handler true
         val replyTo = message.replyTo
         if (probeOnly && message.what != XrayIpc.PROBE) return@Handler true
+        if (revoked) { send(replyTo, "E_XRAY_RUNTIME"); return@Handler true }
         when (message.what) {
             XrayIpc.PROBE_CONNECTED -> probeActive(replyTo, message.data.getString("options"))
             XrayIpc.STATUS -> send(replyTo)
@@ -162,7 +163,11 @@ open class XrayVpnService : VpnService() {
                 if (state == "connected" || state == "connecting") send(replyTo, "E_XRAY_PROBE_BUSY")
                 else worker.execute {
                     val bridges=mutableListOf<AvaSingBridge>()
+                    var error:String? = "E_XRAY_PROBE"
+                    var delay=-1
+                    var batchDelays:IntArray?=null
                     try {
+                        check(!revoked)
                         require(profiles.size in 1..5)
                         if (probeOnly) {
                             check(!revoked && prepare(this) == null)
@@ -179,12 +184,13 @@ open class XrayVpnService : VpnService() {
                         val positions = mutableListOf<Int>()
                         val configs = JSONArray()
                         profiles.forEachIndexed { index, profile ->
+                            check(!revoked)
                             val outbound = runCatching {
                                 val sing=profile?.let(AvaSingProfile::parse)
                                 val hy=profile?.let(AvaHysteriaProfile::parse)?.takeIf{AvaSingSupport.hysteriaAvailable()}
                                 val projected=when{
-                                    hy!=null->AvaSingBridge.openHysteria(this,hy).also(bridges::add).outbound
-                                    sing!=null->AvaSingBridge.open(this,sing).also(bridges::add).outbound
+                                    hy!=null->AvaSingBridge.openHysteria(this,hy){!revoked}.also(bridges::add).outbound
+                                    sing!=null->AvaSingBridge.open(this,sing){!revoked}.also(bridges::add).outbound
                                     else->project(profile)
                                 }
                                 projected.put("tag", "test")
@@ -195,6 +201,7 @@ open class XrayVpnService : VpnService() {
                                 configs.put(JSONObject().put("xrayJson", core.toString()).put("outboundTag", "test"))
                             }
                         }
+                        check(!revoked)
                         if (configs.length() > 0) {
                             val response = invoke("pingBatch", JSONObject().put("configs", configs)
                                 .put("url", options.probeUrl).put("timeout", options.probeTimeout)
@@ -207,16 +214,20 @@ open class XrayVpnService : VpnService() {
                             }
                         }
                         if (single) {
-                            if (delays[0] < 0) send(replyTo, "E_XRAY_PROBE") else send(replyTo, delay = delays[0])
-                        } else send(replyTo, delays = delays)
-                    } catch (_: Exception) { send(replyTo, "E_XRAY_PROBE") }
-                    catch (_: LinkageError) { send(replyTo, "E_XRAY_PROBE") }
+                            if (delays[0] >= 0) { error=null; delay=delays[0] }
+                        } else { error=null; batchDelays=delays }
+                    } catch (_: Exception) { error="E_XRAY_PROBE" }
+                    catch (_: LinkageError) { error="E_XRAY_PROBE" }
                     finally {
-                        bridges.forEach { runCatching { it.close() } }
+                        bridges.asReversed().forEach { runCatching { it.close() } }
                         if (probeOnly) synchronized(XrayVpnService::class.java) {
                             if (activeProtector === this) activeProtector = null
                         }
                     }
+                    // The client unbinds immediately upon the reply. Never
+                    // publish probe results while bridge bindings are alive.
+                    if(revoked)send(replyTo,"E_XRAY_PROBE")
+                    else send(replyTo,error,delay,batchDelays)
                 }
             }
             XrayIpc.STOP -> {
@@ -438,8 +449,8 @@ open class XrayVpnService : VpnService() {
                 LibXray.setDNS(protector, "$dns:53")
                 dnsConfigured = true
             }
-            val outbound = standardOutbound ?: (if(hy!=null) AvaSingBridge.openHysteria(this,hy)
-                else AvaSingBridge.open(this,requireNotNull(sing))).also { singBridge=it }.outbound
+            val outbound = standardOutbound ?: (if(hy!=null) AvaSingBridge.openHysteria(this,hy){!revoked}
+                else AvaSingBridge.open(this,requireNotNull(sing)){!revoked}).also { singBridge=it }.outbound
             val device = try { options.apply(Builder().setSession("AvaRoute Xray")).establish() }
                 catch (_: android.content.pm.PackageManager.NameNotFoundException) { return "E_XRAY_OPTIONS" }
             if (device == null) return "E_XRAY_CONSENT"

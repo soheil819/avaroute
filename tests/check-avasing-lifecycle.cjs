@@ -1,0 +1,18 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const dir = 'android/app/src/main/java/com/avatun/mobile/';
+const native = fs.readFileSync(dir+'AvaSingNative.kt','utf8');
+const xray = fs.readFileSync(dir+'XrayVpnService.kt','utf8');
+assert.match(native, /private val context=context\.applicationContext/);
+assert.match(native, /closed\.compareAndSet\(false,true\)/);
+assert.match(native, /sessions\[token\]=result/);
+assert.match(native, /sessions\.remove\(token\)\?\.let\{stopNative\(it\)\}/);
+assert.match(native, /if\(startSent&&remote!=null\)runCatching\{request\(2,Bundle\(\)\)\}/);
+assert.match(native, /network\.bindSocket\(pfd\.fileDescriptor\)/);
+assert.match(native, /if\(!closed\.get\(\)&&isActive\(\)\)\{\s*s\.outputStream\.write\(1\)/);
+assert.match(native, /catch\(e:Throwable\)\{\s*diagnostic\("core-open-failed"\)\s*closed\.set\(true\)\s*runCatching\{server\.close\(\)\}\s*runCatching\{session\?\.close\(\)\}/);
+const probe = xray.slice(xray.indexOf('XrayIpc.PROBE, XrayIpc.PROBE_BATCH ->'), xray.indexOf('XrayIpc.STOP ->'));
+assert.match(probe, /finally\s*\{\s*bridges\.asReversed\(\)\.forEach/);
+assert(probe.indexOf('else send(replyTo,error,delay,batchDelays)') > probe.indexOf('bridges.asReversed().forEach'));
+assert.match(probe, /AvaSingBridge\.open\(this,sing\)\{!revoked\}/);
+console.log('AvaSing lifecycle wiring regression passed');
