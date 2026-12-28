@@ -150,3 +150,28 @@ that network path; successful HTTP 204 or verified DNS/ICMP proves real data flo
   CONNECT-IP on this path. The endpoint and TLS/relay logs need checking.
 * HWID preserves the standard Android Build.MODEL header unchanged (including
   a hyphenated model code), with per-install/provider pseudonymous identity.
+
+## Android device follow-up (2026-12-28 23:36 local)
+
+* TrustTunnel H3 created an Android VPN, but application exit probes failed.
+  The bridge logs confirmed successful resolution, core start, and protected
+  UDP sockets. An isolated ARM64 CLI using the same actual bridge and strict
+  TLS on the phone's cellular underlay (no active VPN) returned H3 timeout/EOF;
+  the H2 variant on the same endpoint returned HTTPS 204 twice (1.027s, 451ms).
+  The parser already supports explicit H2 (`h3=0`, optional `alpn=h2`); do not
+  silently rewrite a subscription requesting H3.
+* Native SSTP reached TLS/HTTP acceptance, SSTP REQUEST, LCP, CHAP, IPCP,
+  TUN_SETUP and CONNECTED on the phone. The remote requested disconnect after
+  about 1.65 seconds. The same production SSTP controller on macOS reproduced
+  normal peer CALL_DISCONNECT (status 0) even after a successful DNS reply.
+  Investigate the node's post-IPCP `vpn_admit`/session callback and accel-ppp
+  management logs, including hard interface termination. No TLS bypass.
+* MASQUE on phone showed Connected but no application exit response. Direct
+  Android strict HTTPS to 14954 failed certificate verification (curl 60).
+  Official Xray confirms exported SNI ir.jixibixi.ir does not match the
+  certificate valid for new.jixibixi.ir. The diagnostic corrected SNI still
+  failed CONNECT-IP/data plane; backend must fix identity and relay/egress.
+* Fixed a separately verified Android service connection leak in probe
+  teardown; native service sessions are closed before replying, native sockets
+  are protected and bound to the chosen underlying network. Added redacted
+  diagnostics to AvaSing and SSTP. Lab build installed; no production release.
