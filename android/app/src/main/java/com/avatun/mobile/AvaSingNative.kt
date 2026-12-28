@@ -216,7 +216,25 @@ internal class AvaSingBridge private constructor(
                 AvaDnsSupport.available(profile.kind), 45, isActive) { network, manager ->
                 val data = JSONObject(profile.config.toString())
                 data.remove("system_resolvers")
+                data.remove("resolver_ips") // imported profiles cannot override trusted bootstrap resolution
                 val explicit = data.optJSONArray("resolvers") ?: JSONArray()
+                val resolverIPs = JSONObject()
+                for (i in 0 until explicit.length()) {
+                    val spec = explicit.getString(i)
+                    if (!spec.startsWith("https://") && !spec.startsWith("tls://")) continue
+                    require(profile.kind == "dnstt" || profile.kind == "vaydns")
+                    val host = java.net.URI(spec).host?.removePrefix("[")?.removeSuffix("]")
+                        ?: error("invalid encrypted resolver")
+                    // The pinned native engine retains the URI authority for
+                    // TLS certificate verification; only its dial address is
+                    // resolved on this verified physical network.
+                    if (DnsCarrierProfile.resolver(host) != null) continue
+                    val ip = network.getAllByName(host).firstOrNull {
+                        !it.isLoopbackAddress && !it.isAnyLocalAddress && !it.isMulticastAddress && !it.isLinkLocalAddress
+                    }?.hostAddress?.substringBefore('%') ?: error("encrypted resolver unavailable")
+                    resolverIPs.put(spec, ip)
+                }
+                if (resolverIPs.length() > 0) data.put("resolver_ips", resolverIPs)
                 if (explicit.length() == 0) {
                     val resolvers = manager.getLinkProperties(network)?.dnsServers.orEmpty()
                         .filterNot { it.isLoopbackAddress || it.isAnyLocalAddress || it.isMulticastAddress || it.isLinkLocalAddress }
