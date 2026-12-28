@@ -144,7 +144,8 @@ that network path; successful HTTP 204 or verified DNS/ICMP proves real data flo
   Generic WSTunnel remains visible but disabled without its compatible engine.
 * Independent pinned Xray: Shadowsocks, VLESS and first Hysteria returned HTTP
   204. The native Hysteria engine also returned HTTP 204. The second Hysteria
-  export contains a loopback address, not a remote endpoint; it is rejected.
+  export was accidentally included according to the owner; it is excluded
+  from the compatibility issue list, with no Hysteria change requested.
   MASQUE's identical projected client and official Xray configurations fail
   CONNECT-IP on this path. The endpoint and TLS/relay logs need checking.
 * HWID preserves the standard Android Build.MODEL header unchanged (including
