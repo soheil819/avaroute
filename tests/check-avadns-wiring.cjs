@@ -19,7 +19,8 @@ for (const [family, service] of Object.entries(families)) {
   assert(native.includes(`class ${service} : AvaDnsCoreService() { override val family = "${family}" }`))
 }
 assert(native.includes('System.loadLibrary("avadns_$family")'))
-assert(native.includes('check(nativeVersion() == "avadns/$family/1")'))
+assert(native.includes('check(nativeVersion() == AvaDnsSupport.marker(family))'))
+assert(native.includes('if (family == "cottendns") "2" else "1"'))
 assert(native.includes('BuildConfig.AVA_DNS_FAMILIES'))
 assert(native.includes('applicationInfo.nativeLibraryDir, "libslipstream_client.so"'))
 assert(native.includes('noBackupFilesDir, "slipstream"'))
