@@ -156,7 +156,7 @@ class ProtocolLabInstrumentation:Instrumentation() {
         }
         val executable = java.io.File(targetContext.applicationInfo.nativeLibraryDir, "libslipstream_client.so")
         val versionOk = runCatching {
-            val proc = ProcessBuilder(executable.absolutePath, "--version").redirectErrorStream(true).start()
+            val proc = ProcessBuilder(executable.absolutePath, "--help").redirectErrorStream(true).start()
             try { proc.waitFor(5, TimeUnit.SECONDS) && proc.exitValue() == 0 }
             finally { if (proc.isAlive) proc.destroyForcibly() }
         }.getOrDefault(false)
