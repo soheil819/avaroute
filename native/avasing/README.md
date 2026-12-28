@@ -1,6 +1,13 @@
 # AvaSing experimental Android engine
 
-A separate native library and Android worker process using sing-box v1.14.11 for Rebecca's AnyTLS, TUIC, ShadowTLS and Mieru profiles (Mieru v3.41.0 official client API). Mieru requires a complete username and password; passwordless share links are rejected. The original AvaRoute Xray TUN still handles VPN
+A separate native library and Android worker process using sing-box v1.14.11.
+The current registry supports AnyTLS, TUIC, ShadowTLS with a Shadowsocks
+carrier, Mieru (official v3.41.0), TrustTunnel, ShadowQUIC and Sudoku.
+NaiveProxy registration requires the separate `with_naive_outbound` build
+with Cronet; it is not enabled in the ordinary Android lab build. WSTunnel
+and Stunnel are not AvaSing protocols. Complete credentials and validated
+transport settings are required; imported profile visibility does not imply
+engine availability. The original AvaRoute Xray TUN still handles VPN
 consent, application routing and traffic counters. Xray's selected outbound
 connects to a per-session authenticated loopback SOCKS5 listener. AnyTLS and
 TUIC support TCP and UDP; ShadowTLS carries Shadowsocks over TCP only. The
