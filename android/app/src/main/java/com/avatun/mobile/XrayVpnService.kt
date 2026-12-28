@@ -396,6 +396,8 @@ open class XrayVpnService : VpnService() {
         if (profile.startsWith(XraySubscription.JSON_PREFIX)) {
             return XraySubscription.checkedOutbound(JSONObject(profile.removePrefix(XraySubscription.JSON_PREFIX)))
         }
+        if (StunnelProfile.isLink(profile))
+            return StunnelProfile.outbound(profile) ?: throw ProfileException("E_XRAY_SETTINGS")
         if (MasqueProfile.isLink(profile))
             return MasqueProfile.fromLink(profile) ?: throw ProfileException("E_XRAY_SETTINGS")
         if (!XraySubscription.isShareLink(profile)) throw ProfileException("E_XRAY_LINK")
@@ -456,6 +458,8 @@ open class XrayVpnService : VpnService() {
                 .put("policy", JSONObject().put("system", JSONObject()
                     .put("statsInboundUplink", true).put("statsInboundDownlink", true)))
             options.routing.apply(core, outbounds)
+            if (profile?.let(StunnelProfile::isLink) == true)
+                StunnelProfile.applyTcpOnly(core, outbounds, options.dns)
             invoke("runXray", JSONObject().put("xrayJson", core.toString()))
             check(!revoked)
             activeProfile = profile

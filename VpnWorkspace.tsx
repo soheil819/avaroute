@@ -40,7 +40,7 @@ import {ScreenHalo, useHomeRates, type Rate} from './VpnHomeDesign';
 import {extraEngines,isExtraEngine,type ExtraEngine} from './ExtraVpnProfiles';
 import XrayQrPreview, {nativeQr, type XrayQrOutput} from './XrayQrPreview';
 import {classifyXrayQr,xrayQrExport,type XrayQrKind} from './XrayQrPayload';
-import {parseSubscriptionNativeArgs,selectSubscriptionDefault,subscriptionNativeEngine,subscriptionRowsForDisplay,extendedSubscriptionKind,type SubscriptionSelectionEngine} from './AvaSubscriptionSelection';
+import {parseSubscriptionNativeArgs,selectSubscriptionDefault,subscriptionNativeEngine,subscriptionRowsForDisplay,extendedSubscriptionKind,wrapperSubscriptionKind,type SubscriptionSelectionEngine} from './AvaSubscriptionSelection';
 import {classifyQuickImport,type SubscriptionProvider} from './AvaQuickImport';
 
 type Screen = 'home' | 'dns' | 'protocols' | 'add' | 'setup' | 'library' | 'subscriptions';
@@ -175,7 +175,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
 }
 
 function subscriptionProtocolLabel(kind:string):string {
-  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy','STUNNEL+TLS':'Stunnel TLS',SOFTETHER:'SoftEther',WSS:'WSS'};
+  const labels:Record<string,string>={SS:'Shadowsocks',SHADOWSOCKS:'Shadowsocks',VMESS:'VMess',VLESS:'VLESS',TROJAN:'Trojan',OpenConnect:'AnyConnect',SSH:'SSH',SOCKS:'SOCKS',SOCKS5:'SOCKS5',HY2:'Hysteria2',HYSTERIA2:'Hysteria2',HYSTERIA:'Hysteria2','HYSTERIA2-NATIVE':'Hysteria2 Native',ANYTLS:'AnyTLS',TUIC:'TUIC',SHADOWTLS:'ShadowTLS',WIREGUARD_XRAY:'WireGuard (Xray)',WireGuard:'WireGuard (Native)',MIERU:'Mieru',TRUSTTUNNEL:'TrustTunnel',SHADOWQUIC:'ShadowQUIC',SUDOKU:'Sudoku',NAIVE:'NaiveProxy','STUNNEL+TLS':'Stunnel TLS · TCP',STUNNEL:'Stunnel TLS',STEALTH:'Stealth',SOFTETHER:'SoftEther',WS:'WSTunnel (WS)',WSS:'WSTunnel (WSS)',WSTUNNEL:'WSTunnel'};
   return labels[kind]||kind;
 }
 function subscriptionLinkName(row:SubscriptionRow):string|undefined {
@@ -1287,6 +1287,13 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const inFlight = checking || pending || loadingSub || testing || probeBulk.running || savedBusy || qrBusy;
   const liveConnection = dnsLive || !!activeEngine || !!recentlySubmitted.current;
   const quickKind=classifyQuickImport(quickInput);
+  const wrapperReason=(row:SubscriptionRow)=>row.kind==='STUNNEL+TLS'&&!!row.profile
+    ?tx('فقط TCP؛ DNS از طریق اتصال TCP؛ UDP مسدود است.','TCP only; DNS through TCP; other UDP blocked.')
+    :wrapperSubscriptionKind(row.kind)
+      ?['WS','WSS','WSTUNNEL'].includes(row.kind.toUpperCase())
+        ?tx('هسته WSTunnel هنوز موجود نیست؛ مقصد داخلی سرور است.','WSTunnel engine unavailable; target is server-side.')
+        :tx('نیاز به پروفایل TLS/SOCKS5 معتبر با پروتکل داخلی مشخص.','Requires verified TLS/SOCKS5 with explicit inner protocol.')
+      :undefined;
   const profileSubtitle=(row:SubscriptionRow)=>subscriptionConfigLabel(row)||tx('کانفیگ بدون نام','Unnamed configuration');
   const quickProfile=quickKind?.kind==='profile'?singleProfileLabelRow(quickKind.value):undefined;
   const subscriptions=saved.filter(item=>item.kind==='subscription');
@@ -1551,7 +1558,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       title:tech,
       extra:subscriptionEndpointLabel(row),
       subtitle,
-      hint:selectable?undefined:native
+      hint:wrapperReason(row)??(selectable?undefined:native
         ? !parseSubscriptionNativeArgs(row)
           ? tx('اطلاعات اتصال این پروفایل کامل نیست.','This profile is missing required connection settings.')
           : !cap[native]
@@ -1568,10 +1575,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           : row.kind==='NAIVE'
             ? tx('نیازمند هستهٔ Cronet و نام کاربری بدون : است.','Requires a Cronet-enabled build and a username without a colon.')
           : extendedSubscriptionKind(row.kind)
-            ? ['WSS','STUNNEL+TLS','SOFTETHER'].includes(row.kind)
+            ? ['SOFTETHER','NAIVE'].includes(row.kind)
               ? tx('هسته یا تنظیمات لازم هنوز در دسترس نیست.','Required engine or settings unavailable.')
               : tx('اطلاعات اتصال ناقص یا ناسازگار است.','Incomplete or incompatible connection settings.')
-            : tx('این مورد پروفایل قابل اتصال نیست.','This item is not a connectable profile.'),
+            : tx('این مورد پروفایل قابل اتصال نیست.','This item is not a connectable profile.')),
       ping,
       pingTone,
       selected: selected===i||selectedNative===i,
@@ -1959,12 +1966,12 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                         : delays[i] === null || bulk?.status === 'failure' ? 'bad' : null;
                       const delayColors = delayTone ? getLatencyColors(palette, delayTone) : null;
                       const connectedColors = getLatencyColors(palette, 'connected');
-                      const unavailableReason = smartDns ? tx('فقط DNS؛ تغییر IP عمومی ندارد','DNS only; public IP unchanged') : telegramLink ? tx('فقط پروکسی تلگرام','Telegram proxy only') : !selectable ? (
+                      const unavailableReason = wrapperReason(row) ?? (smartDns ? tx('فقط DNS؛ تغییر IP عمومی ندارد','DNS only; public IP unchanged') : telegramLink ? tx('فقط پروکسی تلگرام','Telegram proxy only') : !selectable ? (
                         imported ? (!hasNativeArgs ? tx('اطلاعات اتصال این پروفایل کامل نیست.','This profile is missing required connection settings.') :
                           canUseImported ? '' : tx('موتور اتصال روی این دستگاه در دسترس نیست.','The connection engine is unavailable on this device.')) :
                         row.kind==='NAIVE' ? tx('نیازمند هستهٔ Cronet و نام کاربری بدون : است.','Requires a Cronet-enabled build and a username without a colon.') :
                         tx('در این نسخه پشتیبانی نمی‌شود یا تنظیمات کافی ندارد.','Not supported or missing required settings.')
-                      ) : '';
+                      ) : '');
                       const protocolTitle = subscriptionProtocolLabel(row.kind);
                       const configSubtitle = profileSubtitle(row);
                       const endpoint = subscriptionEndpointLabel(row);

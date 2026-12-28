@@ -91,3 +91,14 @@ assert.deepEqual(indexes(display(extended,cap,true)),[0,1,2,3,4,5,6,7,8,9,10]);
 assert.equal(choose(extended,cap),null,'Incomplete advertised protocols are visible but never selectable');
 assert.equal(choose([...extended,xray],cap).index,11);
 console.log('Subscription selection checks passed');
+
+const wrapperKinds=['WS','WSS','WSTUNNEL','STUNNEL','STUNNEL+TLS','STEALTH'];
+for(const kind of wrapperKinds) {
+ const unavailable={kind,name:'wrapper fixture',profile:null};
+ assert.equal(display([unavailable],cap,true).length,1);
+ assert.equal(choose([unavailable],cap),null);
+ assert.equal(choose([{...unavailable,profile:'socks://fixture@server.example.test:443'}],cap),null);
+}
+const stunnel={kind:'STUNNEL+TLS',name:'Stunnel TCP',profile:'stunnel+tls://server.example.test:443?sni=server.example.test&inner=socks5'};
+assert.equal(choose([stunnel],cap).engine,'xray');
+assert.equal(choose([stunnel],{xray:false}),null);

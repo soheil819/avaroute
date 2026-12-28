@@ -91,3 +91,23 @@ credential fields above. Negotiating Xray JSON returned only five records;
 AvaRoute now uses the larger canonical, validated same-origin `user.links`
 feed in that case, preserving ordinary raw feeds and complete JSON responses.
 This does not confer connectivity on incomplete profiles.
+
+## Rebecca stunnel / WSTunnel compatibility follow-up
+
+The later authorized Rebecca export identifies server-local Xray SOCKS5
+bridges as `target=127.0.0.1:<port>`. The target is not a client endpoint.
+The actual Stunnel carrier verified its TLS certificate and accepted SOCKS5
+TCP connections; pinned Xray raw/TLS SOCKS returned HTTP 204. The client now
+accepts the proven TCP-only bridge contract for canonical HTTPS Rebecca `/info`
+links; standalone `stunnel+tls` must declare `inner=socks5`. In both cases
+SNI is required, the certificate is verified, and the server-side target is
+never retained as an outbound. User-configured DNS resolvers use TCP through
+the same tunnel (A/AAAA; non-IP DNS types are not forwarded). Non-DNS UDP is
+blocked before routing rules; no UDP, QUIC or general UDP VPN claim is made.
+
+WSTunnel remains visible but unavailable: its erebe WebSocket tunnel protocol
+requires a compatible client engine and explicit inner protocol contract; raw
+Xray WebSocket transport is not equivalent. The prefix and server-local
+target alone cannot substitute for that engine. Generic Stunnel/Stealth
+profiles may instead wrap OpenVPN or other streams: they require an explicit
+inner profile and must not be interpreted as arbitrary SOCKS endpoints.

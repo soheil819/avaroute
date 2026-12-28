@@ -566,7 +566,8 @@ internal object XraySubscription {
                 else -> null
             }
         }.getOrNull()
-        val canonical=if(jsonCount!=null) RebeccaSubscription.canonicalLinks(info) else null
+        val verifiedCanonical = RebeccaSubscription.canonicalLinks(info)
+        val canonical=if(jsonCount!=null) verifiedCanonical else null
         val shareSource=canonical?.takeIf { it.lineSequence().count()>jsonCount!! } ?: raw
         val hasPinnedHysteria = mmdLines(shareSource).any { Hysteria2Profile.pinnedRebeccaLink(it) != null }
         val xrayExport = if (hasPinnedHysteria) {
@@ -578,7 +579,8 @@ internal object XraySubscription {
         } else null
         val pinned = xrayExport?.let(::rebeccaPinnedProfiles).orEmpty()
         val base = try {
-            parseWith(shareSource, rebeccaWireGuard = true) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.takeUnless {
+            parseWith(shareSource, rebeccaWireGuard = true, trustedRebeccaLinks =
+                verifiedCanonical?.takeIf { link.isHttps }?.lineSequence()?.toSet().orEmpty()) { line -> Hysteria2Profile.pinnedRebeccaLink(line)?.takeUnless {
                 it.address.equals("localhost",true)||it.address.startsWith("127.")||it.address in setOf("0.0.0.0","::1","::")
             }?.let(pinned::get) }
         } catch (e: ImportError) {
@@ -641,8 +643,12 @@ internal object XraySubscription {
 
     fun parse(body: String): List<Row> = parseWith(body) { null }
 
-    private fun parseWith(body: String, rebeccaWireGuard: Boolean = false, substitute: (String) -> String?): List<Row> {
+    private fun parseWith(body: String, rebeccaWireGuard: Boolean = false, trustedRebeccaLinks: Set<String> = emptySet(), substitute: (String) -> String?): List<Row> {
         fun projected(line: String, i: Int): Row? {
+            if (StunnelProfile.isLink(line)) {
+                val name = shareLinkName(line,Uri.parse(line),"STUNNEL+TLS") ?: "Stunnel $i"
+                return Row(name,"STUNNEL+TLS",StunnelProfile.canonical(line,line in trustedRebeccaLinks))
+            }
             if (rebeccaWireGuard && line.startsWith("wireguard://", true)) {
                 WireGuardXrayProfile.fromLink(line,i)?.let { (name, outbound) ->
                     return Row(name, "WIREGUARD_XRAY", JSON_PREFIX + outbound.toString())
@@ -706,6 +712,7 @@ internal object XraySubscription {
     fun isShareLink(text: String): Boolean {
         if (text.length !in 10..XrayIpc.MAX_CONFIG || text.any(Char::isWhitespace)) return false
         if (MmdSubscription.carrierLabel(text)=="L2TP/IPsec") return false
+        if (StunnelProfile.isLink(text)) return StunnelProfile.canonical(text) != null
         if (AvaSingProfile.isLink(text)) return AvaSingSupport.available() && (!text.startsWith("naive+",true) || BuildConfig.AVA_NAIVE && text.startsWith("naive+https://",true)) && AvaSingProfile.parse(text) != null
         if (MasqueProfile.isLink(text)) return MasqueProfile.fromLink(text) != null
         if (Hysteria2Profile.normalizeLink(text) != null) return (AvaSingSupport.hysteriaAvailable() && AvaHysteriaProfile.parse(text)!=null) || Hysteria2Profile.safeLink(text)
