@@ -759,6 +759,12 @@ internal object XraySubscription {
                 Row("MTProto","MTProto",null,JSONArray().put(link).toString()) else null
         }
 
+        if(link.startsWith("softether://",true)) {
+            val p = SoftEtherSstpProfile.parse(link)
+                ?: return Row("SoftEther $number", "SOFTETHER", null)
+            return nativeRow(MmdSubscription.Profile(SoftEtherSstpProfile.KIND, p.title,
+                listOf(p.endpoint, p.username, p.password)))
+        }
         if(link.startsWith("ssh://",true)) {
             val card = MmdSubscription.shareSsh(link) ?: MmdSubscription.legacySsh(link) ?: return null
             val row = nativeRow(MmdSubscription.local(card))

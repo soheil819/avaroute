@@ -50,6 +50,7 @@ for (const [kind, engine, args] of [
   ['AmneziaWG', 'amneziawg', ['[Interface]']],
   ['OpenVPN TCP', 'openvpn', ['client', '', '']],
   ['SSTP', 'sstp', ['https://vpn.example.test/', 'alice', 'fixture']],
+  ['SoftEther (SSTP)', 'sstp', ['https://vpn.example.test/', 'alice@REBECCA_Hub', 'fixture']],
   ['IKEv2', 'ikev2', ['vpn.example.test', 'alice', 'alice', 'fixture']],
   ['L2TP/IPsec','l2tp',['vpn.example.test','alice','fixture','fixture PSK']],
 ]) {

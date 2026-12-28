@@ -1,4 +1,4 @@
-# L2TP/IPsec (IKEv1): experimental implementation, real gateway validation pending
+# L2TP/IPsec (IKEv1): experimental implementation and gateway validation
 
 AvaRoute now has an app-owned, rootless L2TP/IPsec implementation in the
 1.6.21 release as an **experimental** feature. This does not constitute a verified real-gateway connection.
@@ -30,6 +30,16 @@ AvaRoute now has an app-owned, rootless L2TP/IPsec implementation in the
   credentials are wrong, that the server is universally unreachable, or that
   other supported proposals are appropriate. No gateway or routing settings
   were changed.
+
+## Updated gateway validation (2026-12-28)
+
+The new authorized Rebecca subscription imported with its PSK and standard
+IKE/NAT-T/L2TP ports. The repository's direct JVM live probe connected through
+IKEv1 Phase 1 and Phase 2, encrypted ESP UDP NAT-T, L2TP and authenticated PPP.
+It verified an ICMP echo to the PPP peer through the in-memory TUN (48 bytes
+each direction), then disconnected. No Android device, server configuration,
+or host routing was changed. Full Android VPN/data-path testing, throughput,
+and long-session stability remain separate from this live gateway proof.
 
 ## Earlier architecture assessment (retained for context)
 

@@ -23,7 +23,8 @@ export function subscriptionNativeEngine(row: SubscriptionSelectionRow): Subscri
   switch (row.kind) {
     case 'SSH': return 'mmdssh';
     case 'OpenConnect': return 'anyconnect';
-    case 'SSTP': return 'sstp';
+    case 'SSTP':
+    case 'SoftEther (SSTP)': return 'sstp';
     case 'L2TP/IPsec': return 'l2tp';
     case 'IKEv2': return 'ikev2';
     case 'WireGuard': return 'wireguard';
@@ -56,7 +57,7 @@ const legacyL2tpKind = (kind: string) => /^l2tp(?:[\s/+-]*ipsec)?$/i.test(kind.t
 // Keep newly advertised server protocols visible without making incomplete
 // or unsupported rows selectable. The normal selector remains fail-closed.
 export const extendedSubscriptionKind = (kind: string) =>
-  ['MIERU','TRUSTTUNNEL','SHADOWQUIC','SUDOKU','NAIVE','WSS','STUNNEL+TLS','SOFTETHER','MTPROTO','SMARTDNS','PPTP'].includes(kind.toUpperCase());
+  ['MIERU','TRUSTTUNNEL','SHADOWQUIC','SUDOKU','NAIVE','WSS','STUNNEL+TLS','SOFTETHER','SOFTETHER (SSTP)','MTPROTO','SMARTDNS','PPTP'].includes(kind.toUpperCase());
 
 export function subscriptionRowsForDisplay<Row extends SubscriptionSelectionRow>(
   rows: readonly Row[],

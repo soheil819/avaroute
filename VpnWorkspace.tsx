@@ -121,7 +121,7 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
   try { const parsed=JSON.parse(row.nativeConfig||'null'); if(Array.isArray(parsed))args=parsed.filter((v):v is string=>typeof v==='string'); } catch {}
   if(args.length){
     if(row.kind==='SSH')return authorityLabel(`${args[0]}:${args[1]}`);
-    if(row.kind==='OpenConnect'||row.kind==='SSTP')return authorityLabel(args[0]);
+    if(row.kind==='OpenConnect'||row.kind==='SSTP'||row.kind==='SoftEther (SSTP)')return authorityLabel(args[0]);
     if(row.kind==='IKEv2'||row.kind==='L2TP/IPsec')return authorityLabel(args[0],'500');
     if(row.kind==='OpenVPN TCP'||row.kind==='OpenVPN UDP'){
       const remote=args[0].match(/^\s*remote\s+([^\s#;]+)(?:\s+(\d+))?/im);

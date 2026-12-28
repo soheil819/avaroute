@@ -25,6 +25,7 @@ const expected=[
  ['vless://synthetic@proxy.example.test:443#Fixture','profile',undefined],
  ['trojan://synthetic@proxy.example.test:443#Fixture','profile',undefined],
  ['ssh://synthetic:dummy@proxy.example.test:22#Fixture','profile',undefined],
+ ['softether://synthetic:dummy@proxy.example.test:443/REBECCA?sstp=1','profile',undefined],
  ['wireguard://synthetic@proxy.example.test:51820?address=192.0.2.1','profile',undefined],
  ['{"outbounds":[{"protocol":"vless","settings":{}}]}','profile',undefined]
 ];
