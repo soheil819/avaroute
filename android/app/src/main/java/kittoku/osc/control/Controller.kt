@@ -1,5 +1,6 @@
 package kittoku.osc.control
 
+import android.util.Log
 import kittoku.osc.ControlMessage
 import kittoku.osc.Result
 import kittoku.osc.SharedBridge
@@ -32,12 +33,19 @@ internal class Controller(private val bridge: SharedBridge) {
     private var lcp: LCPClient? = null
     private var chap: ChapMSCHAPV2Client? = null
     private var ipcp: IpcpClient? = null
+    @Volatile private var progress = "START"
+    private fun phase(value: String) {
+        progress = value
+        Log.i("AvaSstp", "phase=$value")
+    }
 
     internal fun trafficTotals() = bridge.traffic.totals()
     internal fun trafficRates(at: Long) = if (stopped.get()) null else bridge.traffic.sample(at)
 
     internal fun start() {
         bridge.handler = CoroutineExceptionHandler { _, error ->
+            // No exception text: addresses and credentials must never enter logs.
+            if (!stopped.get()) Log.w("AvaSstp", "phase=$progress exception=${error.javaClass.simpleName}")
             close(when (error) {
                 is SSLException -> "E_SSTP_TLS"
                 is SocketTimeoutException -> "E_SSTP_TIMEOUT"
@@ -50,7 +58,9 @@ internal class Controller(private val bridge: SharedBridge) {
             val ssl = SSLTerminal(bridge)
             bridge.sslTerminal = ssl
             if (stopped.get()) { ssl.close(); return@launch }
+            phase("TLS_HTTP")
             ssl.initialize()
+            phase("TLS_HTTP_ACCEPTED")
 
             val rx = IncomingManager(bridge).also { incoming = it }
             val control = SstpClient(bridge).also { sstp = it; rx.registerMailbox(it) }
@@ -84,6 +94,7 @@ internal class Controller(private val bridge: SharedBridge) {
             rx.unregisterMailbox(protocol)
             protocol.cancel()
 
+            phase("TUN_SETUP")
             val tun = IPTerminal(bridge)
             bridge.ipTerminal = tun
             if (stopped.get()) { tun.close(); return@launch }
@@ -93,6 +104,7 @@ internal class Controller(private val bridge: SharedBridge) {
             }
             if (stopped.get()) { tun.close(); return@launch }
             OutgoingManager(bridge).also { outgoing = it; it.launchJobMain() }
+            phase("CONNECTED")
             bridge.service.engineConnected(this@Controller)
             // While connected, only an error/stop message should reach this mailbox.
             expect(Where.SSTP_CONTROL, null)
@@ -101,9 +113,11 @@ internal class Controller(private val bridge: SharedBridge) {
     }
 
     private suspend fun expect(where: Where, ms: Long?): Boolean {
+        phase(where.name)
         val message = if (ms == null) bridge.controlMailbox.receive()
         else withTimeoutOrNull(ms) { bridge.controlMailbox.receive() }
             ?: ControlMessage(where, Result.ERR_TIMEOUT)
+        Log.i("AvaSstp", "phase=${where.name} received=${message.from.name} result=${message.result.name}")
         if (message.result == Result.PROCEEDED && message.from == where) return true
         close(when (message.result) {
             Result.ERR_AUTHENTICATION_FAILED -> "E_SSTP_AUTH"
@@ -118,6 +132,7 @@ internal class Controller(private val bridge: SharedBridge) {
 
     internal fun close(error: String? = null) {
         if (!stopped.compareAndSet(false, true)) return
+        Log.i("AvaSstp", "phase=$progress ended=${error ?: "NONE"}")
         bridge.HOME_USERNAME = ""
         bridge.HOME_PASSWORD = ""
         bridge.hlak?.fill(0)
