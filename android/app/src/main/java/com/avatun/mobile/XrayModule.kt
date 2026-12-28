@@ -267,6 +267,45 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
         } else request(XrayIpc.PROBE, promise, profile.trim(), options)
     } }
 
+    /** Native engines own a temporary Android VPN rather than an Xray outbound.
+     * Only test through our verified VPN network; never fall back to mobile/Wi-Fi. */
+    @ReactMethod
+    fun nativeProbeIdle(promise: Promise) {
+        val cm=context.getSystemService(android.net.ConnectivityManager::class.java)
+        promise.resolve(Build.VERSION.SDK_INT >= 30 && cm != null && cm.allNetworks.none {
+            cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+        })
+    }
+
+    @ReactMethod
+    fun probeNativeVpn(options: String, promise: Promise) {
+        subscriptionWorker.execute {
+            try {
+                val opts=XrayClientOptions.parse(options)
+                val deadline=android.os.SystemClock.elapsedRealtime()+15000L
+                var network=ExitNetwork.vpn(context)
+                while(network==null && android.os.SystemClock.elapsedRealtime()<deadline){
+                    Thread.sleep(250)
+                    network=ExitNetwork.vpn(context)
+                }
+                val chosen=requireNotNull(network)
+                val connection=chosen.openConnection(java.net.URL(opts.probeUrl), java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection
+                try {
+                    connection.connectTimeout=opts.probeTimeout*1000
+                    connection.readTimeout=opts.probeTimeout*1000
+                    connection.instanceFollowRedirects=false
+                    connection.useCaches=false
+                    connection.requestMethod=opts.probeMethod
+                    val start=android.os.SystemClock.elapsedRealtime()
+                    val status=connection.responseCode
+                    val delay=android.os.SystemClock.elapsedRealtime()-start
+                    check(status in 200..399 && ExitNetwork.vpn(context)==chosen)
+                    promise.resolve(delay.toInt())
+                } finally { connection.disconnect() }
+            }catch(_:Exception){promise.reject("E_NATIVE_PROBE", "VPN data probe failed.")}
+        }
+    }
+
     @ReactMethod
     fun probeConnected(options: String, promise: Promise) { main.post {
         if (!supported()) promise.reject("E_NOT_SUPPORTED", "Xray not supported.")

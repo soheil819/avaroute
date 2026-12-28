@@ -259,7 +259,7 @@ const native = {
     status():Promise<Phase>;disconnect():Promise<boolean>;rates():Promise<Rate|null>},
   xray: NativeModules.AvaXray as undefined | {
     rates(): Promise<Rate|null>; restoreSelection(): Promise<StoredSelection|null>; rememberSelection(id:string|null, value:string|null, rows:string|null, selected:number, usage:string|null): Promise<boolean>;
-    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
+    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
   },
   wireguard: NativeModules.AvaWireGuard as undefined | {
     capability(): Promise<boolean>; connect(config: string): Promise<string>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
@@ -970,8 +970,64 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     if (!opts) { setProbeFeedback({entry: -1, text: message(errors.E_XRAY_OPTIONS)}); return; }
     lock.current = true;
     setError(''); setProbeFeedback(null); setDelays({}); setBulkResultsCurrent(true); Keyboard.dismiss();
+    const nativeProbe = (row:SubscriptionRow) => {
+      const target=subscriptionNativeEngine(row), args=parseSubscriptionNativeArgs(row);
+      if(!target||!args||!cap[target]||!native.xray?.probeNativeVpn||!native.xray.nativeProbeIdle)return undefined;
+      if(target==='openvpn'&&!args[2]&&/^\s*auth-user-pass(?:\s|$)/im.test(args[0]))return undefined;
+      return async (cancelled:()=>boolean):Promise<number|null> => {
+        if(cancelled()||!await native.xray!.nativeProbeIdle!())return null;
+        let attempted=false;
+        try {
+          if(target==='mmdssh'){
+            const bridge=native.mmdssh!;
+            const fingerprint=await bridge.discoverFingerprint(args[0],Number(args[1]));
+            if(!/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint))return null;
+            const allow=await new Promise<boolean>(resolve=>Alert.alert(tx('بررسی هویت سرور SSH','Verify SSH server identity'),
+              args[0]+':'+args[1]+'\n'+fingerprint+'\n'+tx('اثر انگشت را با مقدار معتبر ارائه‌دهنده مقایسه کن.','Compare this fingerprint to the provider’s trusted fingerprint.'),
+              [{text:tr('انصراف'),style:'cancel',onPress:()=>resolve(false)},{text:tx('مطابقت دارد','Fingerprint matches'),onPress:()=>resolve(true)}],
+              {cancelable:true,onDismiss:()=>resolve(false)}));
+            if(!allow||cancelled()||!await native.xray!.nativeProbeIdle!())return null;
+            attempted=true; await bridge.connect(args[0],Number(args[1]),args[2],args[3],fingerprint);
+          }else{
+            attempted=true;
+            if(target==='wireguard')await native.wireguard!.connect(args[0]);
+            else if(target==='anyconnect')await native.anyconnect!.connect(args[0],args[1],args[2]);
+            else if(target==='ikev2')await native.ikev2!.connect(args[0],args[1],args[2],args[3]);
+            else if(isExtraEngine(target))await extraNative[target]!.connect(...args);
+            else return null;
+          }
+          if(cancelled())return null;
+          return await native.xray!.probeNativeVpn!(opts);
+        }finally{
+          if(attempted){
+            let idle=false;
+            try {
+              await native[target]!.disconnect();
+              // No next test until the previous temporary VPN has fully left.
+              for(let attempt=0;attempt<24;attempt++){
+                if(await native.xray!.nativeProbeIdle!()){idle=true;break;}
+                await new Promise(resolve=>setTimeout(resolve,250));
+              }
+            }finally{
+              if(!idle){
+                probeBulk.cancel();
+                setError(tx('VPN آزمایشی به‌طور کامل قطع نشد؛ ادامهٔ تست متوقف شد.','The temporary VPN did not fully disconnect; remaining tests stopped.'));
+              }
+            }
+          }
+        }
+      };
+    };
     try {
-      await probeBulk.start(rows.flatMap((row,index) => row.profile === null ? [] : [{index,profile:row.profile}]), opts);
+      const plan=rows.flatMap((row,index)=>row.kind==='INFO'?[]:[{index,profile:row.profile,nativeProbe:nativeProbe(row)}]);
+      if(plan.some(row=>!!row.nativeProbe)){
+        const confirm=await new Promise<boolean>(resolve=>Alert.alert(tx('تست همهٔ پروتکل‌ها','Test all protocols'),
+          tx('برای تست هسته‌های مستقل، VPN موقتاً یکی‌یکی وصل و قطع می‌شود. در این مدت از VPN دیگری استفاده نکن.','Native VPN profiles briefly connect and disconnect one by one. Do not start another VPN during the test.'),
+          [{text:tr('انصراف'),style:'cancel',onPress:()=>resolve(false)},{text:tr('تست همه'),onPress:()=>resolve(true)}],
+          {cancelable:true,onDismiss:()=>resolve(false)}));
+        if(!confirm)return;
+      }
+      await probeBulk.start(plan, opts);
     } finally { lock.current = false; }
   };
   const bulkResult = (i: number) => bulkResultsCurrent ? probeBulk.results[i] : undefined;
@@ -1482,7 +1538,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     const ping=testingEntry===i||bulk?.status==='pending' ? tx('در حال تست…','Testing…')
       : entryDelay!==undefined ? `${entryDelay.toLocaleString(locale)} ms`
       : delays[i]===null||bulk?.status==='failure' ? tx('بی‌پاسخ','No response')
-      : bulk?.status==='cancelled' ? tx('تست نشد','Not tested')
+      : (bulk?.status==='cancelled'||bulk?.status==='unsupported') ? tx('تست نشد','Not tested')
       : undefined;
     const pingTone:LatencyTone|undefined=testingEntry===i||bulk?.status==='pending'||bulk?.status==='cancelled' ? 'muted'
       : entryDelay!==undefined ? latencyToneForMs(entryDelay)
@@ -1895,7 +1951,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                       const delayText = testingEntry === i || bulk?.status === 'pending' ? tx('در حال تست…','Testing…')
                         : entryDelay !== undefined ? entryDelay.toLocaleString(locale)+' ms'
                         : delays[i] === null || bulk?.status === 'failure' ? tx('بی‌پاسخ','No response')
-                        : bulk?.status === 'cancelled' ? tx('تست نشد','Not tested') : '';
+                        : (bulk?.status === 'cancelled'||bulk?.status === 'unsupported') ? tx('تست نشد','Not tested') : '';
                       const delayTone: LatencyTone | null = testingEntry === i || bulk?.status === 'pending' || bulk?.status === 'cancelled' ? 'muted'
                         : entryDelay !== undefined ? latencyToneForMs(entryDelay)
                         : delays[i] === null || bulk?.status === 'failure' ? 'bad' : null;

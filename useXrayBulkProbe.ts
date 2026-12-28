@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** index is the stable position in the full, unfiltered list. Null means not probeable. */
-export type XrayBulkProbeRow = Readonly<{ index: number; profile: string | null }>;
+export type XrayBulkProbeRow = Readonly<{
+  index: number; profile: string | null;
+  nativeProbe?: (cancelled: () => boolean) => Promise<number | null>;
+}>;
 export type XrayBulkProbeResult =
   | { status: 'pending' | 'failure' | 'unsupported' | 'cancelled' }
   | { status: 'success'; latencyMs: number };
@@ -59,47 +62,59 @@ export function useXrayBulkProbe(probe?: XrayBulkProbeFn | null) {
     const run: ProbeRun = { cancelled: false };
     active.current = run;
 
-    const pending: Array<{ index: number; profile: string }> = [];
+    const pending: XrayBulkProbeRow[] = [];
     let completed = 0;
     const results: Record<number, XrayBulkProbeResult> = {};
     let total = 0;
-    for (const { index, profile } of rows) {
+    for (const row of rows) {
+      const { index, profile, nativeProbe } = row;
       // Ignore duplicate or invalid keys instead of allowing ambiguous responses.
       if (!Number.isSafeInteger(index) || index < 0 || index in results) continue;
       total += 1;
-      if (!probe || !profile?.trim()) {
+      if ((!probe || !profile?.trim()) && !nativeProbe) {
         results[index] = { status: 'unsupported' };
         completed += 1;
       } else {
         results[index] = { status: 'pending' };
-        pending.push({ index, profile });
+        pending.push(row);
       }
     }
 
     setState({ results, progress: { completed, total }, running: pending.length > 0, cancelling: false });
 
     try {
-      if (!probe) return;
-      for (let offset = 0; offset < pending.length; offset += BATCH_SIZE) {
+      for (let offset = 0; offset < pending.length;) {
         if (!mounted.current || active.current !== run || run.cancelled) break;
-        const batch = pending.slice(offset, offset + BATCH_SIZE);
-        let delays: number[] | null = null;
-        try {
-          const values = await probe(batch.map(row => row.profile), options);
-          if (Array.isArray(values)) delays = values;
-        } catch {
-          // Native errors may expose config materials. Report failure only.
+        const row = pending[offset];
+        const update: Record<number, XrayBulkProbeResult> = {};
+        let count = 1;
+        if (row.nativeProbe) {
+          // Native Android VPN tests own the system VPN temporarily. They must
+          // finish and release it before the next test can begin.
+          try {
+            const ms = await row.nativeProbe(() => run.cancelled || !mounted.current || active.current !== run);
+            update[row.index] = ms === null ? { status: 'unsupported' } :
+              Number.isFinite(ms) && ms >= 0 ? { status: 'success', latencyMs: ms } : { status: 'failure' };
+          } catch { update[row.index] = { status: 'failure' }; }
+        } else {
+          const batch: XrayBulkProbeRow[] = [];
+          while (batch.length < BATCH_SIZE && offset + batch.length < pending.length &&
+            !pending[offset + batch.length].nativeProbe) batch.push(pending[offset + batch.length]);
+          count = batch.length;
+          let delays: number[] | null = null;
+          try {
+            const values = await probe?.(batch.map(item => item.profile!), options);
+            if (Array.isArray(values)) delays = values;
+          } catch { /* No configuration details leave the native bridge. */ }
+          batch.forEach((item, i) => {
+            const latencyMs = delays?.[i];
+            update[item.index] = typeof latencyMs === 'number' && Number.isFinite(latencyMs) && latencyMs >= 0
+              ? { status: 'success', latencyMs } : { status: 'failure' };
+          });
         }
         if (!mounted.current || active.current !== run || run.cancelled) break;
-
-        const update: Record<number, XrayBulkProbeResult> = {};
-        batch.forEach((row, i) => {
-          const latencyMs = delays?.[i];
-          update[row.index] = typeof latencyMs === 'number' && Number.isFinite(latencyMs) && latencyMs >= 0
-            ? { status: 'success', latencyMs }
-            : { status: 'failure' };
-        });
-        completed += batch.length;
+        offset += count;
+        completed += count;
         const progress = { completed, total };
         setState(current => ({ ...current, results: { ...current.results, ...update }, progress }));
       }

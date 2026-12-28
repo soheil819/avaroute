@@ -25,7 +25,6 @@ import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.Executors
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -61,14 +60,17 @@ abstract class AvaProxyCoreService:Service(){
     protected abstract fun nativeAvailable():Boolean
     protected abstract fun startNative(data:ByteArray,path:String,port:Int,user:String,password:String):Long
     protected abstract fun stopNative(id:Long)
-    private val worker=Executors.newSingleThreadExecutor()
+    private val worker=AvaCoreWorker()
     private val sessions=mutableSetOf<Long>()
     private val receiver=Messenger(Handler(Looper.getMainLooper()){ message->
         if(message.sendingUid!=applicationInfo.uid)return@Handler true
         val data=message.data
         val reply=message.replyTo
         val what=message.what
-        worker.execute{
+        fun respond(result:Long){
+            runCatching{reply?.send(Message.obtain().apply{this.data=Bundle().apply{putLong("result",result)}})}
+        }
+        if(!worker.submit {
             var result=-1L
             try{
                 if(what==1&&nativeAvailable()){
@@ -84,18 +86,31 @@ abstract class AvaProxyCoreService:Service(){
                     if(sessions.remove(id)){stopNative(id);result=0}
                 }
             }catch(_:Throwable){result=-1}
-            runCatching{reply?.send(Message.obtain().apply{this.data=Bundle().apply{putLong("result",result)}})}
+            respond(result)
+        }){
+            // A Messenger can deliver a queued request to an old, destroyed
+            // service instance. Do not crash its main thread or start a new
+            // native session after the final cleanup has been scheduled.
+            data.getByteArray("json")?.fill(0)
+            respond(-1L)
         }
         true
     })
-    override fun onBind(intent:Intent?):IBinder=receiver.binder
+    private fun clearSessions(){
+        sessions.toList().forEach{runCatching{stopNative(it)}}
+        sessions.clear()
+    }
+    override fun onBind(intent:Intent?):IBinder{
+        worker.bind()
+        return receiver.binder
+    }
     override fun onUnbind(intent:Intent?):Boolean{
-        worker.execute{sessions.toList().forEach{runCatching{stopNative(it)}};sessions.clear()}
+        worker.unbind(::clearSessions)
         return false
     }
     override fun onDestroy(){
-        worker.execute{sessions.toList().forEach{runCatching{stopNative(it)}};sessions.clear()}
-        worker.shutdown();super.onDestroy()
+        worker.destroy(::clearSessions)
+        super.onDestroy()
     }
 }
 

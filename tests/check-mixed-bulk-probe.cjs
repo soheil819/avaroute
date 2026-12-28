@@ -1,0 +1,11 @@
+const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
+let state; const react={useState(initial){state=initial;return [state,update=>state=typeof update==='function'?update(state):update]},useRef:v=>({current:v}),useEffect:f=>f(),useCallback:f=>f};
+const exp={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('useXrayBulkProbe.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:exp,require:n=>n==='react'?react:undefined});
+(async()=>{
+ let calls=[];let nativeActive=false;
+ const hook=exp.useXrayBulkProbe(async profiles=>{assert.equal(nativeActive,false); calls.push(profiles.join(','));return profiles.map((_,i)=>10+i)});
+ const native=(label,result)=>async()=>{assert.equal(nativeActive,false);nativeActive=true;calls.push(label);await Promise.resolve();nativeActive=false;return result};
+ const plan=[{index:0,profile:'a'},{index:1,profile:'b'},{index:2,profile:null,nativeProbe:native('wg',22)},{index:3,profile:null},{index:4,profile:'c'},{index:5,profile:null,nativeProbe:native('ovpn',null)},{index:6,profile:'d'},{index:7,profile:null,nativeProbe:native('last',25)}];
+ await hook.start(plan,'{}'); assert.deepEqual(calls,['a,b','wg','c','ovpn','d','last']); assert.equal(state.progress.total,8);assert.equal(state.progress.completed,8);assert.equal(state.results[2].status,'success');assert.equal(state.results[3].status,'unsupported');assert.equal(state.results[5].status,'unsupported');assert.equal(state.results[7].latencyMs,25);assert.equal(state.running,false);
+ let release;let cleanup=false;const cancelHook=exp.useXrayBulkProbe(async()=>[12]);const running=cancelHook.start([{index:0,profile:null,nativeProbe:async cancelled=>{await new Promise(r=>release=r);assert.equal(cancelled(),true);cleanup=true;return 12}},{index:1,profile:'never'}],'{}');cancelHook.cancel();assert.equal(state.cancelling,true);release();await running;assert.equal(cleanup,true);assert.equal(state.results[1].status,'cancelled');assert.equal(state.running,false);console.log('Mixed-core bulk test reaches last row, reports unsupported, and waits for cancelled native cleanup.');
+})().catch(err=>{console.error(err);process.exit(1)});
