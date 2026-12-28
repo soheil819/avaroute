@@ -34,7 +34,7 @@ assert(bridge.includes('service.protect(pfd.fd)') && bridge.includes('network.bi
 assert(bridge.includes('require(resolvers.isNotEmpty())'))
 assert(vpn.includes('AvaSingBridge.openDns(this,dns)'))
 assert(vpn.includes('AvaSingBridge.openDns(this,dnsCarrier)'))
-assert(vpn.includes('dnsCarrier?.kind?.let { it != "cottendns" } == true'))
+assert(vpn.includes('it.config.optJSONObject("options")?.optString("TUNNEL_MODE") == "cottenmax"'))
 assert(jni.includes('context.WithCancel') && jni.includes('s.cancel()') && jni.includes('s.closer.Close()'))
 assert(jni.includes('strings.HasPrefix(protectPath, "@ava-sb-")'))
 assert(build.includes('engine.StartWithRuntime') && build.includes('go build -mod=readonly -buildmode=c-shared'))
