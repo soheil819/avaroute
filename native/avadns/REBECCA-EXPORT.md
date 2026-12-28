@@ -58,3 +58,13 @@ Tests cover standalone/canonical parsing and a synthetic actual HTTPS Rebecca
 feed, including supplementary DNS rows in a same-sized negotiated feed.
 The current production rb test subscription has not supplied real profiles
 for these six families, so live backend compatibility remains unverified.
+
+The live backend now also exports readable
+`cottendns://<tunnel-domain>:53?key=<shared-key>&mode=SOCKS5&tunnel_mode=cottenmax`.
+For Max, omit the legacy encryption number; the shared key authenticates
+the upstream Max protocol, and the optional server public key is independent.
+The domain may have only an authoritative SOA and no A record. Port 53 is the
+DNS tunnel service port, not proof that the domain resolves as a proxy
+endpoint. When an explicit authoritative resolver is required, provide its
+numeric address separately in the canonical `resolvers` field. Max is distinct
+from legacy and never automatically downgrades.

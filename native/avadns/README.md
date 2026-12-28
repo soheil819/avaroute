@@ -55,3 +55,26 @@ closed; no silent direct path or weakened TLS/key checks.
 
 APK SHA-256:
 `823ed4587894197705147cf8ba03d79d20e412bedf1d5c127f53fd3651112643`
+
+## CottenMax live Rebecca sample (2026-12-29)
+
+The rb subscription subsequently exported the readable
+`cottendns://<tunnel-domain>:53?key=<shared-key>&mode=SOCKS5&tunnel_mode=cottenmax`
+form. CottenMax is distinct from legacy CottenDNS: it uses the upstream Max
+authenticated wire mode, accepts the existing shared key (not an invented
+legacy cipher selection), supports TCP egress and rejects generic UDP.
+Profile parsing keeps the tunnel domain separate from resolver IPs and
+retains no implicit public resolver. The actual rb node's UDP listener,
+wire mode and matching shared key were independently verified without
+printing credentials. With its verified authoritative resolver explicitly
+selected, the actual upstream client passed Google and Cloudflare HTTPS
+204 from the Mac's existing network. Recursive phone resolver and live
+Android payload tests are separate.
+
+CottenDNS worker marker was advanced to `avadns/cottendns/2` and all four
+Go ABI builds were regenerated. ARM64 updated lab APK was signed and
+installed; all five isolated JNI workers loaded, SlipStream executable
+ready, and production parser on the physical phone imported 29 live rb
+rows, including one selectable CottenDNS/CottenMax row. The main app
+was not changed. Updated lab APK SHA-256:
+`ce9dd5e86d8daf38f523901ad3b7b6d1143ad0abc602f33d77ee29301ceb0672`.
