@@ -1565,8 +1565,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             ? tx('فقط پروکسی تلگرام.','Telegram proxy only.')
           : row.kind==='PPTP'
             ? tx('در اندروید پشتیبانی نمی‌شود.','Not supported on Android.')
+          : row.kind==='NAIVE'
+            ? tx('نیازمند هستهٔ Cronet و نام کاربری بدون : است.','Requires a Cronet-enabled build and a username without a colon.')
           : extendedSubscriptionKind(row.kind)
-            ? ['WSS','STUNNEL+TLS','SOFTETHER','NAIVE'].includes(row.kind)
+            ? ['WSS','STUNNEL+TLS','SOFTETHER'].includes(row.kind)
               ? tx('هسته یا تنظیمات لازم هنوز در دسترس نیست.','Required engine or settings unavailable.')
               : tx('اطلاعات اتصال ناقص یا ناسازگار است.','Incomplete or incompatible connection settings.')
             : tx('این مورد پروفایل قابل اتصال نیست.','This item is not a connectable profile.'),
@@ -1960,6 +1962,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                       const unavailableReason = smartDns ? tx('فقط DNS؛ تغییر IP عمومی ندارد','DNS only; public IP unchanged') : telegramLink ? tx('فقط پروکسی تلگرام','Telegram proxy only') : !selectable ? (
                         imported ? (!hasNativeArgs ? tx('اطلاعات اتصال این پروفایل کامل نیست.','This profile is missing required connection settings.') :
                           canUseImported ? '' : tx('موتور اتصال روی این دستگاه در دسترس نیست.','The connection engine is unavailable on this device.')) :
+                        row.kind==='NAIVE' ? tx('نیازمند هستهٔ Cronet و نام کاربری بدون : است.','Requires a Cronet-enabled build and a username without a colon.') :
                         tx('در این نسخه پشتیبانی نمی‌شود یا تنظیمات کافی ندارد.','Not supported or missing required settings.')
                       ) : '';
                       const protocolTitle = subscriptionProtocolLabel(row.kind);

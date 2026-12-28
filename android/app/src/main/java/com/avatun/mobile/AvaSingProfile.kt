@@ -136,7 +136,9 @@ internal object AvaSingProfile {
             require(':' in info)
             val username=secret(decode(info.substringBefore(':').replace("+","%2B")))
             val password=secret(decode(info.substringAfter(':').replace("+","%2B")))
-            require(username.length<=256 && username.none(Char::isWhitespace))
+            // HTTP Basic separates the username and password at the first colon;
+            // a percent-encoded colon is still a colon after URI decoding.
+            require(username.length<=256 && ':' !in username && username.none(Char::isWhitespace))
             val tls=JSONObject().put("enabled",true).put("server_name",sni).put("insecure",false)
             // Official Naive HTTPS/QUIC selects its own ALPN; sing-box rejects custom ALPN.
             val outbound=JSONObject().put("type","naive").put("tag","proxy").put("server",host)
