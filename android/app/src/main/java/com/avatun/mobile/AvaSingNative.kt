@@ -223,7 +223,7 @@ internal class AvaSingBridge private constructor(
                     val spec = explicit.getString(i)
                     if (!spec.startsWith("https://") && !spec.startsWith("tls://")) continue
                     require(profile.kind == "dnstt" || profile.kind == "vaydns")
-                    val host = java.net.URI(spec).host?.removePrefix("[")?.removeSuffix("]")
+                    val host = DnsCarrierProfile.encryptedResolverHost(spec)
                         ?: error("invalid encrypted resolver")
                     // The pinned native engine retains the URI authority for
                     // TLS certificate verification; only its dial address is
