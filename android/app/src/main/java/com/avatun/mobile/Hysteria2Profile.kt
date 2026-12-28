@@ -108,6 +108,11 @@ internal object Hysteria2Profile {
     fun checkTransport(settings: JSONObject, stream: JSONObject) {
         keys(settings, "version", "address", "port")
         require(settings.getInt("version") == 2 && host.matches(settings.getString("address")))
+        // A server-side loopback/unspecified address leaked in the panel's
+        // JSON export is not a usable remote endpoint on Android.
+        val peer = address(settings.getString("address"))
+        require(!peer.equals("localhost", true) && !peer.endsWith(".localhost", true) &&
+            !peer.startsWith("127.") && peer !in setOf("0.0.0.0", "::", "::1"))
         require(settings.getInt("port") in 1..65535)
         keys(stream, "network", "security", "tlsSettings", "hysteriaSettings", "finalmask")
         require(stream.getString("network") == "hysteria" && stream.getString("security") == "tls")
