@@ -5,6 +5,23 @@ apply plugin: "com.facebook.react"
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 // Opt in only for GitHub direct-distribution, not Google Play.
 def avaDirectUpdates = findProperty('avaDirectUpdates') == 'true'
+// Cronet is an optional native build, not a feature flag that can fabricate
+// engine support. Refuse an enabled build if any packaged ABI lacks its
+// Cronet-tagged JNI version marker.
+def avaNaive = findProperty('avaNaive') == 'true'
+if (avaNaive) {
+    def allAbis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
+    def abis = findProperty('avaSplitAbis') == 'true' ? allAbis :
+        (findProperty('reactNativeArchitectures') ?: allAbis.join(',')).split(',').collect { it.trim() }
+    def marker = 'avasing/1.14.11-mieru/3.41.0-trusttunnel/0.3.3-sq-sudoku/1.19.36-wstunnel/11.1.0-naive'
+    abis.each { abi ->
+        if (!allAbis.contains(abi)) throw new GradleException("Invalid AvaSing ABI: ${abi}")
+        def nativeCore = file("src/main/jniLibs/${abi}/libavasing.so")
+        if (!nativeCore.isFile() || !new String(nativeCore.bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker)) {
+            throw new GradleException("AvaNaive requires a matching Cronet-enabled AvaSing library for ${abi}; build it with scripts/build-avasing.sh.")
+        }
+    }
+}
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -105,7 +122,7 @@ android {
         versionName (findProperty('avaLab') == 'true' ? "2.1.1-protocol-lab" : "2.1.1")
         manifestPlaceholders.avaAppLabel = findProperty('avaLab') == 'true' ? "AvaRoute Lab" : "@string/app_name"
 
-        buildConfigField "boolean", "AVA_NAIVE", (findProperty('avaNaive') == 'true').toString()
+        buildConfigField "boolean", "AVA_NAIVE", avaNaive.toString()
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
     if (avaDirectUpdates) {
