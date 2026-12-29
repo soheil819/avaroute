@@ -161,7 +161,8 @@ internal class XrayLibraryStore(context: Context) {
         return if(entry?.optString("sourceHash")==selectionDigest(record.source))entry.optJSONObject("profiles")?:JSONObject() else JSONObject()
     }
     private fun applyDnsOverrides(record:Record,rows:JSONArray):JSONArray {
-        val overrides=dnsPrefs(record,readDnsOverrides())
+        val root=readDnsOverrides()
+        val overrides=dnsPrefs(record,root)
         val profiles=(0 until rows.length()).map{i->
             val row=rows.getJSONObject(i)
             val p=row.optString("profile").takeIf{it.isNotBlank()}?.let { DnsCarrierProfile.parse(it) }
@@ -169,19 +170,34 @@ internal class XrayLibraryStore(context: Context) {
             Triple(row,p,key)
         }
         val count=profiles.mapNotNull{it.third}.groupingBy{it}.eachCount()
-        return JSONArray().apply{profiles.forEach{(original,p,key)->
+        val legacyCount=profiles.mapNotNull{it.second?.let(DnsCarrierProfile::legacyResolverIdentity)}.groupingBy{it}.eachCount()
+        var migrated=false
+        val result=JSONArray().apply{profiles.forEach{(original,p,key)->
             val row=JSONObject(original.toString())
             if(p!=null&&key!=null&&count[key]==1){
                 row.put("dnsResolverKey",key)
-                overrides.optJSONObject(key)?.let{pref->
-                    // The new provider's key/domain/transport data remains
-                    // authoritative, except the user's independent resolver choice.
-                    val updated=DnsCarrierProfile.withResolverPreference(p,pref)
-                    row.put("profile",updated.canonicalLink())
+                val oldKey=DnsCarrierProfile.legacyResolverIdentity(p)
+                var pref=overrides.optJSONObject(key)
+                if(pref==null&&oldKey!=key&&legacyCount[oldKey]==1){
+                    overrides.optJSONObject(oldKey)?.let{previous->
+                        // Upgrade readable legacy link preferences to the
+                        // WhiteDNS stable provider ID without losing choices.
+                        pref=JSONObject(previous.toString());overrides.put(key,pref);migrated=true
+                    }
                 }
+                val effective=JSONObject().put("resolvers",p.resolverDefaults?:p.config.getJSONArray("resolvers"))
+                pref?.optJSONArray("resolvers")?.takeIf{it.length()>0}?.let{effective.put("resolvers",it)}
+                pref?.optString("transport")?.takeIf{it.isNotBlank()}?.let{effective.put("transport",it)}
+                val updated=DnsCarrierProfile.withResolverPreference(p,effective)
+                row.put("profile",updated.canonicalLink())
             }else row.remove("dnsResolverKey")
             put(row)
         }}
+        if(migrated){
+            root.put(record.entry.id,JSONObject().put("sourceHash",selectionDigest(record.source)).put("profiles",overrides))
+            writeSelection(root,dnsResolverFile,DNS_RESOLVER_MAGIC)
+        }
+        return result
     }
     fun subscriptionDnsOverrides(id:String,expectedSource:String,rowsJson:String):JSONArray = synchronized(lock) {
         checkedId(id)
@@ -190,7 +206,7 @@ internal class XrayLibraryStore(context: Context) {
         applyDnsOverrides(record,rows).also(::validateCachedSubscriptionRows)
     }
     fun rememberDnsEditedSelection(id:String,expectedSource:String,rowsJson:String,selected:Int,usage:String?,
-        index:Int,originalProfile:String,editedProfile:String,forceOverride:Boolean):Boolean=synchronized(lock){
+        index:Int,originalProfile:String,editedProfile:String,resolverEdited:Boolean,transportEdited:Boolean):Boolean=synchronized(lock){
         val record=read().firstOrNull{it.entry.id==id&&it.entry.kind=="subscription"&&it.source==expectedSource}?:return@synchronized false
         val before=requireNotNull(DnsCarrierProfile.parse(originalProfile))
         val after=requireNotNull(DnsCarrierProfile.parse(editedProfile))
@@ -209,16 +225,28 @@ internal class XrayLibraryStore(context: Context) {
         val previousRoot=readDnsOverrides()
         val root=JSONObject(previousRoot.toString())
         val prefs=dnsPrefs(record,root)
-        // Save only the resolver setting, never other local changes to a subscription.
-        val changed=forceOverride||oldPref.toString()!=newPref.toString()
+        val preference=JSONObject(prefs.optJSONObject(key)?.toString()?:"{}")
+        val changedResolver=resolverEdited||oldPref.getJSONArray("resolvers").toString()!=newPref.getJSONArray("resolvers").toString()
+        val changedTransport=transportEdited||oldPref.optString("transport")!=newPref.optString("transport")
+        val changed=changedResolver||changedTransport
         if(changed){
-            prefs.put(key,newPref)
+            if(changedResolver){
+                val values=newPref.getJSONArray("resolvers")
+                if(values.length()==0)preference.remove("resolvers") else preference.put("resolvers",values)
+            }
+            if(changedTransport){
+                val transport=newPref.optString("transport")
+                if(transport.isBlank())preference.remove("transport") else preference.put("transport",transport)
+            }
+            if(preference.length()==0)prefs.remove(key) else prefs.put(key,preference)
+            // Remove legacy alias to make clearing effective after migration.
+            if(key!=DnsCarrierProfile.legacyResolverIdentity(before))prefs.remove(DnsCarrierProfile.legacyResolverIdentity(before))
             root.put(id,JSONObject().put("sourceHash",selectionDigest(record.source)).put("profiles",prefs))
             writeSelection(root,dnsResolverFile,DNS_RESOLVER_MAGIC)
         }
         row.put("dnsResolverKey",key)
         try{
-            if(!rememberEditedSelection(id,expectedSource,rows.toString(),selected,usage))throw IllegalStateException()
+            if(!rememberEditedSelection(id,expectedSource,applyDnsOverrides(record,rows).toString(),selected,usage))throw IllegalStateException()
             true
         }catch(e:Exception){
             if(changed)runCatching{writeSelection(previousRoot,dnsResolverFile,DNS_RESOLVER_MAGIC)}

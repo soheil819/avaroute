@@ -99,6 +99,34 @@ fun main(args:Array<String>) {
         val profile=parse(link);check(profile.displayKind==expected[i])
         check(parse(profile.canonicalLink()).config.toString()==profile.config.toString())
     }
+    fun nestedWhite(kind:String, server:JSONObject, name:String, extra:JSONObject=JSONObject()):JSONObject=
+        JSONObject().put("schema","whitedns.profile").put("version",1).put("profile",
+            extra.put("id","Fixture:$kind").put("name",name).put("server",server).apply{if(kind!="soar")put("engine",kind)})
+    val cottenWhite=nestedWhite("cottendns",JSONObject().put("domain","c.example.test").put("encryption_key","fixture-key").put("encryption_method",3),"CottenMax-IR",
+        JSONObject().put("resolvers",JSONArray(listOf("192.0.2.53:53"))))
+    val masterWhite=nestedWhite("masterdns",JSONObject().put("domain","m.example.test").put("encryption_key","fixture-key").put("encryption_method",1),"MasterDnsVPN-IR")
+    val soarWhite=nestedWhite("soar",JSONObject().put("domain","account.s.example.test").put("public_key",soarKey),"Soar-IR",
+        JSONObject().put("resolvers",JSONArray(listOf("192.0.2.53"))).put("soarSettings",JSONObject().put("transport","auto").put("discovery",true)
+            .put("discoveryWant",2).put("discoveryConcurrency",2).put("discoveryPaceMs",1000).put("country","IR").put("safeQName",101).put("maxQName",253)
+            .put("maxAnswer",1232).put("holdMs",500).put("maxInflight",128).put("maxPathWindow",32).put("maxStreams",128)
+            .put("streamWindowKiB",256).put("sendBufferKiB",64).put("sessionIdleSeconds",90).put("dialTimeoutSeconds",90)))
+    val whiteLinks=listOf(share(cottenWhite,"cottendns"),share(masterWhite,"masterdns"),share(soarWhite,"soar"))
+    val whiteRows=XraySubscription.parse(whiteLinks.joinToString("\n"))
+    check(whiteRows.size==3&&whiteRows.all{it.profile!=null})
+    check(XraySubscription.parse(Base64.getEncoder().encodeToString(whiteLinks.joinToString("\n").toByteArray())).size==3)
+    check(parse(whiteLinks[0]).config.getJSONObject("options").getString("TUNNEL_MODE")=="cottenmax")
+    check(parse(whiteLinks[1]).config.getInt("encryption")==1)
+    check(!parse(whiteLinks[1]).config.getJSONObject("options").getBoolean("MICRO_BURST_TEST_ENABLED"))
+    check(parse(whiteLinks[1]).config.getJSONArray("resolvers").length()==0)
+    check(parse(whiteLinks[2]).config.getJSONObject("soar").getBoolean("discovery"))
+    check(parse(whiteLinks[2]).config.getJSONObject("soar").getString("country")=="IR")
+    check(DnsCarrierProfile.parseJson(soarWhite)?.kind=="soar")
+    check(DnsCarrierProfile.parseJson(masterWhite)?.kind=="masterdns")
+    val contradict=JSONObject(masterWhite.toString());contradict.getJSONObject("profile").put("engine","cottendns")
+    check(DnsCarrierProfile.parse(share(contradict,"masterdns"))==null)
+    val explicitLegacy=JSONObject(cottenWhite.toString());explicitLegacy.getJSONObject("profile").getJSONObject("server").put("tunnel_mode","legacy")
+    check(parse(share(explicitLegacy,"cottendns")).config.optJSONObject("options")?.optString("TUNNEL_MODE")!="cottenmax")
+    whiteLinks.forEach{val p=parse(it);check(parse(p.canonicalLink()).config.toString()==p.config.toString())}
     val encrypted=share(envelope("vaydns","pubkey" to key).put("resolvers",JSONArray(listOf(
         "https://resolver.example.test/dns-query","tls://resolver.example.test:853","192.0.2.53:53"))))
     val encryptedProfile=parse(encrypted)
@@ -167,7 +195,7 @@ fun main(args:Array<String>) {
         share(envelope("slipstream","cert" to "MIIBkTCB")),
         share(envelope("dnstt","pubkey" to key).put("resolvers",JSONArray(listOf("resolver.example.test")))),
         share(envelope("dnstt","pubkey" to key).put("resolvers",JSONArray(listOf("8.8.8.8:65536")))),
-        share(envelope("soar","pubkey" to soarKey,"soar" to JSONObject().put("discovery",true))),
+        share(envelope("soar","pubkey" to soarKey,"soar" to JSONObject().put("discovery",true).put("discoveryWant",999))),
         share(envelope("cottendns","mkey" to "fixture","encryption" to 5,"options" to JSONObject().put("LISTEN_ADDRESS","0.0.0.0")))
     )) check(DnsCarrierProfile.parse(bad)==null)
     check(listOf("127.0.0.1","0.0.0.0","999.1.1.1","::1","ff00::1","https://dns.example.test","host.local").all { DnsCarrierProfile.resolver(it)==null })

@@ -28,7 +28,7 @@ internal object DnsCarrierProfile {
     private val hex64 = Regex("[0-9a-fA-F]{64}")
     private val label = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
     private val recordTypes = setOf("txt","cname","a","aaaa","mx","ns","srv")
-    private val masterOptions = setOf("BASE_ENCODE_DATA", "UPLOAD_COMPRESSION_TYPE", "DOWNLOAD_COMPRESSION_TYPE","RESOLVER_BALANCING_STRATEGY")
+    private val masterOptions = setOf("BASE_ENCODE_DATA", "UPLOAD_COMPRESSION_TYPE", "DOWNLOAD_COMPRESSION_TYPE","RESOLVER_BALANCING_STRATEGY","MICRO_BURST_TEST_ENABLED","RESOLVER_TRANSPORT")
     private val cottenBooleans = setOf("LEGACY_SESSION_ID","FAST_CONNECT","ADAPTIVE_DUPLICATION","DNS_EDNS_COOKIE","MTU_ADAPTIVE_GROUPING")
     private val cottenStrings = mapOf("STARTUP_MODE" to setOf("resolvers"),"CONFIG_PRESET" to setOf("default","speed","survival","tcp-survival"),
         "TUNNEL_MODE" to setOf("legacy","cottenmax"),"RESOLVER_IP_MODE" to setOf("auto","dual","ipv4","ipv6"),
@@ -45,9 +45,10 @@ internal object DnsCarrierProfile {
     private val soarRanges = mapOf("safeQName" to 0..253,"maxQName" to 0..253,
         "maxAnswer" to 512..1232,"holdMs" to 1..1500,"maxInflight" to 1..1024,
         "maxPathWindow" to 1..256,"maxStreams" to 1..256,"streamWindowKiB" to 1..1024,
+        "discoveryWant" to 1..16,"discoveryConcurrency" to 1..16,"discoveryPaceMs" to 1..60000,
         "sendBufferKiB" to 1..512,"sessionIdleSeconds" to 1..110,"dialTimeoutSeconds" to 1..120)
 
-    data class Profile(val kind: String, val title: String, val domain: String, val config: JSONObject) {
+    data class Profile(val kind: String, val title: String, val domain: String, val config: JSONObject, val providerId:String?=null, val resolverDefaults:JSONArray?=null) {
         val displayKind: String get() = titles.getValue(kind)
         /** Encode a normalized dnst-url-spec JSON envelope; this also retains
          * explicit resolver address lines when joining a pasted profile. */
@@ -56,6 +57,8 @@ internal object DnsCarrierProfile {
             val root = JSONObject().put("tag",title).put("transport",transport)
                 .put("resolvers",config.getJSONArray("resolvers"))
             config.optJSONObject("backend")?.let { root.put("backend",it) }
+            providerId?.let{root.put("id",it)}
+            resolverDefaults?.let{root.put("resolverDefaults",it)}
             val encoded = "dnst://" + Base64.getUrlEncoder().withoutPadding().encodeToString(root.toString().toByteArray())
             require(encoded.length <= MAX)
             return encoded
@@ -64,26 +67,47 @@ internal object DnsCarrierProfile {
 
     /** Local preference uses stable provider identity, not credentials or
      * the resolver itself; key rotations and row reorder do not lose it. */
-    fun resolverIdentity(profile:Profile):String {
-        val raw=JSONArray(listOf(profile.kind,profile.domain,profile.title)).toString().toByteArray(Charsets.UTF_8)
+    private fun identity(values:List<String>):String {
+        val raw=JSONArray(values).toString().toByteArray(Charsets.UTF_8)
         return java.security.MessageDigest.getInstance("SHA-256").digest(raw).joinToString(""){"%02x".format(it.toInt() and 255)}
     }
+    fun legacyResolverIdentity(profile:Profile):String=identity(listOf(profile.kind,profile.domain,profile.title))
+    fun resolverIdentity(profile:Profile):String=profile.providerId?.let{identity(listOf(profile.kind,it))}?:legacyResolverIdentity(profile)
     fun resolverPreference(profile:Profile):JSONObject =
         JSONObject().put("resolvers",profile.config.getJSONArray("resolvers")).apply{
-            if(profile.kind=="cottendns")profile.config.optJSONObject("options")?.optString("RESOLVER_TRANSPORT")?.takeIf{it.isNotBlank()}?.let{put("transport",it)}
+            val transport=when(profile.kind){
+                "cottendns","masterdns","stormdns"->profile.config.optJSONObject("options")?.optString("RESOLVER_TRANSPORT")
+                "soar"->profile.config.optJSONObject("soar")?.optString("transport")
+                else->null
+            }
+            transport?.takeIf{it.isNotBlank()}?.let{put("transport",it)}
         }
     fun withResolverPreference(profile:Profile,pref:JSONObject):Profile {
         only(pref,setOf("resolvers","transport"))
-        val cfg=JSONObject(profile.config.toString()).put("resolvers",pref.getJSONArray("resolvers"))
+        val cfg=JSONObject(profile.config.toString())
+        if(pref.has("resolvers"))cfg.put("resolvers",pref.getJSONArray("resolvers"))
         if(pref.has("transport")){
-            require(profile.kind=="cottendns")
-            val value=pref.getString("transport");require(value in setOf("auto","udp","tcp"))
-            val opts=cfg.optJSONObject("options")?:JSONObject()
-            opts.put("RESOLVER_TRANSPORT",value);cfg.put("options",opts)
+            val value=pref.getString("transport")
+            when(profile.kind){
+                "cottendns","masterdns","stormdns"->{
+                    require(value in if(profile.kind=="cottendns")setOf("auto","udp","tcp") else setOf("udp","tcp"))
+                    val opts=cfg.optJSONObject("options")?:JSONObject()
+                    opts.put("RESOLVER_TRANSPORT",value);cfg.put("options",opts)
+                }
+                "soar"->{
+                    require(value in setOf("auto","udp","tcp","on","only","off"))
+                    val opts=cfg.optJSONObject("soar")?:JSONObject()
+                    opts.put("transport",value);cfg.put("soar",opts)
+                }
+                else->error("unsupported resolver transport")
+            }
         }
-        // Round-trip through the normal importer. Every resolver must be valid
-        // for its specific engine; no arbitrary fallback or credential changes.
-        return requireNotNull(parse(Profile(profile.kind,profile.title,profile.domain,cfg).canonicalLink()))
+        // Keep the original provider metadata independent of local overrides.
+        return requireNotNull(parse(profile.copy(config=cfg).canonicalLink()))
+    }
+    fun restoreDefaultResolvers(profile:Profile):Profile {
+        val defaults=profile.resolverDefaults?:return profile
+        return withResolverPreference(profile,JSONObject().put("resolvers",defaults))
     }
 
     fun available(kind: String): Boolean = kind in titles && AvaDnsSupport.available(kind)
@@ -318,7 +342,7 @@ internal object DnsCarrierProfile {
         return checkedCottenOptions(result)
     }
 
-    private fun normalize(obj: JSONObject, name: String, hints: List<String>): Profile {
+    private fun normalize(obj: JSONObject, name: String, hints: List<String>, providerId:String?=null, resolverDefaults:JSONArray?=null): Profile {
         val kind = parseKind(string(obj,"type"))
         val keyed = kind in setOf("masterdns","stormdns","cottendns","soar")
         val specific = when(kind) {
@@ -375,7 +399,7 @@ internal object DnsCarrierProfile {
                 // Do not fabricate an encryption number for a Max share.
                 out.put("mkey",key)
                 if (!cottenMax || obj.has("encryption")) {
-                    val method=integer(obj,"encryption");require(method in 3..5) // authenticated legacy AES-GCM only
+                    val method=integer(obj,"encryption");require(method in 3..5 || method==1 && !cottenMax) // explicit legacy XOR compatibility; no implicit downgrade
                     out.put("encryption",method)
                 }
                 if (o!=null) {
@@ -391,7 +415,11 @@ internal object DnsCarrierProfile {
                     else {
                         only(o,masterOptions)
                         val checked=JSONObject()
-                        for (k in keys(o)) checked.put(k,if(k=="BASE_ENCODE_DATA")bool(o,k) else integer(o,k).also { require(it in if(k=="RESOLVER_BALANCING_STRATEGY")0..9 else 0..3) })
+                        for (k in keys(o)) checked.put(k,when(k){
+                            "BASE_ENCODE_DATA","MICRO_BURST_TEST_ENABLED" -> bool(o,k)
+                            "RESOLVER_TRANSPORT" -> string(o,k).also{require(it in setOf("udp","tcp"))}
+                            else -> integer(o,k).also { require(it in if(k=="RESOLVER_BALANCING_STRATEGY")0..9 else 0..3) }
+                        })
                         out.put("options",checked)
                     }
                 }
@@ -404,8 +432,8 @@ internal object DnsCarrierProfile {
                 if(obj.has("soar")) {
                     val s=obj.getJSONObject("soar");only(s,soarRanges.keys + setOf("transport","discovery","country"))
                     val settings=JSONObject()
-                    if(s.has("discovery"))require(!bool(s,"discovery"))
-                    require(string(s,"country").isBlank())
+                    if(s.has("discovery"))settings.put("discovery",bool(s,"discovery"))
+                    if(s.has("country"))settings.put("country",string(s,"country").also{require(it.isEmpty()||it.matches(Regex("[A-Za-z]{2}")))}.uppercase(Locale.ROOT))
                     if(s.has("transport"))settings.put("transport",string(s,"transport").also { require(it in setOf("auto","on","only","off","tcp","udp")) })
                     for((k,r) in soarRanges) if(s.has(k))settings.put(k,integer(s,k).also { require(it==0 || it in r) })
                     out.put("soar",settings)
@@ -414,16 +442,19 @@ internal object DnsCarrierProfile {
         }
         val title = safe(name,256).trim().take(100).takeUnless { it.isBlank() || secrets.any { key->key.isNotEmpty() && it.contains(key) } }
             ?: titles.getValue(kind)
-        return Profile(kind,title,d,out)
+        val stableId=providerId?.takeIf{it.isNotBlank()}?.let{safe(it,256).also{v->require(secrets.none{k->k.isNotEmpty()&&v.contains(k)})}}
+        val defaults=resolverDefaults?.let{resolvers(JSONObject().put("resolvers",it),emptyList(),kind)}
+            ?:out.getJSONArray("resolvers")
+        return Profile(kind,title,d,out,stableId,defaults)
     }
 
     private fun envelope(root: JSONObject, fragment: String, hints: List<String>): Profile {
-        only(root,setOf("tag","transport","backend","resolvers"))
+        only(root,setOf("tag","transport","backend","resolvers","id","resolverDefaults"))
         val transport=JSONObject(root.getJSONObject("transport").toString())
         require(!transport.has("backend") && !transport.has("resolvers") && !transport.has("tag") && !transport.has("name"))
         if(root.has("backend"))transport.put("backend",root.getJSONObject("backend"))
         if(root.has("resolvers"))transport.put("resolvers",root.getJSONArray("resolvers"))
-        return normalize(transport,string(root,"tag").ifBlank { fragment },hints)
+        return normalize(transport,string(root,"tag").ifBlank { fragment },hints,string(root,"id").takeIf{it.isNotBlank()},if(root.has("resolverDefaults"))root.getJSONArray("resolverDefaults") else null)
     }
 
     private fun readableDnst(link: String, hints: List<String>): Profile {
@@ -492,15 +523,19 @@ internal object DnsCarrierProfile {
 
     private fun whiteDns(root: JSONObject, scheme: String, hints: List<String>): Profile {
         require(string(root,"schema")=="whitedns.profile" && integer(root,"version")==1)
-        val importType=string(root,"import_type").lowercase()
-        val kind=parseKind(scheme.ifBlank { importType })
-        require(kind in setOf("masterdns","stormdns","cottendns","soar"))
-        require(importType.isBlank() || importType == kind || setOf(importType,kind)==setOf("masterdns","stormdns"))
         val p=root.getJSONObject("profile");val server=p.getJSONObject("server")
+        val importType=string(root,"import_type").lowercase(Locale.ROOT)
+        val engine=string(p,"engine").lowercase(Locale.ROOT)
+        val inferred=if(server.has("public_key")&&p.has("soarSettings")&&!server.has("encryption_key"))"soar" else ""
+        val kind=parseKind(scheme.ifBlank{importType.ifBlank{engine.ifBlank{inferred}}})
+        require(kind in setOf("masterdns","stormdns","cottendns","soar"))
+        fun matches(value:String)=value.isBlank()||value==kind||setOf(value,kind)==setOf("masterdns","stormdns")
+        require(matches(importType)&&matches(engine))
         val domains=if(server.has("domains")) {
             val a=server.getJSONArray("domains");require(a.length() in 1..16)
             (0 until a.length()).map { a.get(it) as? String ?: error("domain") }.joinToString(",")
         } else string(server,"domain")
+        val name=string(p,"name")
         val obj=JSONObject().put("type",kind).put("domain",domains)
         if(p.has("resolvers"))obj.put("resolvers",p.getJSONArray("resolvers"))
         if(kind=="soar") {
@@ -508,12 +543,39 @@ internal object DnsCarrierProfile {
             if(p.has("soarSettings"))obj.put("soar",p.getJSONObject("soarSettings"))
         } else {
             val key=string(server,"encryption_key").ifBlank { string(server,"encryptionKey") }
-            val mode=when {server.has("encryption_method")->integer(server,"encryption_method")
+            val method=when {server.has("encryption_method")->integer(server,"encryption_method")
                 server.has("encryptionMethod")->integer(server,"encryptionMethod");else->error("encryption")}
-            obj.put("mkey",key).put("encryption",mode)
-            if(kind=="cottendns" && p.has("cottenSettings"))obj.put("options",cottenSettings(p.getJSONObject("cottenSettings")))
+            obj.put("mkey",key).put("encryption",method)
+            if(kind=="cottendns") {
+                val settings=p.optJSONObject("cottenSettings")
+                val explicit=string(server,"tunnel_mode").ifBlank{
+                    settings?.let{string(it,"tunnelMode").ifBlank{string(it,"TUNNEL_MODE")}}.orEmpty()
+                }
+                // Compatibility for Rebecca's current documented CottenMax
+                // WhiteDNS export, which labels Max but has no mode field.
+                // An explicit wire mode always wins; no connection-time fallback.
+                val max=explicit=="cottenmax"||explicit.isBlank()&&name.matches(Regex("(?i)^CottenMax(?:[-_ ].*)?$"))
+                require(explicit.isBlank()||explicit in setOf("legacy","cottenmax"))
+                if(max){
+                    settings?.let{only(it,setOf("tunnelMode","TUNNEL_MODE","transportMode","RESOLVER_TRANSPORT"))}
+                    require(method in 3..5)
+                    val opts=JSONObject().put("TUNNEL_MODE","cottenmax")
+                    val transport=settings?.let{string(it,"transportMode").ifBlank{string(it,"RESOLVER_TRANSPORT")}}.orEmpty()
+                    if(transport.isNotBlank()&&transport!="preset")opts.put("RESOLVER_TRANSPORT",transport)
+                    obj.put("options",opts)
+                }else if(settings!=null)obj.put("options",cottenSettings(settings))
+            } else {
+                val opts=JSONObject().put("MICRO_BURST_TEST_ENABLED",false)
+                val settings=p.optJSONObject("masterSettings")?:p.optJSONObject("masterdnsSettings")
+                settings?.let{
+                    only(it,masterOptions)
+                    for(k in keys(it))opts.put(k,it.get(k))
+                }
+                if(server.has("MICRO_BURST_TEST_ENABLED"))opts.put("MICRO_BURST_TEST_ENABLED",bool(server,"MICRO_BURST_TEST_ENABLED"))
+                obj.put("options",opts)
+            }
         }
-        return normalize(obj,string(p,"name"),hints)
+        return normalize(obj,name,hints,string(p,"id").takeIf{it.isNotBlank()})
     }
 
     private fun slipnet(body: String, hints: List<String>): Profile {

@@ -299,7 +299,7 @@ const native = {
     status():Promise<Phase>;disconnect():Promise<boolean>;rates():Promise<Rate|null>},
   xray: NativeModules.AvaXray as undefined | {
     rates(): Promise<Rate|null>; restoreSelection(): Promise<StoredSelection|null>; rememberSelection(id:string|null, value:string|null, rows:string|null, selected:number, usage:string|null): Promise<boolean>;
-    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; fullProfileJson(source:string,options:string):Promise<string|null>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; subscriptionDnsOverrides?(id:string,source:string,rows:string):Promise<SubscriptionRow[]>; rememberDnsEditedSelection(id:string,source:string,rows:string,selected:number,usage:string|null,index:number,originalProfile:string,editedProfile:string,forceOverride:boolean):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
+    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; fullProfileJson(source:string,options:string):Promise<string|null>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; subscriptionDnsOverrides?(id:string,source:string,rows:string):Promise<SubscriptionRow[]>; rememberDnsEditedSelection(id:string,source:string,rows:string,selected:number,usage:string|null,index:number,originalProfile:string,editedProfile:string,resolverEdited:boolean,transportEdited:boolean):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
   },
   wireguard: NativeModules.AvaWireGuard as undefined | {
     capability(): Promise<boolean>; connect(config: string): Promise<string>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
@@ -942,10 +942,11 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         const payload=JSON.stringify(next);
         const header=usage?.url===edit.url?usage.value:null;
         const persisted=edit.dnsDraft&&row.profile&&edit.row.profile
-          ?await native.xray.rememberDnsEditedSelection(edit.id,edit.url,payload,current??-1,header,edit.index,edit.row.profile,row.profile,edit.dnsDraft.dirty||edit.dnsDraft.transportDirty)
+          ?await native.xray.rememberDnsEditedSelection(edit.id,edit.url,payload,current??-1,header,edit.index,edit.row.profile,row.profile,edit.dnsDraft.dirty,edit.dnsDraft.transportDirty)
           :await native.xray.rememberEditedSelection(edit.id,edit.url,payload,current??-1,header);
         if(!persisted)throw new Error();
-        setRows(next);setDelays(old=>{const copy={...old};delete copy[edit.index];return copy;});
+        const committedRows=edit.dnsDraft&&native.xray.subscriptionDnsOverrides?await native.xray.subscriptionDnsOverrides(edit.id,edit.url,JSON.stringify(next)):next;
+        setRows(committedRows);setDelays(old=>{const copy={...old};delete copy[edit.index];return copy;});
         setBulkResultsCurrent(false);setProbeDelay(null);setProbeFeedback(null);setMmdConnected(null);setMmdOpenVpnDraft(null);
         setError('');
       }else{
@@ -1453,7 +1454,15 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         ?tx('نیاز به WSTunnel TLS و پل SOCKS5 معتبر؛ مقصد داخلی سرور است.','Requires WSTunnel TLS with a valid server-side SOCKS5 bridge.')
         :tx('نیاز به پروفایل TLS/SOCKS5 معتبر با پروتکل داخلی مشخص.','Requires verified TLS/SOCKS5 with explicit inner protocol.')
       :undefined;
-  const profileSubtitle=(row:SubscriptionRow)=>subscriptionConfigLabel(row)||tx('کانفیگ بدون نام','Unnamed configuration');
+  const profileSubtitle=(row:SubscriptionRow)=>{
+    const label=subscriptionConfigLabel(row)||tx('کانفیگ بدون نام','Unnamed configuration');
+    if(row.profile?.startsWith('dnst://')&&['MasterDNS','StormDNS','CottenDNS'].includes(row.kind)){
+      try{const b=row.profile.slice(7).replace(/-/g,'+').replace(/_/g,'/');const p=JSON.parse(globalThis.atob(b+'='.repeat((4-b.length%4)%4)));
+        if(p?.transport?.encryption===1)return label+' · '+tx('XOR ضعیف','XOR (weak)');
+      }catch{}
+    }
+    return label;
+  };
   const quickProfile=quickKind?.kind==='profile'?singleProfileLabelRow(quickKind.value):undefined;
   const subscriptions=saved.filter(item=>item.kind==='subscription');
   const [panelNames,setPanelNames]=useState<Record<string,string>>({});
@@ -1527,8 +1536,13 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     lock.current=true;
     setSavedBusy(true);setError('');Keyboard.dismiss();
     try{
-      const label=candidate.kind==='profile'?(quickProfile&&subscriptionConfigLabel(quickProfile))||tx('کانفیگ تکی','Single profile'):
+      let label=candidate.kind==='profile'?(quickProfile&&subscriptionConfigLabel(quickProfile))||tx('کانفیگ تکی','Single profile'):
         nextSubscriptionLabel();
+      if(candidate.kind==='profile'&&quickProfile&&(dnsCarrierKinds.has(quickProfile.kind.toLowerCase())||quickProfile.kind==='DNS Tunnel')){
+        try{const parsed=JSON.parse(await native.xray.editableProfile(candidate.value));
+          if(typeof parsed?.tag==='string'&&parsed.tag.trim())label=parsed.tag.trim().slice(0,100);
+        }catch{}
+      }
       const item=await native.xray.saveSource(null,candidate.kind,label,candidate.value);
       setSaved(await native.xray.listSaved());
       setQuickInput('');setQrNotice(null);
@@ -2332,14 +2346,15 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                 :tx('تغییرات کانفیگ تکی روی دستگاه ذخیره می‌شوند.','Changes to the standalone profile are saved on this device.')}</Text>
               <Input label={tx('نام کانفیگ','Profile name')} value={configEdit.label} change={label=>setConfigEdit({...configEdit,label})} max={100} editable={!savedBusy}/>
               {configEdit.dnsDraft&&<>
+                {(()=>{try{if(JSON.parse(configEdit.value)?.transport?.encryption===1)return <Text style={styles.error}>{tx('هشدار: XOR روش قدیمی و ضعیف و بدون احراز اصالت است؛ فقط برای سازگاری با سرور استفاده می‌شود.','Warning: XOR is weak, unauthenticated legacy encryption, used only for server compatibility.')}</Text>;}catch{}return null;})()}
                 <Input label={tx('رزولور تونل DNS (دائمی)','DNS tunnel resolver (persistent)')}
                   placeholder={tx('IP:port، چند مورد با کاما','IP:port, comma-separated')}
                   value={configEdit.dnsDraft.text} change={text=>setConfigEdit({...configEdit,dnsDraft:{...configEdit.dnsDraft!,text,dirty:true}})}
                   max={8192} multi ltr editable={!savedBusy}/>
-                <Text style={styles.note}>{tx('خالی یعنی DNS شبکه. IPv4 و IPv6 با پورت دلخواه؛ DNSTT و VayDNS از DoH و DoT سازگار هم پشتیبانی می‌کنند.','Empty uses network DNS. IPv4 and IPv6 with a custom port; DNSTT and VayDNS also support compatible DoH and DoT.')}</Text>
-                {configEdit.dnsDraft.kind==='cottendns'&&<>
+                <Text style={styles.note}>{tx('خالی یعنی رزولور پیش‌فرض پروفایل؛ اگر ندارد DNS شبکه. IPv4 و IPv6 با پورت دلخواه؛ DNSTT و VayDNS از DoH و DoT سازگار هم پشتیبانی می‌کنند.','Empty restores profile resolvers, or network DNS if absent. IPv4 and IPv6 with a custom port; DNSTT and VayDNS also support compatible DoH and DoT.')}</Text>
+                {['cottendns','masterdns','stormdns','soar'].includes(configEdit.dnsDraft.kind)&&<>
                   <Text style={styles.fieldLabel}>{tx('روش اتصال به رزولور','Resolver transport')}</Text>
-                  <View style={styles.libraryActions}>{(['auto','udp','tcp'] as const).map(method=>
+                  <View style={styles.libraryActions}>{(['masterdns','stormdns'].includes(configEdit.dnsDraft!.kind)?(['udp','tcp'] as const):(['auto','udp','tcp'] as const)).map(method=>
                     <Pressable key={method} accessibilityRole="button" accessibilityState={{selected:configEdit.dnsDraft?.transport===method}}
                       style={[styles.engine,configEdit.dnsDraft?.transport===method&&styles.selected]}
                       disabled={savedBusy} onPress={()=>setConfigEdit({...configEdit,dnsDraft:{...configEdit.dnsDraft!,transport:method,transportDirty:true}})}>

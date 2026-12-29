@@ -63,8 +63,12 @@ internal object ProfileEditor {
                 require(json.optString("add").isNotBlank() && json.optString("port").toIntOrNull() in 1..65535)
                 "vmess://" + Base64.encodeToString(json.toString().toByteArray(), Base64.NO_WRAP)
             }
-            DnsCarrierProfile.isLink(original) && input.startsWith("{") ->
-                requireNotNull(DnsCarrierProfile.parseJson(objectValue(input))).canonicalLink()
+            DnsCarrierProfile.isLink(original) && input.startsWith("{") -> {
+                val before=requireNotNull(DnsCarrierProfile.parse(original))
+                val after=requireNotNull(DnsCarrierProfile.parseJson(objectValue(input)))
+                require(after.kind==before.kind)
+                after.copy(providerId=before.providerId,resolverDefaults=before.resolverDefaults).canonicalLink()
+            }
             else -> input
         }
         require(normalized.length in 10..XrayIpc.MAX_CONFIG)

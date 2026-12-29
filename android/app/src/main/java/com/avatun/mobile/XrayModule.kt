@@ -125,8 +125,8 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
     }
 
     @ReactMethod
-    fun rememberDnsEditedSelection(id:String,expectedSource:String,rowsJson:String,selected:Int,usage:String?,index:Int,originalProfile:String,editedProfile:String,forceOverride:Boolean,promise:Promise)=
-        libraryAction(promise){library.rememberDnsEditedSelection(id,expectedSource,rowsJson,selected,usage,index,originalProfile,editedProfile,forceOverride)}
+    fun rememberDnsEditedSelection(id:String,expectedSource:String,rowsJson:String,selected:Int,usage:String?,index:Int,originalProfile:String,editedProfile:String,resolverEdited:Boolean,transportEdited:Boolean,promise:Promise)=
+        libraryAction(promise){library.rememberDnsEditedSelection(id,expectedSource,rowsJson,selected,usage,index,originalProfile,editedProfile,resolverEdited,transportEdited)}
 
     @ReactMethod
     fun listSaved(promise: Promise) = libraryAction(promise) {
@@ -167,7 +167,14 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
                     putString("nativeConfig",args); putBoolean("localEdit",true)
                 }
             } else {
-                val edit = ProfileEditor.source(original,value)
+                var edit = ProfileEditor.source(original,value)
+                if(kind==null){
+                    val dns=edit.row.profile?.let{DnsCarrierProfile.parse(it)}
+                    if(dns!=null&&dns.config.getJSONArray("resolvers").length()==0){
+                        val restored=DnsCarrierProfile.restoreDefaultResolvers(dns).canonicalLink()
+                        edit=ProfileEditor.Edited(restored,edit.row.copy(profile=restored))
+                    }
+                }
                 require(kind == null || edit.row.kind == kind || (edit.source.startsWith(XrayFullProfile.PREFIX)&&XrayFullProfile.parse(edit.source).matchesKind(kind)))
                 Arguments.createMap().apply {
                     putString("name",label); putString("kind",kind?:edit.row.kind)
