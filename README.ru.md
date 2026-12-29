@@ -1,8 +1,10 @@
 <img src="assets/avatun-logo.png" alt="AvaRoute" width="104">
 
-# AvaRoute 3.0.1 — Android VPN, DNS-туннели, раздельная маршрутизация и прокси
+# AvaRoute 3.0.2 — Android VPN, DNS-туннели, раздельная маршрутизация и прокси
 
 [English](README.md) · [فارسی](README.fa.md) · [Türkçe](README.tr.md) · [لری خرم‌آبادی](README.lrc.md) · [کوردیی موکریانی](README.ckb.md) · **Русский** · [简体中文](README.zh-Hans.md) · [Скачать APK](https://github.com/soheil819/avaroute/releases/latest) · [Официальный сайт](https://soheil819.github.io/avaroute/ru/)
+
+> Исправление стабильности 3.0.2: опрос состояния больше не запускает неактивные VPN-движки. Переподключение VLESS и трафик проверены на Daria; проблемная модель Xiaomi пока не проверена повторно. [3.0.2](RELEASE-3.0.2.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.2).
 
 AvaRoute (прежнее название Avaclient) — бесплатный VPN/прокси-клиент для Android с открытым исходным кодом и независимыми сетевыми движками. Используйте собственные профили или подписки: приложение не выдаёт VPN-аккаунты, подписки или серверы. Управление [AvaMeshSystem](https://github.com/soheil819/avameshsystem) необязательно.
 
@@ -40,7 +42,7 @@ AvaRoute (прежнее название Avaclient) — бесплатный VP
 
 ## Установка и обновление
 
-Android 7+ (API 24); некоторые движки требуют более новую ОС. [3.0.1 (44)](https://github.com/soheil819/avaroute/releases/tag/v3.0.1), APK по ABI Android: ARM/armeabi-v7a, ARM64/arm64-v8a, x86, x86_64 или Universal; проверяйте SHA256SUMS.txt. Импортируйте доверенный профиль/подписку и подтвердите разрешение VPN. 1.6.23/2.1.1 можно обновить напрямую. Для 1.6.22 и более старых версий требуется сначала безопасно сохранить ссылки подписок, профили, настройки и учётные данные, затем удалить старое приложение, установить новое и импортировать данные снова.
+Android 7+ (API 24); некоторые движки требуют более новую ОС. [3.0.2 (45)](https://github.com/soheil819/avaroute/releases/tag/v3.0.2), APK по ABI Android: ARM/armeabi-v7a, ARM64/arm64-v8a, x86, x86_64 или Universal; проверяйте SHA256SUMS.txt. Импортируйте доверенный профиль/подписку и подтвердите разрешение VPN. 1.6.23/2.1.1 можно обновить напрямую. Для 1.6.22 и более старых версий требуется сначала безопасно сохранить ссылки подписок, профили, настройки и учётные данные, затем удалить старое приложение, установить новое и импортировать данные снова.
 
 Отдельная [версия macOS 0.13.5 Preview](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5) для Intel/Apple Silicon, macOS 13+, использует локальный прокси, не VPN всего устройства. [Документация macOS](macos/README.md).
 

@@ -41,7 +41,7 @@ as applicable. No third-party product logos are included in this candidate.
 
 The Android 1.6.23 combined distribution incorporating AvaSing is conveyed under GPL-3.0-or-later where required; original MIT-covered files retain MIT terms, and other components retain their applicable licenses. The full GPL text and upstream notices are also packaged in the Android assets. The release tag and source bundle include the corresponding source of new native engines and their exact module dependencies, plus source pins and build/relink instructions for other components.
 
-## Android 3.0.1 release materials
+## Android 3.0.1 / 3.0.2 release materials
 
 The release includes the matching Go module proxy archive, the SPAKE2 source
 archive, and dependency notices. The optional Cronet engine is enabled in the
