@@ -100,6 +100,12 @@ class Ikev2Module(private val context: ReactApplicationContext) : ReactContextBa
         promise.reject("E_IKEV2_INPUT", "Enter a VPN host and login.")
         return@post
       }
+      // Android platform IKEv2 has no public per-app ACL API. Never silently
+      // start an all-app VPN when a different policy was requested.
+      if (!supportsAppTraffic()) {
+        promise.reject("E_IKEV2_APP_TRAFFIC", "Android IKEv2 does not support per-app routing. Select all apps or another protocol.")
+        return@post
+      }
       observedFailure = false
       Ikev2Diagnostics.reset()
       var provisionAttempted = false
@@ -129,8 +135,18 @@ class Ikev2Module(private val context: ReactApplicationContext) : ReactContextBa
     }
   }
 
+  private fun supportsAppTraffic(): Boolean = runCatching {
+    AppTrafficPolicy.snapshot(context).mode == "all"
+  }.getOrDefault(false)
+
   @Suppress("DEPRECATION")
   private fun start(vpn: VpnManager, promise: Promise) {
+    // Re-check after consent; the user may have changed the ACL meanwhile.
+    if (!supportsAppTraffic()) {
+      val removed = removeProfile(vpn)
+      promise.reject(if (removed) "E_IKEV2_APP_TRAFFIC" else "E_IKEV2_CLEANUP", "Android IKEv2 does not support per-app routing.")
+      return
+    }
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Ikev2Diagnostics.session = vpn.startProvisionedVpnProfileSession()
@@ -188,6 +204,12 @@ class Ikev2Module(private val context: ReactApplicationContext) : ReactContextBa
       val waiting = pending
       pending = null
       ui.removeCallbacks(consentTimeout)
+      // Android platform IKEv2 has no public per-app ACL API. Never silently
+      // start an all-app VPN when a different policy was requested.
+      if (!supportsAppTraffic()) {
+        promise.reject("E_IKEV2_APP_TRAFFIC", "Android IKEv2 does not support per-app routing. Select all apps or another protocol.")
+        return@post
+      }
       observedFailure = false
       Ikev2Diagnostics.reset()
       val removed = removeProfile(vpn)

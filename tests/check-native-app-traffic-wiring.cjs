@@ -1,0 +1,18 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const p = 'android/app/src/main/java/com/avatun/mobile/';
+const read = f => fs.readFileSync(f, 'utf8');
+const wg = read(p+'WireGuardModule.kt');
+const quick = read(p+'QuickVpnActions.kt');
+const sstp = read('android/app/src/main/java/kittoku/osc/terminal/IPTerminal.kt');
+const ike = read(p+'Ikev2Module.kt');
+const workspace = read('VpnWorkspace.tsx');
+assert(wg.includes('WireGuardAppTrafficPolicy.apply(config, AppTrafficPolicy.snapshot(context))'));
+assert(quick.includes('WireGuardAppTrafficPolicy.apply(config, AppTrafficPolicy.snapshot(context))'));
+assert(sstp.indexOf('AppTrafficPolicy.apply(bridge.service, bridge.builder)') < sstp.indexOf('.establish()') && sstp.includes('AppTrafficPolicy.apply(bridge.service, bridge.builder)'));
+assert(ike.indexOf('if (!supportsAppTraffic())') < ike.indexOf('vpn.provisionVpnProfile(profile)'));
+assert(ike.indexOf('if (!supportsAppTraffic())', ike.indexOf('private fun start')) < ike.indexOf('vpn.startProvisionedVpnProfileSession()'));
+assert(ike.includes('AppTrafficPolicy.snapshot(context).mode == "all"'));
+assert(ike.includes('E_IKEV2_APP_TRAFFIC'));
+assert(workspace.includes('await flushAppTraffic();\n      if(target===\'mmdssh\')'));
+console.log('Native UI and quick-connect WireGuard, SSTP builder, platform IKEv2 reject, MMD policy flush wiring passed');

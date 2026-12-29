@@ -410,6 +410,7 @@ const errors: Record<string, string> = {
   E_IKEV2_CONSENT_DENIED: 'اجازهٔ VPN داده نشد.',
   E_IKEV2_CONSENT_TIMEOUT: 'مهلت تأیید VPN تمام شد.',
   E_IKEV2_BUSY: 'یک درخواست VPN هنوز در حال انجام است.',
+  E_IKEV2_APP_TRAFFIC: 'IKEv2 اندروید از مسیریابی برنامه‌ها پشتیبانی نمی‌کند؛ همهٔ برنامه‌ها یا پروتکل دیگری را انتخاب کنید.',
   E_IKEV2_CLEANUP: 'حذف پروفایل تأیید نشد؛ در تنظیمات VPN اندروید بررسی کنید.',
 };
 
@@ -1349,6 +1350,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const connectMmd = async (row:SubscriptionRow) => {
     const target=mmdEngine(row);
     if(!target||!row.nativeConfig||!cap[target]||lock.current||inFlight||liveConnection)return;
+    if(!appTrafficReady){setError(tr("تنظیمات هنوز در حال بارگذاری‌اند. یک لحظه صبر کن.","Settings are still loading. Please wait a moment."));return;}
     const args=parseSubscriptionNativeArgs(row);
     if(!args)return;
     if(target==='openvpn'&&!args[2]&&/^\s*auth-user-pass(?:\s|$)/im.test(args[0])){
@@ -1361,6 +1363,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     let comparisonLease:string|null=null;
     const arm=async()=>{comparisonLease=await armComparison(target,source==='subscription'?refetchUrl:'');};
     try{
+      await flushAppTraffic();
       if(target==='mmdssh'){
         const bridge=native.mmdssh!;
         const port=Number(args[1]);

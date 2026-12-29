@@ -201,7 +201,7 @@ internal object QuickVpnActions {
                                 val ok=runCatching {
                                     check(QuickVpnTileState.vpns(context).isEmpty() && VpnService.prepare(context)==null)
                                     WireGuardRuntime.sessionStartMillis=System.currentTimeMillis()
-                                    (WireGuardRuntime.backend(context).setState(WireGuardRuntime.tunnel,Tunnel.State.UP,config)==Tunnel.State.UP).also { if(it)WireGuardRuntime.startHistory(context) }
+                                    (WireGuardRuntime.backend(context).setState(WireGuardRuntime.tunnel,Tunnel.State.UP,WireGuardAppTrafficPolicy.apply(config, AppTrafficPolicy.snapshot(context)))==Tunnel.State.UP).also { if(it)WireGuardRuntime.startHistory(context) }
                                 }.getOrDefault(false)
                                 finishFromThread(if(ok) null else text.quickFailed)
                             }

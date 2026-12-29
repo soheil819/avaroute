@@ -344,7 +344,8 @@ class WireGuardModule(private val context: ReactApplicationContext) :
     private fun start(config: Config, promise: Promise) {
         try {
             sessionStartMillis = System.currentTimeMillis()
-            if (backend.setState(tunnel, Tunnel.State.UP, config) != Tunnel.State.UP) {
+            val routed = WireGuardAppTrafficPolicy.apply(config, AppTrafficPolicy.snapshot(context))
+            if (backend.setState(tunnel, Tunnel.State.UP, routed) != Tunnel.State.UP) {
                 sessionStartMillis = 0
                 promise.reject("E_WG_RUNTIME", "Could not start WireGuard.")
                 return

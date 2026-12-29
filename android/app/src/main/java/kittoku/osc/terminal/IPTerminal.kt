@@ -1,6 +1,7 @@
 package kittoku.osc.terminal
 
 import android.os.ParcelFileDescriptor
+import com.avatun.mobile.AppTrafficPolicy
 import kittoku.osc.SharedBridge
 import kotlinx.coroutines.CancellationException
 import java.io.FileInputStream
@@ -21,7 +22,7 @@ internal class IPTerminal(private val bridge: SharedBridge) {
         val dns = InetAddress.getByAddress(bridge.currentProposedDNS)
         if (addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isMulticastAddress || addr.isLinkLocalAddress ||
             dns.isAnyLocalAddress || dns.isLoopbackAddress || dns.isMulticastAddress || dns.isLinkLocalAddress) return false
-        val device = bridge.builder
+        val device = AppTrafficPolicy.apply(bridge.service, bridge.builder)
             .setSession("avaTUN SSTP")
             .addAddress(addr, 32)
             .addRoute("0.0.0.0", 0)
