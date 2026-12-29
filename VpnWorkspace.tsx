@@ -2404,7 +2404,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
 function Input({label, placeholder, value, change, multi = false, secret = false, max, submit, editable = true, ltr=false, height, clearLabel, onClear}: {label: string; placeholder?: string; value: string; change: (s: string) => void; multi?: boolean; secret?: boolean; max?: number; submit?: () => void; editable?: boolean; ltr?: boolean; height?:number; clearLabel?: string; onClear?: () => void}) {
   const styles = React.useContext(VpnStyles);
   const [focused, setFocused] = useState(false);
-  return <View style={styles.field}>
+  return <View style={[styles.field,height?{flexShrink:0}:undefined]}>
     <View style={styles.fieldHeader}>
       <Text style={styles.fieldLabel}>{label}</Text>
       {!!clearLabel&&!!onClear&&<Pressable accessibilityRole="button" accessibilityLabel={clearLabel} onPress={onClear}
@@ -2412,12 +2412,12 @@ function Input({label, placeholder, value, change, multi = false, secret = false
         <Text style={styles.clearButtonText}>{clearLabel}</Text>
       </Pressable>}
     </View>
-    <TextInput accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={styles.placeholder.color}
+    <TextInput testID={height?"ava-full-json-editor":undefined} accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={styles.placeholder.color}
       editable={editable} autoCapitalize="none" autoCorrect={false} importantForAutofill="no" textContentType="none"
       spellCheck={false} secureTextEntry={secret} multiline={multi} returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
       value={value} onChangeText={change} maxLength={max ?? (multi ? 65536 : 1024)}
-      style={[styles.input, focused && styles.inputFocused, multi && styles.multiline, height?{minHeight:height,textAlignVertical:"top"}:undefined, ltr && {textAlign:"left",writingDirection:"ltr",fontFamily:'monospace'}]} />
+      style={[styles.input, focused && styles.inputFocused, multi && !height && styles.multiline, height?{height,minHeight:height,maxHeight:height,flexShrink:0,textAlignVertical:"top"}:undefined, ltr && {textAlign:"left",writingDirection:"ltr",fontFamily:'monospace'}]} />
   </View>;
 }
 
