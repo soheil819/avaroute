@@ -9,8 +9,9 @@ internal fun validateCachedSubscriptionRows(rows: JSONArray) {
     require(rows.length() <= 1024)
     for (i in 0 until rows.length()) {
         val row = rows.getJSONObject(i)
-        require(row.length() in 3..4 && row.has("profile") && row.getString("name").length <= 256 && row.getString("kind").length <= 256)
-        if (row.length()==4) {
+        require(row.length() in 3..6 && row.keys().asSequence().all { it in setOf("name","kind","profile","nativeConfig","localEdit","localEditKey") } && (!row.has("localEdit") || row.opt("localEdit") == true) && row.has("profile") && row.getString("name").length <= 256 && row.getString("kind").length <= 256)
+        if(row.has("localEditKey")) require(row.optBoolean("localEdit") && row.getString("localEditKey").matches(Regex("[a-f0-9]{64}")))
+        if (row.has("nativeConfig")) {
             require(row.isNull("profile") && row.getString("kind") in setOf("SSH","OpenConnect","SSTP",SoftEtherSstpProfile.KIND,"IKEv2","WireGuard","AmneziaWG","OpenVPN TCP","OpenVPN UDP","L2TP/IPsec","MTProto","SmartDNS"))
             val value=row.getString("nativeConfig")
             require(value.length<=300000)

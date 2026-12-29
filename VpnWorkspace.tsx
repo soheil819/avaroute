@@ -2,7 +2,7 @@ import KillSwitchSettings from './KillSwitchSettings';
 import {ExitTimeZoneCard, useExitTimeZone} from './ExitTimeZone';
 import {gpsSession, useExitGps} from './ExitGps';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Image, Linking, NativeModules, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Image, Linking, Modal, NativeModules, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AvaNeonDashboard from './AvaNeonDashboard';
 import {exitLocationPreference,flagCountry,profileFragment} from './AvaMapHints';
@@ -42,6 +42,7 @@ import XrayQrPreview, {nativeQr, type XrayQrOutput} from './XrayQrPreview';
 import {classifyXrayQr,dnsCarrierKinds,xrayQrExport,type XrayQrKind} from './XrayQrPayload';
 import {parseSubscriptionNativeArgs,selectSubscriptionDefault,subscriptionNativeEngine,subscriptionRowsForDisplay,extendedSubscriptionKind,wrapperSubscriptionKind,type SubscriptionSelectionEngine} from './AvaSubscriptionSelection';
 import {classifyQuickImport,type SubscriptionProvider} from './AvaQuickImport';
+import {editableUri,updateEditableUri} from './AvaProfileEditor';
 
 type Screen = 'home' | 'dns' | 'protocols' | 'add' | 'setup' | 'library' | 'subscriptions';
 type SetupOrigin = 'home' | 'add' | 'library' | 'protocols';
@@ -66,7 +67,7 @@ const engineIds = engines.map(([id]) => id);
 const selectableUiEngine=(engine:SubscriptionSelectionEngine):Engine=>engine==='mmdssh'?'ssh':engine;
 const runtimeEngineIds:RuntimeEngine[]=[...engineIds,'mmdssh'];
 type StoredSource = {id: string; kind: 'profile' | 'subscription'; label: string; provider?:SubscriptionProvider};
-type SubscriptionRow = { name: string; kind: string; profile: string | null; nativeConfig?:string };
+type SubscriptionRow = { name: string; kind: string; profile: string | null; nativeConfig?:string; localEdit?:boolean; localEditKey?:string };
 type StoredSelection = StoredSource & {value:string; rows:SubscriptionRow[]; selected:number|null;usage?:string|null};
 type RememberedAnyConnect = {server: string; username: string};
 type Phase = 'connected' | 'connecting' | 'reconnecting' | 'disconnected' | 'failed' | 'unsupported' | 'unknown';
@@ -227,6 +228,7 @@ function subscriptionLinkName(row:SubscriptionRow):string|undefined {
 }
 function subscriptionConfigLabel(row:SubscriptionRow):string|undefined {
   const name=row.name.trim();
+  if(row.localEdit&&name)return name;
   const generic=(candidate:string)=>!candidate||candidate.toLocaleLowerCase()==='subscription profile'||candidate.toLocaleLowerCase()===row.kind.toLocaleLowerCase()||new RegExp(`^${row.kind.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\s+\\d+$`,'i').test(candidate);
   // For embedded outbounds, the panel's outer profile name can differ from the inner tag.
   const endpoint=subscriptionEndpointLabel(row);
@@ -280,7 +282,7 @@ const native = {
     status():Promise<Phase>;disconnect():Promise<boolean>;rates():Promise<Rate|null>},
   xray: NativeModules.AvaXray as undefined | {
     rates(): Promise<Rate|null>; restoreSelection(): Promise<StoredSelection|null>; rememberSelection(id:string|null, value:string|null, rows:string|null, selected:number, usage:string|null): Promise<boolean>;
-    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
+    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
   },
   wireguard: NativeModules.AvaWireGuard as undefined | {
     capability(): Promise<boolean>; connect(config: string): Promise<string>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
@@ -538,6 +540,11 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [activeSaved, setActiveSaved] = useState<string | null>(null);
   const [savedBusy, setSavedBusy] = useState(false);
   const [draft, setDraft] = useState<{id: string | null; kind: StoredSource['kind']; label: string; value: string} | null>(null);
+  type ConfigEdit = {type:'single';item:StoredSource;original:string;label:string;value:string} |
+    {type:'subscription';index:number;id:string;url:string;row:SubscriptionRow;original:string;label:string;value:string;args?:string[]};
+  const [configEdit,setConfigEdit]=useState<ConfigEdit|null>(null);
+  const [configEditError,setConfigEditError]=useState('');
+
   const [bulkResultsCurrent, setBulkResultsCurrent] = useState(false);
   const probeBulk = useXrayBulkProbe(native.xray ? native.xray.probeBatch.bind(native.xray) : null);
   const [delays, setDelays] = useState<Record<number, number | null>>({});
@@ -731,6 +738,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     if (!native.xray) return;
     try {
       let payload = entries === null ? null : JSON.stringify(entries);
+      if(id&&value&&payload&&entries?.some(row=>row.localEdit)){
+        if(!await native.xray.rememberEditedSelection(id,value,payload,index??-1,header))throw new Error();
+        return;
+      }
       let chosen = index ?? -1;
       // Very large subscriptions retain the chosen route, with an explicit refresh available for the full list.
       if (payload && payload.length > 450000) {
@@ -775,7 +786,15 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       setUsage(header?{url:input,value:header}:null);
       setSource('subscription');
       const same=input===refetchUrl;
-      const chosen=selectSubscriptionDefault(loaded,cap,same?{
+      const previous=same?rows[selectedNative??selected??-1]:undefined;
+      let refreshedIndex=-1;
+      if(previous?.localEditKey){
+        const matching=await Promise.all(loaded.map(async(row,i)=>row.kind===previous.kind&&
+          await quickFingerprint(JSON.stringify([row.kind,row.name,row.profile,row.nativeConfig??null]))===previous.localEditKey?i:-1));
+        const indexes=matching.filter(i=>i>=0);
+        if(indexes.length===1)refreshedIndex=indexes[0];
+      }
+      const chosen=selectSubscriptionDefault(loaded,cap,refreshedIndex>=0?{index:refreshedIndex}:same?{
         profile:selectedProfile,row:selectedNative===null?null:rows[selectedNative],index:selectedNative??selected,
       }:undefined);
       setSelected(chosen?.engine==='xray'?chosen.index:null);
@@ -833,7 +852,81 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     catch { setError(message(errors.E_SAVED_ACCESS)); }
     finally { setSavedBusy(false); }
   };
+  const openSingleEditor=async(item:StoredSource)=>{
+    if(lock.current||savedBusy||probeBulk.running||!native.xray||configEdit)return;
+    if(liveConnection&&item.id===activeSaved){Alert.alert(tx('ابتدا VPN را قطع کن.','Disconnect the VPN first.'));return;}
+    setSavedBusy(true);setConfigEditError('');
+    try{
+      const original=await native.xray.savedSource(item.id);
+      if(!original)throw new Error();
+      const value=await native.xray.editableProfile(original);
+      setConfigEdit({type:'single',item,original,label:item.label,value});
+    }catch{setError(message(errors.E_SAVED_ACCESS));}
+    finally{setSavedBusy(false);}
+  };
+  const openRowEditor=async(index:number)=>{
+    const row=rows[index];
+    if(!row||row.kind==='INFO'||inFlight||configEdit||!native.xray)return;
+    if(liveConnection){Alert.alert(tx('ابتدا VPN را قطع کن.','Disconnect the VPN first.'));return;}
+    if(source==='single'){
+      const item=saved.find(item=>item.id===activeSaved);
+      if(item)await openSingleEditor(item);
+      return;
+    }
+    if(!activeSaved||!refetchUrl||(!row.profile&&!row.nativeConfig)){
+      Alert.alert(tx('اطلاعات قابل ویرایش در این کانفیگ وجود ندارد.','This profile has no editable connection settings.'));return;
+    }
+    setSwipeRow(null);setSavedBusy(true);setConfigEditError('');
+    try{
+      const original=row.profile??row.nativeConfig!;
+      const args=row.nativeConfig?JSON.parse(row.nativeConfig) as string[]:undefined;
+      const value=args?original:await native.xray.editableProfile(original);
+      setConfigEdit({type:'subscription',index,id:activeSaved,url:refetchUrl,row,original,
+        label:subscriptionConfigLabel(row)||row.name,value,args});
+    }catch{setError(message(errors.E_SAVED_ACCESS));}
+    finally{setSavedBusy(false);}
+  };
+  const saveConfigEdit=async()=>{
+    const edit=configEdit;
+    if(!edit||!native.xray||lock.current||savedBusy||probeBulk.running||liveConnection&&(edit.type==="subscription"||edit.item.id===activeSaved))return;
+    setSavedBusy(true);setConfigEditError('');Keyboard.dismiss();
+    try{
+      if(edit.type==='subscription'){
+        if(activeSaved!==edit.id||refetchUrl!==edit.url||rows[edit.index]!==edit.row)throw new Error();
+        const checked=await native.xray.validateProfileEdit(edit.original,edit.args?JSON.stringify(edit.args):edit.value,edit.label,edit.row.kind,!!edit.args);
+        const {source:ignored,...row}=checked;
+        row.localEditKey=edit.row.localEditKey??await quickFingerprint(JSON.stringify([edit.row.kind,edit.row.name,edit.row.profile,edit.row.nativeConfig??null]));
+        const next=rows.map((entry,i)=>i===edit.index?row:entry);
+        const current=selectedNative??selected;
+        // Save the complete edited list before exposing it; refresh fetches
+        // the original server list, with no persistent overrides.
+        const payload=JSON.stringify(next);
+        if(!await native.xray.rememberEditedSelection(edit.id,edit.url,payload,current??-1,usage?.url===edit.url?usage.value:null))throw new Error();
+        setRows(next);setDelays(old=>{const copy={...old};delete copy[edit.index];return copy;});
+        setBulkResultsCurrent(false);setProbeDelay(null);setProbeFeedback(null);setMmdConnected(null);setMmdOpenVpnDraft(null);
+        setError('');
+      }else{
+        const checked=await native.xray.validateProfileEdit(edit.original,edit.value,edit.label,null,false);
+        const value=checked.source;
+        if(!value)throw new Error();
+        const item=await native.xray.saveSource(edit.item.id,'profile',checked.name,value);
+        setSaved(await native.xray.listSaved());
+        if(item.id===activeSaved){
+          const {source:ignored,...row}=checked;
+          setSource('single');setRefetchUrl('');setUsage(null);setSelected(null);setProbeDelay(null);setProbeFeedback(null);setMmdConnected(null);setMmdOpenVpnDraft(null);
+          if(row.nativeConfig){setRows([row]);setProfile('');setSelectedNative(smartDnsEndpoint(row)||telegramProxyLink(row)?null:0);
+            const target=subscriptionNativeEngine(row);if(target)setEngine(selectableUiEngine(target));
+          }else{setRows([]);setProfile(value);setSelectedNative(null);setEngine('xray');}
+          await keepSelection(item.id,value);
+        }
+      }
+      setConfigEdit(null);
+    }catch{setConfigEditError(tx('کانفیگ معتبر نیست یا ذخیره انجام نشد. تنظیمات را بررسی کن.','Invalid configuration or save failed. Check the settings.'));}
+    finally{setSavedBusy(false);}
+  };
+
   const openSaved = async (item: StoredSource, edit = false, force = false) => {
+    if(edit&&item.kind==='profile'){await openSingleEditor(item);return;}
     if (lock.current || savedBusy || probeBulk.running || draft || !native.xray ||
         screen==='subscriptions' && liveConnection && (!edit || item.id===activeSaved)) return;
     setSavedBusy(true); setError('');
@@ -1458,9 +1551,9 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     ? singleProfileLabelRow(profile.trim()) : undefined;
   const dashboardProtocol = dashboardProfile ? subscriptionProtocolLabel(dashboardProfile.kind)
     : singleProfile && !dnsLive ? subscriptionProtocolLabel(singleProfile.kind) : activeLabel;
-  const configName = dashboardProfile ? profileSubtitle(dashboardProfile) :
+  const configName = dashboardProfile ? (source==="single"&&saved.find(item=>item.id===activeSaved)?.label)||profileSubtitle(dashboardProfile) :
     (engine === 'xray' && source === 'subscription' ? (savedSubscription ? saved.find(item=>item.id===activeSaved)?.label || tr("ساب ذخیره‌شده") : null)
-    : engine === 'xray' && profile.trim() ? (singleProfile&&subscriptionConfigLabel(singleProfile)) || saved.find(item=>item.id===activeSaved)?.label || tr("کانفیگ تکی Xray")
+    : engine === 'xray' && profile.trim() ? saved.find(item=>item.id===activeSaved)?.label || (singleProfile&&subscriptionConfigLabel(singleProfile)) || tr("کانفیگ تکی Xray")
     : engine === 'anyconnect' && canUseSavedOc ? tr("اتصال ذخیره‌شدهٔ AnyConnect")
     : engine === 'openvpn' && savedOvpn ? componentText(language,"پروفایل ذخیره‌شدهٔ OpenVPN") : null);
   const changeEngine = (id: Engine, destination: 'home' | 'setup' = 'setup', origin: SetupOrigin = 'add') => {
@@ -1823,6 +1916,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           latencyPending={activeLatency==='loading'} located={!!dashboardCountry&&!flagBased} blocked={liveConnection?pending:inFlight}
           powerLabel={powerLabel} pickLabel={tx('انتخاب کانفیگ','Choose profile')} onPower={powerAction}
           onChoose={dashboardChoose}
+          onEdit={!inFlight&&!liveConnection&&activeSaved?(source==="subscription"&&((selectedNative??selected)!==null)?()=>void openRowEditor((selectedNative??selected)!):source==="single"?()=>{const item=saved.find(item=>item.id===activeSaved);if(item)void openSingleEditor(item);}:undefined):undefined}
+          editLabel={tr("ویرایش")}
           onProbe={isConnected&&!dnsLive&&currentEngine==='xray'&&activeLatency!=='loading'?()=>void refreshActiveLatency():undefined}
           probeLabel={tx('تست دوبارهٔ تأخیر','Test latency again')}
           downLabel={tx('دانلود','Download')} upLabel={tx('آپلود','Upload')}
@@ -1872,7 +1967,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                 <Action label={tr("ذخیره")} disabled={savedBusy || !draft.label.trim() || !draft.value.trim()} onPress={() => void saveDraft()} />
                 <Action secondary label={tr("انصراف")} disabled={savedBusy} onPress={() => setDraft(null)} />
               </> : saved.map(item => <View key={item.id} style={styles.subRow}>
-                <Pressable accessibilityRole="button" disabled={savedBusy} onPress={() => void openSaved(item)} style={styles.savedName}>
+                <Pressable accessibilityRole="button" disabled={savedBusy} onPress={() => void openSaved(item)} onLongPress={()=>void openSaved(item,true)} style={styles.savedName}>
                   <Text style={[styles.engineLabel,styles.subscriptionCopy]} numberOfLines={2}>{item.label}</Text>
                   <Text style={[styles.small,styles.subscriptionCopy]}>{item.kind === 'subscription' ? tr("ساب") : tr("کانفیگ")}</Text>
                 </Pressable>
@@ -1923,7 +2018,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                       </Pressable>)}
                   </View>}
                 </View>
-                <SubscriptionProfileGrid items={profileTiles} palette={palette} rtl={rtl} onPick={chooseSubscriptionProfile}
+                <SubscriptionProfileGrid items={profileTiles} palette={palette} rtl={rtl} onPick={chooseSubscriptionProfile} onEdit={i=>void openRowEditor(i)} editLabel={tr("ویرایش")}
                   selectedLabel={tx('انتخاب فعلی','Current selection')}
                   unavailableLabel={tx('در این دستگاه در دسترس نیست','Unavailable on this device')}/>
                 {libraryEntries.length>visibleRows&&<Action secondary label={tr('نمایش کانفیگ‌های بیشتر')} onPress={()=>setVisibleRows(visibleRows+35)}/>}
@@ -2048,7 +2143,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                             selected={isSelected} revealed={revealed} disabled={inFlight}
                             surface={cardSurface} radius={palette.surfaceRadius}
                             label={connectionLabel+(a11yStatus ? ', '+a11yStatus : '')}
-                            hint={tx('لمس: اتصال؛ سوایپ راست: تأخیر؛ سوایپ چپ: اشتراک‌گذاری','Tap to connect; swipe right for latency or left to share')}
+                            hint={tx('لمس: اتصال؛ نگه داشتن: ویرایش؛ سوایپ: تست یا اشتراک‌گذاری','Tap to connect; hold to edit; swipe for test or share')}
                             probeLabel={tx('تست تأخیر','Latency test')} shareLabel={tx('اشتراک‌گذاری','Share')}
                             onConnect={() => {setSwipeRow(null);setProbeFeedback(null);void connect(undefined,undefined,i);}}
                             onProbe={() => {setSwipeRow(null);void testProfile(i);}}
@@ -2056,6 +2151,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                             onMore={()=>{
                               setSwipeRow(null);
                               Alert.alert(subscriptionProtocolLabel(row.kind),undefined,[
+                                {text:tr('ویرایش'),onPress:()=>void openRowEditor(i)},
                                 {text:tx('تست تأخیر','Latency test'),onPress:()=>void testProfile(i)},
                                 {text:tr('اشتراک‌گذاری'),onPress:shareRow},
                                 {text:tr('انصراف'),style:'cancel'},
@@ -2066,22 +2162,22 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                           </XraySubscriptionGesture> :
                           smartDns ?
                           <Pressable accessibilityRole="button" accessibilityLabel={tx("تنظیم SmartDNS","Set up SmartDNS")} disabled={inFlight||liveConnection}
-                            onPress={()=>{setDnsDraft(smartDns);setDnsOrigin('library');go('dns');}}
+                            onLongPress={()=>void openRowEditor(i)} onPress={()=>{setDnsDraft(smartDns);setDnsOrigin('library');go('dns');}}
                             style={[styles.librarySquareCard,!singleColumnLibrary&&styles.librarySquareAspect,{backgroundColor:cardSurface,borderColor:cardBorder,borderRadius:palette.surfaceRadius}]}>{details}</Pressable> :
                           telegramLink ?
                           <Pressable accessibilityRole="button" accessibilityLabel={tx("باز کردن در تلگرام","Open in Telegram")}
-                            onPress={()=>void Linking.openURL(telegramLink).catch(()=>setProbeFeedback({entry:i,text:tx("تلگرام نصب نیست یا لینک باز نشد.","Telegram could not open the proxy link.")}))}
+                            onLongPress={()=>void openRowEditor(i)} onPress={()=>void Linking.openURL(telegramLink).catch(()=>setProbeFeedback({entry:i,text:tx("تلگرام نصب نیست یا لینک باز نشد.","Telegram could not open the proxy link.")}))}
                             style={[styles.librarySquareCard,!singleColumnLibrary&&styles.librarySquareAspect,{backgroundColor:cardSurface,borderColor:cardBorder,borderRadius:palette.surfaceRadius}]}>{details}</Pressable> :
                           canUseImported ?
                           <Pressable accessibilityRole="button" accessibilityLabel={connectionLabel} accessibilityHint={tx('برای اتصال لمس کن','Tap to connect')}
                             accessibilityState={{disabled:inFlight||liveConnection}}
-                            disabled={inFlight||liveConnection} onPress={()=>void connectMmd(row)}
+                            disabled={inFlight||liveConnection} onLongPress={()=>void openRowEditor(i)} onPress={()=>void connectMmd(row)}
                             style={[styles.librarySquareCard,!singleColumnLibrary&&styles.librarySquareAspect,{backgroundColor:cardSurface,borderColor:cardBorder,borderRadius:palette.surfaceRadius}]}>
                             {details}
                           </Pressable> :
-                          <View style={[styles.librarySquareCard,!singleColumnLibrary&&styles.librarySquareAspect,{backgroundColor:cardSurface,borderColor:cardBorder,borderRadius:palette.surfaceRadius}]}>
+                          <Pressable disabled={inFlight||(!row.profile&&!row.nativeConfig)} onLongPress={()=>void openRowEditor(i)} onPress={()=>void openRowEditor(i)} style={[styles.librarySquareCard,!singleColumnLibrary&&styles.librarySquareAspect,{backgroundColor:cardSurface,borderColor:cardBorder,borderRadius:palette.surfaceRadius}]}>
                             {details}
-                          </View>}
+                          </Pressable>}
                         {probeFeedback?.entry === i && <Text style={styles.error} accessibilityLiveRegion="polite">{probeFeedback.text}</Text>}
                       </View>;
                     })}
@@ -2179,6 +2275,41 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     </ScrollView>
     </KeyboardAvoidingView>
     {qrOutput && <XrayQrPreview language={language} data={qrOutput} onClose={() => setQrOutput(null)} layoutTheme={layoutTheme} colorScheme={colorScheme} />}
+    {configEdit&&<Modal visible animationType="slide" onRequestClose={()=>{if(!savedBusy)setConfigEdit(null);}} transparent={false}>
+      <SafeAreaView style={styles.safe}>
+        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS==='ios'?'padding':'height'}>
+          <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+            <View style={styles.screenHeading}>
+              <Text accessibilityRole="header" style={[styles.title,styles.fill]}>{tx('ویرایش کانفیگ','Edit configuration')}</Text>
+              <HeaderControl label={tr("بازگشت")} icon="back" rtl={rtl} palette={palette} disabled={savedBusy} onPress={()=>setConfigEdit(null)}/>
+            </View>
+            <View style={styles.card}>
+              <Text style={styles.note}>{configEdit.type==='subscription'
+                ?tx('تغییرات فقط محلی هستند و با رفرش ساب به نسخهٔ اصلی برمی‌گردند.','Changes are local and reset to the original on subscription refresh.')
+                :tx('تغییرات کانفیگ تکی روی دستگاه ذخیره می‌شوند.','Changes to the standalone profile are saved on this device.')}</Text>
+              <Input label={tx('نام کانفیگ','Profile name')} value={configEdit.label} change={label=>setConfigEdit({...configEdit,label})} max={100} editable={!savedBusy}/>
+              {configEdit.type==='subscription'&&configEdit.args ? configEdit.args.map((value,i)=>{
+                const labels:Record<string,string[]>={SSH:['Server','Port','Username','Password'],OpenConnect:['Server URL','Username','Password'],SSTP:['Server URL','Username','Password'],'SoftEther (SSTP)':['Server URL','Username','Password'],IKEv2:['Server','Identity','Username','Password'],'L2TP/IPsec':['Server','Username','Password','Pre-shared key'],WireGuard:['WireGuard configuration'],AmneziaWG:['AmneziaWG configuration'],'OpenVPN TCP':['OpenVPN configuration','Username','Password'],'OpenVPN UDP':['OpenVPN configuration','Username','Password'],SmartDNS:['DNS resolver'],MTProto:['Telegram proxy link']};
+                const key=labels[configEdit.row.kind]?.[i]??'Configuration';
+                const names:Record<string,string>={'Server':'سرور','Port':'پورت','Username':'نام کاربری','Password':'گذرواژه','Server URL':'آدرس سرور','Identity':'شناسه','Pre-shared key':'کلید مشترک','WireGuard configuration':'کانفیگ WireGuard','AmneziaWG configuration':'کانفیگ AmneziaWG','OpenVPN configuration':'کانفیگ OpenVPN','DNS resolver':'رزولور DNS','Telegram proxy link':'لینک پروکسی تلگرام','Configuration':'کانفیگ'};
+                const multi=key.endsWith('configuration');
+                return <Input key={i} label={tx(names[key]??key,key)} value={value} change={next=>setConfigEdit({...configEdit,args:configEdit.args!.map((old,j)=>j===i?next:old)})}
+                  max={multi?262144:8192} multi={multi} secret={key==='Password'||key==='Pre-shared key'} ltr editable={!savedBusy}/>;
+              }):<>
+                {(()=>{const uri=editableUri(configEdit.value);if(!uri)return null;
+                  return <><Input label={tx('آدرس سرور','Server address')} value={uri.host} change={host=>setConfigEdit({...configEdit,value:updateEditableUri(uri,{host})})} max={253} ltr editable={!savedBusy}/>
+                    <Input label={tx('پورت','Port')} value={uri.port} change={port=>setConfigEdit({...configEdit,value:updateEditableUri(uri,{port})})} max={5} ltr editable={!savedBusy}/></>;
+                })()}
+                <Input label={tx('لینک یا محتوای کامل کانفیگ','Full profile link or configuration')} value={configEdit.value} change={value=>setConfigEdit({...configEdit,value})} max={131072} multi ltr editable={!savedBusy}/>
+              </>}
+              {!!configEditError&&<Text style={styles.error} accessibilityLiveRegion="polite">{configEditError}</Text>}
+              <Action label={tr('ذخیره')} disabled={savedBusy||!configEdit.label.trim()} onPress={()=>void saveConfigEdit()}/>
+              <Action secondary label={tr('انصراف')} disabled={savedBusy} onPress={()=>setConfigEdit(null)}/>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>}
     {ocEditOpen && <AnyConnectEditor language={language} visible={ocEditOpen} onClose={() => setOcEditOpen(false)} layoutTheme={layoutTheme} colorScheme={colorScheme}
       onSaved={saved => {setOcRemembered(saved); setOcServer(saved.server); setOcUsername(saved.username); setOcSecret(''); setOcNotice(tr("اتصال ذخیره‌شده به‌روزرسانی شد."));setError('');}} />}
     <SharedSettings debugPanel={<AvaDebugPanel debug={debug} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />} appTraffic={<><XrayAppTrafficPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} /><LocalProxySettings language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} /></>} visible={visible && settingsOpen} initialSection={settingsFromUpdate?'connection':undefined} onClose={() => {setSettingsOpen(false);setSettingsFromUpdate(false);}} layoutTheme={layoutTheme} colorScheme={colorScheme} onSelectTheme={onSelectTheme} language={language} onSelectLanguage={onSelectLanguage}

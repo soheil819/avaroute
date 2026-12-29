@@ -158,7 +158,7 @@ function SelectedBadge({accent, actionInk, rtl}: {accent: string; actionInk: str
 
 export const SelectedCheckBadge = SelectedBadge;
 
-function ProtocolCard({item, palette, rtl, selection, selectedLabel, unavailableLabel, square = false, onSelect}: CardProps & {item: CardItem;onSelect:()=>void}) {
+function ProtocolCard({item, palette, rtl, selection, selectedLabel, unavailableLabel, square = false, onSelect, onEdit, editLabel}: CardProps & {item: CardItem;onSelect:()=>void;onEdit?:()=>void;editLabel?:string}) {
   const [focused, setFocused] = React.useState(false);
   const dark = isDarkPalette(palette);
   const selected = !!item.selected;
@@ -176,11 +176,14 @@ function ProtocolCard({item, palette, rtl, selection, selectedLabel, unavailable
     accessibilityLabel={item.accessibilityName || item.title}
     accessibilityHint={item.ping ? `${subtitle} · ${item.ping}` : subtitle}
     accessibilityState={{...(selection?{checked:selected}:{}),disabled}}
-    disabled={disabled}
-    focusable={!disabled}
+    disabled={!!item.disabled || (disabled&&!onEdit)}
+    focusable={!disabled||!!onEdit}
     onFocus={() => setFocused(true)}
     onBlur={() => setFocused(false)}
-    onPress={onSelect}
+    onPress={disabled?undefined:onSelect}
+    onLongPress={item.disabled?undefined:onEdit}
+    accessibilityActions={onEdit&&!item.disabled?[{name:"longpress",label:editLabel}]:undefined}
+    onAccessibilityAction={e=>{if(e.nativeEvent.actionName==="longpress")onEdit?.();}}
     style={({pressed}) => [
       styles.card,
       square && styles.squareCard,
@@ -220,8 +223,8 @@ export default function VpnProtocolDesign(props: Props) {
   </View>;
 }
 
-export function SubscriptionProfileGrid({items,onPick,...props}:Omit<CardProps,'selection'> & {
-  items:readonly ProfileDesignItem[];onPick:(index:number)=>void;
+export function SubscriptionProfileGrid({items,onPick,onEdit,editLabel,...props}:Omit<CardProps,'selection'> & {
+  items:readonly ProfileDesignItem[];onPick:(index:number)=>void;onEdit?:(index:number)=>void;editLabel?:string;
 }){
   const {fontScale}=useWindowDimensions();
   const [width,setWidth]=React.useState(0);
@@ -231,7 +234,7 @@ export function SubscriptionProfileGrid({items,onPick,...props}:Omit<CardProps,'
   return <View testID="ava-profile-grid" accessibilityRole="radiogroup" style={styles.grid}
     onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
     {rows.map(row=><View key={row[0].index} style={[styles.row,{flexDirection:props.rtl?'row-reverse':'row'}]}>
-      {row.map(item=><ProtocolCard key={item.index} {...props} square={columns === 2 && fontScale <= 1.25} selection item={item} onSelect={()=>onPick(item.index)}/>)}
+      {row.map(item=><ProtocolCard key={item.index} {...props} square={columns === 2 && fontScale <= 1.25} selection item={item} onSelect={()=>onPick(item.index)} onEdit={onEdit?()=>onEdit(item.index):undefined} editLabel={editLabel}/>)}
       {columns === 2 && row.length === 1 && <View style={styles.spacer} />}
     </View>)}
   </View>;

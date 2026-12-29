@@ -164,11 +164,49 @@ class ProtocolLabInstrumentation:Instrumentation() {
         finish(if (ok && versionOk) Activity.RESULT_OK else Activity.RESULT_CANCELED, output)
     }
 
+    private fun profileEditSmoke(output: Bundle) {
+        val old = "vless://11111111-1111-4111-8111-111111111111@example.test:443?security=tls#Original"
+        val edited = old.replace(":443",":8443")
+        val row = ProfileEditor.source(old,edited).row
+        check(row.kind=="VLESS" && row.profile==edited)
+        check(runCatching { ProfileEditor.source(old,edited.replace(":8443",":99999")) }.isFailure)
+        check(runCatching { ProfileEditor.source(old,edited.replace("security=tls","security=tls&allowInsecure=1")) }.isFailure)
+        val nativeArgs=org.json.JSONArray().put("ssh.example.test").put("22").put("fixture").put("fixture").toString()
+        check(ProfileEditor.native("SSH",nativeArgs)==nativeArgs)
+        check(runCatching { ProfileEditor.native("SSH",nativeArgs.replace("22","0")) }.isFailure)
+        val temp = java.io.File(targetContext.cacheDir,"profile-edit-smoke-"+UUID.randomUUID()).apply{mkdirs()}
+        val isolated = object:android.content.ContextWrapper(targetContext){
+            override fun getApplicationContext():Context=this
+            override fun getNoBackupFilesDir():java.io.File=temp
+        }
+        try {
+            val store=XrayLibraryStore(isolated)
+            val sub=store.upsert("subscription","Fixture","https://example.test/sub")
+            fun rowJson(name:String,profile:String,local:Boolean=false)=JSONObject().put("name",name).put("kind","VLESS").put("profile",profile).apply{
+                if(local){put("localEdit",true);put("localEditKey","a".repeat(64))}
+            }
+            val initial=org.json.JSONArray().put(rowJson("Original",old)).toString()
+            val changed=org.json.JSONArray().put(rowJson("Edited",edited,true)).toString()
+            check(store.rememberSelection(sub.id,"https://example.test/sub",initial,0,null))
+            check(store.rememberEditedSelection(sub.id,"https://example.test/sub",changed,0,null))
+            check(store.restoreSelection()?.rows?.getJSONObject(0)?.optString("profile")==edited)
+            check(store.restoreSelection()?.selected==0)
+            check(store.rememberSelection(sub.id,"https://example.test/sub",initial,0,null))
+            check(store.restoreSelection()?.rows?.getJSONObject(0)?.optString("profile")==old)
+            val single=store.upsert("profile","Before",old)
+            check(store.upsert("profile","After",edited,single.id).id==single.id)
+            check(store.getSource(single.id)==edited && store.list().size==2)
+            output.putString("profile_edit","validated native/URI, encrypted cached edit, refresh original, standalone edit")
+        }finally{temp.deleteRecursively()}
+        finish(Activity.RESULT_OK,output)
+    }
+
     override fun onStart(){
         val output=Bundle()
         try{
             check(targetContext.packageName.endsWith(".lab"))
             if (args?.getString("dnsSmoke") == "yes") { dnsSmoke(output); return }
+            if (args?.getString("profileEditSmoke") == "yes") { profileEditSmoke(output); return }
             check(AvaSingNative.available())
             output.putString("native","sing-box 1.14.11 available")
             val link=targetContext.filesDir.resolve("protocol-lab-subscription.txt")

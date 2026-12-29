@@ -12,7 +12,7 @@ type Props={
   palette:ActiveLayoutPalette;rtl:boolean;status:string;meta:string;metaCountry?:string|null;serverLabel:string;serverName:string;
   protocolLabel?:string;failed?:boolean;latencyPending?:boolean;opaqueFallback?:boolean;
   connected:boolean;connecting:boolean;located:boolean;blocked:boolean;powerLabel:string;pickLabel:string;
-  onPower:()=>void;onChoose?:()=>void;onProbe?:()=>void;probeLabel:string;
+  onPower:()=>void;onChoose?:()=>void;onEdit?:()=>void;editLabel?:string;onProbe?:()=>void;probeLabel:string;
   downLabel:string;upLabel:string;history:Rate[];locale:string;topInset?:number;viewportHeight?:number;
 };
 export function dashboardColors(p:ActiveLayoutPalette,opaqueFallback=false){
@@ -177,7 +177,8 @@ export default function AvaNeonDashboard(o:Props){
       </View>
       <View testID="ava-neon-server-card" style={[styles.serverCard,{flexDirection:direction,borderColor:colors.serverBorder,backgroundColor:colors.serverSurface}]}>
         {!!colors.glassHighlight&&<View pointerEvents="none" style={[styles.glassHighlight,{backgroundColor:colors.glassHighlight}]}/>}
-        <Pressable testID="ava-neon-choose-config" disabled={!o.onChoose} onPress={o.onChoose}
+        <Pressable testID="ava-neon-choose-config" disabled={!o.onChoose&&!o.onEdit} onPress={o.onChoose} onLongPress={o.onEdit}
+          accessibilityActions={o.onEdit?[{name:"longpress",label:o.editLabel}]:undefined} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="longpress")o.onEdit?.();}}
           accessibilityRole="button" accessibilityLabel={o.pickLabel+': '+o.serverName}
           style={({pressed})=>[styles.serverText,{flexDirection:direction},pressed&&o.onChoose&&styles.pressedFeedback]}>
           <View style={styles.serverCopy}>

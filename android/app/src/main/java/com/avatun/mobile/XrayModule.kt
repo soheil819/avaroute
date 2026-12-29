@@ -88,6 +88,8 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
                             putString("kind", row.getString("kind"))
                             putString("profile", if (row.isNull("profile")) null else row.getString("profile"))
                             if(!row.isNull("nativeConfig"))putString("nativeConfig",row.getString("nativeConfig"))
+                            if(row.optBoolean("localEdit"))putBoolean("localEdit",true)
+                            if(row.has("localEditKey"))putString("localEditKey",row.getString("localEditKey"))
                         })
                     }
                 })
@@ -98,6 +100,10 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
     @ReactMethod
     fun rememberSelection(id: String?, expectedSource: String?, rowsJson: String?, selected: Int, usage: String?, promise: Promise) =
         libraryAction(promise) { library.rememberSelection(id, expectedSource, rowsJson, selected, usage) }
+
+    @ReactMethod
+    fun rememberEditedSelection(id: String, expectedSource: String, rowsJson: String, selected: Int, usage: String?, promise: Promise) =
+        libraryAction(promise) { library.rememberEditedSelection(id, expectedSource, rowsJson, selected, usage) }
 
     @ReactMethod
     fun listSaved(promise: Promise) = libraryAction(promise) {
@@ -114,6 +120,34 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
                 putString("nativeConfig",row.nativeConfig)
             }
         }
+    }
+
+    @ReactMethod
+    fun editableProfile(source: String, promise: Promise) = libraryAction(promise) {
+        runCatching { ProfileEditor.editable(source) }.getOrDefault(source)
+    }
+
+    @ReactMethod
+    fun validateProfileEdit(original: String, value: String, name: String, kind: String?, nativeArgs: Boolean, promise: Promise) = libraryAction(promise) {
+        try {
+            val label = ProfileEditor.label(name)
+            if (nativeArgs) {
+                val checkedKind = requireNotNull(kind)
+                val args = ProfileEditor.native(checkedKind, value)
+                Arguments.createMap().apply {
+                    putString("name",label); putString("kind",checkedKind); putNull("profile")
+                    putString("nativeConfig",args); putBoolean("localEdit",true)
+                }
+            } else {
+                val edit = ProfileEditor.source(original,value)
+                require(kind == null || edit.row.kind == kind)
+                Arguments.createMap().apply {
+                    putString("name",label); putString("kind",edit.row.kind)
+                    putString("profile",edit.row.profile); edit.row.nativeConfig?.let { putString("nativeConfig",it) }
+                    putString("source",edit.source); putBoolean("localEdit",true)
+                }
+            }
+        } catch (_: Exception) { throw IllegalArgumentException("Invalid edited configuration.") }
     }
 
     @ReactMethod

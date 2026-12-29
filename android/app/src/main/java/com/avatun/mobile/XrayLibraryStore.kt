@@ -96,6 +96,14 @@ internal class XrayLibraryStore(context: Context) {
         true
     }
 
+    /** Editing must never silently discard the modified row because a list
+     * exceeds the cache size. Refresh intentionally writes the server rows. */
+    fun rememberEditedSelection(id: String, expectedSource: String, rowsJson: String, selected: Int, usage: String?): Boolean = synchronized(lock) {
+        val bytes = strictEncode(rowsJson)
+        try { require(bytes.size < MAX_PLAINTEXT_BYTES - 1024) } finally { bytes.fill(0) }
+        rememberSelection(id, expectedSource, rowsJson, selected, usage)
+    }
+
     private fun selectionDigest(source: String): String {
         val input = strictEncode(source)
         return try { MessageDigest.getInstance("SHA-256").digest(input).joinToString("") { "%02x".format(it.toInt() and 255) } }
