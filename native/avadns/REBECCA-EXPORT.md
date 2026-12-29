@@ -106,3 +106,29 @@ stable profile ID (migrating earlier DNS identities where unambiguous).
 Clearing a user's override restores the original `profile.resolvers` or
 the physical network's resolvers if the provider supplied none. Other
 local edits still reset to the new provider profile on refresh.
+
+### Live shared-port verification (2026-12-29)
+
+The authorized Rebecca raw feed and /info both yielded all three native
+WhiteDNS profiles. All three native engines were rebuilt for ARM64, ARMv7,
+x86 and x86_64; the ARM64 Lab APK built and its signature verified. The
+parser test used the actual private exports without displaying credentials.
+
+The live IR-Beta CottenRouter owns both UDP and TCP port 53. Its routes are
+CottenDNS -> loopback 5357, MasterDNS -> loopback 5356, Soar -> loopback 5358.
+The Cotten server explicitly advertises Max and normal modes on the same
+listener. MasterDNS's server is UDP-only on 5356; the configured cipher 1
+and key were independently matched to the live subscription, with no
+credential disclosure. Soar listens on TCP and UDP 5358.
+
+| Engine | Local same-port interoperability | Live UDP port 53 | Live TCP port 53 |
+|---|---|---|---|
+| CottenMax | Protected UDP and TCP passed | HTTP 204 | HTTP 204 |
+| MasterDNS explicit XOR / microburst off | Real 32 KiB bidirectional data + tunneled DNS, both transports passed | Startup timeout | Startup timeout |
+| Soar bounded discovery | Real 15,360 bytes, UDP/TCP/auto passed | HTTP 204 twice | Timeout |
+
+Cotten legacy mode 3 also returned HTTP 204 over live TCP, while legacy UDP
+and auto timed out; the current named CottenMax profile selects authenticated
+Max. Live MasterDNS and Soar TCP are not declared working: router/backend
+or network-path diagnostics remain necessary. No server configuration or
+service was changed. Android device was disconnected during this build.
