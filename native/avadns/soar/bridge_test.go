@@ -112,7 +112,11 @@ func freePort(t *testing.T) int {
 }
 func testConfig(t *testing.T, key ed25519.PublicKey, resolver, transport string, timeout int) []byte {
 	t.Helper()
-	b, e := json.Marshal(map[string]any{"type": "soar", "domain": "t.example.com", "pubkey": base64.StdEncoding.EncodeToString(key), "resolvers": []string{resolver}, "soar": map[string]any{"transport": transport, "dialTimeoutSeconds": timeout}})
+	b, e := json.Marshal(map[string]any{"type": "soar", "domain": "t.example.com", "pubkey": base64.StdEncoding.EncodeToString(key), "resolvers": []string{resolver}, "soar": map[string]any{
+		"transport": transport, "discovery": true, "discoveryWant": 2, "discoveryConcurrency": 2, "discoveryPaceMs": 1000,
+		"safeQName": 101, "maxQName": 253, "maxAnswer": 1232, "holdMs": 500, "maxInflight": 128, "maxPathWindow": 32,
+		"maxStreams": 128, "streamWindowKiB": 256, "sendBufferKiB": 64, "sessionIdleSeconds": 90, "dialTimeoutSeconds": timeout, "country": "IR",
+	}})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -123,7 +127,9 @@ func testConfig(t *testing.T, key ed25519.PublicKey, resolver, transport string,
 // deliberately unchanged and answers actual DNS datagrams, not mock frames.
 func tcpResolver(t *testing.T, server string) string {
 	t.Helper()
-	l, e := net.Listen("tcp4", "127.0.0.1:0")
+	// DNS UDP and TCP can share the same numeric port. Keep the fixture
+	// addresses exactly the same to exercise the advertised mux contract.
+	l, e := net.Listen("tcp4", server)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -207,10 +213,10 @@ func startTestServer(t *testing.T, payload []byte) (string, ed25519.PublicKey, *
 
 func TestSoarProtectedUDPAndTCP(t *testing.T) {
 	payload := bytes.Repeat([]byte("soar-encrypted-tunnel-fixture\n"), 512)
-	for _, mode := range []string{"off", "only"} {
+	for _, mode := range []string{"off", "only", "auto"} {
 		t.Run(mode, func(t *testing.T) {
 			resolver, pub, called := startTestServer(t, payload)
-			if mode == "only" {
+			if mode != "off" {
 				resolver = tcpResolver(t, resolver)
 			}
 			protector, udp, tcp := testBroker(t, 1)
@@ -305,7 +311,7 @@ func TestRejectProtectionAndInvalidConfig(t *testing.T) {
 	for _, bad := range []string{
 		`{"domain":"t.example.com","pubkey":"bad","resolvers":["1.1.1.1"]}`,
 		fmt.Sprintf(`{"domain":"t.example.com","pubkey":%q,"resolvers":["resolver.example.com:53"]}`, base64.StdEncoding.EncodeToString(key)),
-		fmt.Sprintf(`{"domain":"t.example.com","pubkey":%q,"resolvers":["1.1.1.1"],"soar":{"discovery":true}}`, base64.StdEncoding.EncodeToString(key)),
+		fmt.Sprintf(`{"domain":"t.example.com","pubkey":%q,"resolvers":["1.1.1.1"],"soar":{"discovery":true,"discoveryWant":17}}`, base64.StdEncoding.EncodeToString(key)),
 		fmt.Sprintf(`{"domain":"t.example.com","pubkey":%q,"resolvers":[]}`, base64.StdEncoding.EncodeToString(key)),
 	} {
 		if _, _, _, e := parseConfig([]byte(bad)); e == nil {
@@ -354,4 +360,84 @@ func TestWrongKeyAndCancellation(t *testing.T) {
 		c.Close()
 		t.Fatal("canceled session retained listener")
 	}
+}
+
+func TestWhiteDNSResolverScopeAndTuning(t *testing.T) {
+	key, _, _ := ed25519.GenerateKey(rand.Reader)
+	profile := map[string]any{
+		"type": "soar", "domain": "account.s.example.test", "pubkey": base64.StdEncoding.EncodeToString(key),
+		"resolvers":        []string{"192.0.2.9:53", "2001:db8::1", "192.0.2.9"},
+		"system_resolvers": []string{"198.51.100.45"},
+		"soar": map[string]any{
+			"transport": "auto", "discovery": true, "discoveryWant": 2, "discoveryConcurrency": 2, "discoveryPaceMs": 1000,
+			"safeQName": 101, "maxQName": 253, "maxAnswer": 1232, "holdMs": 500, "maxInflight": 128, "maxPathWindow": 32,
+			"maxStreams": 128, "streamWindowKiB": 256, "sendBufferKiB": 64, "sessionIdleSeconds": 90, "dialTimeoutSeconds": 90, "country": "IR",
+		},
+	}
+	data, _ := json.Marshal(profile)
+	cfg, allow, timeout, err := parseConfig(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Discovery.Enabled || !cfg.Discovery.ExplicitCandidatesOnly || cfg.Discovery.Country != "IR" ||
+		cfg.Discovery.Want != 2 || cfg.Discovery.Concurrency != 2 || cfg.Discovery.Pace != time.Second ||
+		cfg.TCP != "auto" || cfg.SafeQName != 101 || cfg.MaxQName != 253 || cfg.MaxAnswer != 1232 ||
+		cfg.Hold != 500*time.Millisecond || cfg.MaxInflight != 128 || cfg.MaxPathWindow != 32 || cfg.MaxStreams != 128 ||
+		cfg.StreamWindow != 256*1024 || cfg.SendBuffer != 64*1024 || cfg.SessionIdle != 90*time.Second || timeout != 90*time.Second {
+		t.Fatal("WhiteDNS Soar tuning not retained")
+	}
+	if len(cfg.Resolvers) != 1 || cfg.Resolvers[0] != "192.0.2.9:53" ||
+		len(cfg.Discovery.Candidates) != 1 || cfg.Discovery.Candidates[0] != "[2001:db8::1]:53" ||
+		len(allow) != 2 {
+		t.Fatal("explicit resolvers did not completely override system list")
+	}
+	delete(profile, "resolvers")
+	delete(profile, "system_resolvers")
+	data, _ = json.Marshal(profile)
+	if _, _, _, err = parseConfig(data); err == nil {
+		t.Fatal("discovery without approved resolvers accepted")
+	}
+}
+
+func TestWhiteDNSBoundedDiscoveryFindsApprovedResolver(t *testing.T) {
+	payload := bytes.Repeat([]byte("discovery-fixture"), 256)
+	resolver, pub, called := startTestServer(t, payload)
+	tcpResolver(t, resolver)
+	// First approved seed is silent. The second explicitly approved endpoint
+	// must be found using the actual upstream's authenticated discovery scheduler.
+	silent, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	base := map[string]any{
+		"type": "soar", "domain": "t.example.com", "pubkey": base64.StdEncoding.EncodeToString(pub),
+		"resolvers": []string{silent.LocalAddr().String(), resolver},
+		"soar": map[string]any{
+			"transport": "auto", "discovery": true, "discoveryWant": 2, "discoveryConcurrency": 2, "discoveryPaceMs": 1000,
+			"country": "IR", "dialTimeoutSeconds": 15,
+		},
+	}
+	raw, _ := json.Marshal(base)
+	protector, _, _ := testBroker(t, 1)
+	port := freePort(t)
+	s, e := Start(t.Context(), raw, protector, port, testUser, testPass)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	proxy := &url.URL{Scheme: "socks5", Host: fmt.Sprintf("127.0.0.1:%d", port), User: url.UserPassword(testUser, testPass)}
+	tr := &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true}
+	defer tr.CloseIdleConnections()
+	client := &http.Client{Transport: tr, Timeout: 18 * time.Second}
+	result, e := client.Get("http://" + originName)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got, e := io.ReadAll(result.Body)
+	result.Body.Close()
+	if e != nil || result.StatusCode != 200 || !bytes.Equal(got, payload) || called.Load() == 0 {
+		t.Fatalf("approved discovery payload mismatch (%d bytes)", len(got))
+	}
+	t.Logf("bounded discovery found explicitly configured resolver through shared DNS port, %d bytes", len(got))
 }

@@ -8,3 +8,6 @@ require (
 )
 
 require golang.org/x/crypto v0.52.0 // indirect
+
+// Upstream pinned source with a narrow, opt-in resolver-discovery scope control.
+replace github.com/getlantern/soar => ./upstream

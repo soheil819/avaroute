@@ -160,14 +160,32 @@ func parseConfig(data []byte) (upstream.Config, map[netip.AddrPort]struct{}, tim
 	if err != nil {
 		return zero, nil, 0, err
 	}
-	// Discovery actively contacts candidate resolvers not explicitly named in the
-	// profile. Do not silently enable it or choose public DNS servers.
+	// A WhiteDNS discovery request is confined to the validated resolver list.
+	// The pinned upstream patch omits host/bundled/public/range candidates.
+	// An explicit user override replaces the profile list even in this mode.
 	s := p.Soar
-	if s.Discovery != nil && *s.Discovery {
-		return zero, nil, 0, errors.New("Soar discovery is not supported; configure explicit resolvers")
+	country := strings.ToUpper(s.Country)
+	if country != "" && (len(country) != 2 || country[0] < 'A' || country[0] > 'Z' || country[1] < 'A' || country[1] > 'Z') {
+		return zero, nil, 0, errors.New("invalid Soar discovery country")
 	}
-	if s.DiscoveryWant != 0 || s.DiscoveryConcurrency != 0 || s.DiscoveryPaceMs != 0 || s.Country != "" {
-		return zero, nil, 0, errors.New("unsupported Soar discovery options")
+	if !bounded(s.DiscoveryWant, 1, 16) || !bounded(s.DiscoveryConcurrency, 1, 16) || !bounded(s.DiscoveryPaceMs, 1, 60000) {
+		return zero, nil, 0, errors.New("Soar discovery settings out of range")
+	}
+	discovery := upstream.Discovery{
+		Enabled:                s.Discovery != nil && *s.Discovery,
+		Country:                country,
+		Want:                   s.DiscoveryWant,
+		Concurrency:            s.DiscoveryConcurrency,
+		Pace:                   time.Duration(s.DiscoveryPaceMs) * time.Millisecond,
+		ExplicitCandidatesOnly: true,
+	}
+	seeds := addresses
+	if discovery.Enabled {
+		// Use the first requested resolver immediately, and allow the official
+		// discovery scheduler to authenticate the rest at the requested pace.
+		// The independent FD protection hooks still enforce the complete list.
+		seeds = addresses[:1]
+		discovery.Candidates = addresses[1:]
 	}
 	transport := s.Transport
 	switch transport {
@@ -188,5 +206,5 @@ func parseConfig(data []byte) (upstream.Config, map[netip.AddrPort]struct{}, tim
 	if seconds == 0 {
 		seconds = 90
 	}
-	return upstream.Config{Zone: zone, ServerKey: ed25519.PublicKey(key), Resolvers: addresses, Discovery: upstream.Discovery{Enabled: false}, SafeQName: s.SafeQName, MaxQName: s.MaxQName, MaxAnswer: s.MaxAnswer, MaxInflight: s.MaxInflight, MaxPathWindow: s.MaxPathWindow, MaxStreams: s.MaxStreams, StreamWindow: uint64(s.StreamWindowKiB) * 1024, SendBuffer: s.SendBufferKiB * 1024, Hold: time.Duration(s.HoldMs) * time.Millisecond, SessionIdle: time.Duration(s.SessionIdleSeconds) * time.Second, TCP: transport}, allow, time.Duration(seconds) * time.Second, nil
+	return upstream.Config{Zone: zone, ServerKey: ed25519.PublicKey(key), Resolvers: seeds, Discovery: discovery, SafeQName: s.SafeQName, MaxQName: s.MaxQName, MaxAnswer: s.MaxAnswer, MaxInflight: s.MaxInflight, MaxPathWindow: s.MaxPathWindow, MaxStreams: s.MaxStreams, StreamWindow: uint64(s.StreamWindowKiB) * 1024, SendBuffer: s.SendBufferKiB * 1024, Hold: time.Duration(s.HoldMs) * time.Millisecond, SessionIdle: time.Duration(s.SessionIdleSeconds) * time.Second, TCP: transport}, allow, time.Duration(seconds) * time.Second, nil
 }
