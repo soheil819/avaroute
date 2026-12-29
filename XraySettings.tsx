@@ -12,17 +12,17 @@ const pageSize = 40;
 const appBridge = NativeModules.AvaXray as {listApps(): Promise<AppChoice[]>; appIcons(ids: string[]): Promise<Record<string, string>>; saveAppTraffic?(mode:AppMode,packages:string[]):Promise<boolean>} | undefined;
 type AppMode = 'all' | 'include' | 'exclude';
 type AppTrafficPrefs = {appMode:AppMode;packages:Record<AppMode,string[]>};
-type LocalProxyPrefs = {enabled:boolean;socks:number;http:number};
+type LocalProxyPrefs = {enabled:boolean;socks:number;http:number;lan:boolean};
 const localProxyKey='avatun.xrayLocalProxy.v1';
 const appTrafficKey='avatun.appTraffic.v1';
-const initialLocalProxy:LocalProxyPrefs={enabled:false,socks:10808,http:10809};
+const initialLocalProxy:LocalProxyPrefs={enabled:false,socks:10808,http:10809,lan:false};
 const initialAppTraffic:AppTrafficPrefs={appMode:'all',packages:{all:[],include:[],exclude:[]}};
 const localProxyNative=NativeModules.AvaLocalProxy as undefined|{
-  savePrefs(enabled:boolean,socks:number,http:number):Promise<boolean>;
+  savePrefs(enabled:boolean,socks:number,http:number,lan:boolean):Promise<boolean>;
   start(socks:number,http:number):Promise<boolean>;
   stop():Promise<boolean>;
 };
-const validPorts=(v:LocalProxyPrefs)=>typeof v.enabled==='boolean'&&Number.isInteger(v.socks)&&Number.isInteger(v.http)&&
+const validPorts=(v:LocalProxyPrefs)=>typeof v.enabled==='boolean'&&typeof v.lan==='boolean'&&(!v.lan||v.enabled)&&Number.isInteger(v.socks)&&Number.isInteger(v.http)&&
   v.socks>=1024&&v.socks<=65535&&v.http>=1024&&v.http<=65535&&v.socks!==v.http;
 function parseAppTrafficPrefs(raw:string):AppTrafficPrefs|null{
   try{
@@ -46,10 +46,12 @@ function useNewXraySettings() {
     let mounted=true;
     void AsyncStorage.getItem(localProxyKey).then(raw=>{
       if(!raw||!mounted||proxyEdited.current)return;
-      const parsed=JSON.parse(raw) as LocalProxyPrefs;
+      const stored=JSON.parse(raw) as Partial<LocalProxyPrefs>;
+      // Existing settings never opt in to LAN access implicitly.
+      const parsed={...stored,lan:stored?.enabled===true&&stored?.lan===true} as LocalProxyPrefs;
       if(parsed&&validPorts(parsed)){
         updateLocalProxy(parsed);
-        void localProxyNative?.savePrefs(parsed.enabled,parsed.socks,parsed.http).catch(()=>undefined);
+        void localProxyNative?.savePrefs(parsed.enabled,parsed.socks,parsed.http,parsed.lan).catch(()=>undefined);
       }
     }).catch(()=>undefined);
     return()=>{mounted=false;};
@@ -57,8 +59,9 @@ function useNewXraySettings() {
   const setLocalProxy=async(next:LocalProxyPrefs)=>{
     if(!validPorts(next))throw new Error('Invalid local proxy ports');
     proxyEdited.current=true;
+    await localProxyNative?.savePrefs(next.enabled,next.socks,next.http,next.lan);
+    // Native authority comes first; rejected settings do not implicitly enable LAN.
     await AsyncStorage.setItem(localProxyKey,JSON.stringify(next));
-    await localProxyNative?.savePrefs(next.enabled,next.socks,next.http);
     updateLocalProxy(next);
   };
   const [mtu, setMtu] = useState('1400');

@@ -29,6 +29,43 @@ private fun http(port: Int): Pair<String,Socket> {
     return line to c
 }
 fun main() {
+    // Scope and authentication are independent of device/network state, and
+    // this fixture cannot bind any real non-loopback interface.
+    fun ip(s:String)=InetAddress.getByName(s)
+    val scope=checkNotNull(LanProxyScope.of("ap0",ip("192.168.43.1"),24))
+    check(scope.accepts(ip("192.168.43.2")) && scope.accepts(ip("192.168.43.254")))
+    for(peer in listOf("192.168.43.1","192.168.43.0","192.168.43.255","192.168.44.2","8.8.8.8","127.0.0.2","::1"))
+        check(!scope.accepts(ip(peer)))
+    check(LanProxyScope.of("ap0",ip("0.0.0.0"),24)==null)
+    check(LanProxyScope.of("ap0",ip("10.2.3.4"),8)==null)
+    check(LanProxyScope.of("ap0",ip("100.64.1.1"),24)==null)
+    check(LanProxyScope.of("ap0",ip("2001:db8::1"),64)==null)
+    check(LanProxyScope.of("ap0",ip("192.168.43.0"),24)==null)
+    check(LanProxyScope.dedicatedApName("ap0")&&LanProxyScope.dedicatedApName("swlan0"))
+    for(name in listOf("wlan0","wlan1","tun0","rmnet_data0","eth0","rndis0"))check(!LanProxyScope.dedicatedApName(name))
+    val auth=LanProxyAuth.create()
+    val other=LanProxyAuth.create()
+    check(auth.password.length==32 && auth.password!=other.password && !auth.toString().contains(auth.password))
+    check(auth.accepts("ava".toByteArray(),auth.password.toByteArray()))
+    check(!auth.accepts("bad".toByteArray(),auth.password.toByteArray()))
+    check(!auth.accepts("ava".toByteArray(),other.password.toByteArray()))
+    // Actual RFC1929 framing, including exact auth success/failure bytes.
+    fun handshake(candidate:String):Pair<Boolean,List<Byte>> {
+        val user="ava".toByteArray();val password=candidate.toByteArray()
+        val frame=byteArrayOf(1,user.size.toByte())+user+byteArrayOf(password.size.toByte())+password
+        val response=java.io.ByteArrayOutputStream()
+        val ok=auth.authenticateSocks(DataInputStream(java.io.ByteArrayInputStream(frame)),response)
+        return ok to response.toByteArray().toList()
+    }
+    check(handshake(auth.password)==(true to listOf<Byte>(1,0)))
+    check(handshake(other.password)==(false to listOf<Byte>(1,1)))
+    val basic=java.util.Base64.getEncoder().encodeToString("ava:${auth.password}".toByteArray())
+    val header="Proxy-Authorization: Basic $basic"
+    check(auth.acceptsHttp(listOf(header)))
+    check(!auth.acceptsHttp(listOf(header,header)))
+    check(!auth.acceptsHttp(listOf("Authorization: Basic $basic")))
+    check(!other.acceptsHttp(listOf(header))&&!auth.acceptsHttp(emptyList()))
+
     val upstream = ServerSocket(0,8,loop)
     val worker = thread(isDaemon=true) {
         while (!upstream.isClosed) {
@@ -83,6 +120,18 @@ fun main() {
             LocalProxyRuntime.syncEngine(context,engine)
             check(runCatching { client(p1).close() }.isFailure)
         }
-        println("Local proxy: 9 native engine paths, SOCKS5 + HTTP CONNECT, guarded DNS, ownership, split-route reject, disconnect/handoff, and Xray/DNS isolation passed")
+        // The LAN switch remains opt-in; enabling it for Xray never binds a
+        // new loopback listener or bypasses a missing app-owned VPN.
+        check(!LocalProxySettingsStore.read(context).lan)
+        LocalProxySettingsStore.save(context,LocalProxyPrefs(true,p1,p2,lan=true))
+        manager.activate(foreign);LocalProxyRuntime.syncEngine(context,"xray")
+        val lan=LocalProxyRuntime.lanStatus(context)
+        check(lan.state=="waiting-vpn"&&lan.addresses.isEmpty()&&lan.password==null)
+        check(runCatching { client(p1).close() }.isFailure)
+        check(foreign.created==0&&foreign.resolved==0)
+        LocalProxyRuntime.syncEngine(context,"dns")
+        check(LocalProxyRuntime.lanStatus(context).state=="waiting-vpn")
+        check(runCatching { client(p1).close() }.isFailure)
+        println("Local + LAN proxy: source scopes, credentials, 9 native engines, verified routes/DNS, ownership, disconnect, Xray loopback/DNS isolation passed")
     } finally { LocalProxyRuntime.stop(); upstream.close(); worker.join(1000) }
 }

@@ -20,9 +20,9 @@ class IpPrefix(private val raw: InetAddress, val prefixLength: Int) {
 class RouteInfo(val destination: IpPrefix, val type: Int = RTN_UNICAST) {
     companion object { const val RTN_UNICAST = 1; const val RTN_THROW = 9 }
 }
-class LinkProperties(val routes: List<RouteInfo>, val dnsServers: List<InetAddress>)
+class LinkProperties(val routes: List<RouteInfo>, val dnsServers: List<InetAddress>, val interfaceName:String?=null)
 class NetworkCapabilities(val ownerUid: Int, val vpn: Boolean) {
-    companion object { const val TRANSPORT_VPN = 4 }
+    companion object { const val TRANSPORT_VPN = 4; const val TRANSPORT_WIFI=1 }
     fun hasTransport(type: Int) = vpn && type == TRANSPORT_VPN
 }
 class Network(val caps: NetworkCapabilities, var links: LinkProperties, val fixturePort: Int) {
@@ -54,6 +54,7 @@ object InetAddresses {
 }
 class ConnectivityManager {
     var activeNetwork: Network? = null
+    val allNetworks: Array<Network> get() = listOfNotNull(activeNetwork).toTypedArray()
     var registered: NetworkCallback? = null
     fun getNetworkCapabilities(n: Network): NetworkCapabilities? = n.caps
     fun getLinkProperties(n: Network): LinkProperties? = n.links
@@ -71,4 +72,12 @@ class ConnectivityManager {
         open fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {}
         open fun onLost(network: Network) {}
     }
+}
+
+class TetheringInterface(val type:Int,private val name:String) { fun getInterface()=name }
+class TetheringManager {
+    companion object { const val TETHERING_WIFI=0 }
+    interface TetheringEventCallback { fun onTetheredInterfacesChanged(interfaces:Set<TetheringInterface>) {} }
+    fun registerTetheringEventCallback(executor:java.util.concurrent.Executor,callback:TetheringEventCallback) {}
+    fun unregisterTetheringEventCallback(callback:TetheringEventCallback) {}
 }

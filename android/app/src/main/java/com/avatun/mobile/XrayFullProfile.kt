@@ -97,10 +97,14 @@ internal object XrayFullProfile {
             json.optJSONObject("dns")?.let{put("dns",it)}
             json.optJSONObject("routing")?.let{put("routing",it)}
         }
-        fun checkPorts() {
+        fun runtimeLocalProxy(proxy:XrayLocalProxy?):JSONObject=JSONObject(json.toString()).also { runtime ->
+            val tags=runtime.optJSONObject("dns")?.optString("tag")?.takeIf(String::isNotEmpty)?.let{setOf(it)} ?: emptySet()
+            proxy?.appendMissingTo(runtime.getJSONArray("inbounds"),tags)
+        }
+        fun checkPorts(proxy:XrayLocalProxy?=null) {
             val sockets=mutableListOf<ServerSocket>()
             try {
-                val ins=json.getJSONArray("inbounds")
+                val ins=runtimeLocalProxy(proxy).getJSONArray("inbounds")
                 for(i in 1 until ins.length()){
                     val server=ServerSocket().also(sockets::add);server.reuseAddress=true
                     server.bind(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127,0,0,1)),ins.getJSONObject(i).getInt("port")))

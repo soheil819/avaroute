@@ -9,6 +9,7 @@ import android.net.RouteInfo
 import android.os.Build
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -28,27 +29,32 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ConcurrentHashMap
 
-internal data class LocalProxyPrefs(val enabled: Boolean, val socks: Int, val http: Int)
+internal data class LocalProxyPrefs(val enabled: Boolean, val socks: Int, val http: Int, val lan: Boolean = false)
 
 internal object LocalProxySettingsStore {
     private const val FILE = "ava_local_proxy"
     private const val ENABLED = "enabled"
     private const val SOCKS = "socks"
     private const val HTTP = "http"
+    private const val LAN = "lan"
 
     fun save(context: Context, prefs: LocalProxyPrefs): Boolean =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-            .putBoolean(ENABLED, prefs.enabled).putInt(SOCKS, prefs.socks).putInt(HTTP, prefs.http).commit()
+            .putBoolean(ENABLED, prefs.enabled).putInt(SOCKS, prefs.socks).putInt(HTTP, prefs.http)
+            .putBoolean(LAN, prefs.enabled && prefs.lan).commit()
 
     fun read(context: Context): LocalProxyPrefs {
         val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-        return LocalProxyPrefs(p.getBoolean(ENABLED, false), p.getInt(SOCKS, 10808), p.getInt(HTTP, 10809))
+        val enabled=p.getBoolean(ENABLED, false)
+        return LocalProxyPrefs(enabled, p.getInt(SOCKS, 10808), p.getInt(HTTP, 10809), enabled && p.getBoolean(LAN, false))
     }
 }
 
-/** Loopback SOCKS5 and HTTP CONNECT listener for non-Xray VPN engines. */
+/** Loopback proxy for native VPN engines, plus optional authenticated private LAN
+ * listeners for every routed VPN engine. All egress goes through its verified VPN. */
 internal object LocalProxyRuntime {
     private const val MAX_HEADER = 32 * 1024
     private const val CONNECT_TIMEOUT_MS = 12_000
@@ -57,6 +63,10 @@ internal object LocalProxyRuntime {
     private var running: Session? = null
     private var desiredEngine: String? = null
     private val nativeEngines = setOf("wireguard", "ikev2", "anyconnect", "openvpn", "sstp", "l2tp", "amneziawg", "ssh", "mmdssh")
+    private val vpnEngines = nativeEngines + "xray" // DNS carriers/Sing/Hysteria use Xray; Just DNS is not a traffic VPN.
+    private data class LanListener(val scope:LanProxyScope,val socks:ServerSocket,val http:ServerSocket)
+    internal data class LanStatus(val supported:Boolean,val state:String,val addresses:List<String>,val socks:Int,val http:Int,
+                                  val username:String?=null,val password:String?=null) { override fun toString()="LanStatus($state, credentials redacted)" }
 
     /** The only permissible egress is an explicitly bound, app-owned VPN network. */
     private data class Lease(val network: Network, val routes: List<RouteInfo>, val dns: List<InetAddress>) {
@@ -66,9 +76,13 @@ internal object LocalProxyRuntime {
     private class Session(
         val manager: ConnectivityManager,
         val owner: Int,
-        val socks: ServerSocket,
-        val http: ServerSocket,
-        val pool: ExecutorService
+        val engine: String,
+        val prefs: LocalProxyPrefs,
+        val socks: ServerSocket?,
+        val http: ServerSocket?,
+        val pool: ExecutorService,
+        val discovery: LanProxyDiscovery?,
+        val timer: ScheduledExecutorService?
     ) {
         val clients = Semaphore(MAX_CLIENTS)
         val sockets = ConcurrentHashMap.newKeySet<Socket>()
@@ -76,6 +90,10 @@ internal object LocalProxyRuntime {
         var lease: Lease? = null
         var epoch = 0L
         var lostNetwork: Network? = null
+        var auth: LanProxyAuth? = null
+        var scopes: Set<LanProxyScope> = emptySet()
+        val lanListeners = mutableMapOf<LanProxyScope,LanListener>()
+        // Existing sockets close on lease or LAN interface change.
 
         fun snapshot(): Lease? {
             // Do not guess ownership on Android releases where it cannot be verified.
@@ -103,28 +121,41 @@ internal object LocalProxyRuntime {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: error("Connectivity unavailable")
         synchronized(lock) {
             val prefs = LocalProxySettingsStore.read(context)
+            val engine=desiredEngine ?: return
             if (!prefs.enabled || prefs.socks != socksPort || prefs.http != httpPort) return
-            if (running?.let { !it.socks.isClosed && !it.http.isClosed &&
-                    it.socks.localPort == socksPort && it.http.localPort == httpPort } == true) return
+            if (engine == "xray" && !prefs.lan) { stopLocked(); return }
+            if (running?.let { it.prefs==prefs && it.engine==engine && it.socks?.isClosed!=true && it.http?.isClosed!=true }==true) return
             stopLocked()
             val loopback = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
-            val socks = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(loopback, socksPort), MAX_CLIENTS) }
-            val http = try {
-                ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(loopback, httpPort), MAX_CLIENTS) }
-            } catch (e: Exception) {
-                runCatching { socks.close() }
-                throw e
+            var socks:ServerSocket?=null
+            var http:ServerSocket?=null
+            if(engine in nativeEngines) {
+                try {
+                    socks=listen(loopback,socksPort)
+                    http=listen(loopback,httpPort)
+                } catch(e:Exception) {
+                    runCatching { socks?.close() }; runCatching { http?.close() }; throw e
+                }
             }
+            // Xray's own loopback ports remain untouched. LAN sockets, however,
+            // use the actual OS VPN network (including user-selected app/filter
+            // and route policy) rather than a different core outbound or underlay.
             val pool = Executors.newCachedThreadPool { task -> Thread(task, "ava-local-proxy").apply { isDaemon = true } }
-            val session = Session(manager, context.applicationInfo.uid, socks, http, pool)
+            val discovery=if(prefs.lan)LanProxyDiscovery(context.applicationContext) else null
+            val timer=if(prefs.lan)Executors.newSingleThreadScheduledExecutor { task -> Thread(task,"ava-lan-watch").apply{isDaemon=true} } else null
+            val session = Session(manager, context.applicationInfo.uid, engine, prefs, socks, http, pool, discovery,timer)
             running = session
             try {
-                // Observe the default network, but keep the listener armed through a VPN handoff.
-                // A missing/unverified VPN always rejects new requests, never uses the underlay.
                 watchVpn(session)
                 refreshLocked(session)
-                pool.execute { acceptLoop(session, socks, ::serveSocks) }
-                pool.execute { acceptLoop(session, http, ::serveHttp) }
+                socks?.let { server -> pool.execute { acceptLoop(session, server, false, null) } }
+                http?.let { server -> pool.execute { acceptLoop(session, server, true, null) } }
+                refreshLanLocked(session)
+                timer?.scheduleWithFixedDelay({
+                    synchronized(lock) {
+                        if(running===session)runCatching { refreshLocked(session);refreshLanLocked(session) }
+                    }
+                },2,2,TimeUnit.SECONDS)
             } catch (e: Exception) {
                 stopLocked()
                 throw e
@@ -132,15 +163,24 @@ internal object LocalProxyRuntime {
         }
     }
 
-    /** Entry point used by the native quick-connect state and settings bridge. */
+    private fun listen(address:InetAddress,port:Int):ServerSocket =
+        ServerSocket().let { socket ->
+            try {
+                socket.reuseAddress=true
+                socket.bind(InetSocketAddress(address,port),MAX_CLIENTS)
+                socket
+            } catch(e:Exception) { runCatching { socket.close() };throw e }
+        }
+
+    /** Called on explicit core connection/disconnection, including quick tile. */
     fun syncEngine(context: Context, engine: String?) = synchronized(lock) {
-        desiredEngine = engine?.takeIf(nativeEngines::contains)
+        desiredEngine = engine?.takeIf(vpnEngines::contains)
         syncPrefs(context)
     }
 
     fun syncPrefs(context: Context) = synchronized(lock) {
         val prefs = LocalProxySettingsStore.read(context)
-        if (!prefs.enabled || desiredEngine == null) {
+        if (!prefs.enabled || desiredEngine == null || desiredEngine=="xray" && !prefs.lan) {
             stopLocked(); return@synchronized
         }
         runCatching { start(context, prefs.socks, prefs.http) }
@@ -149,14 +189,63 @@ internal object LocalProxyRuntime {
 
     fun stop() = synchronized(lock) { stopLocked() }
 
+    private fun closeLanLocked(session: Session) {
+        session.lanListeners.values.forEach {
+            runCatching { it.socks.close() };runCatching { it.http.close() }
+        }
+        session.lanListeners.clear()
+        session.scopes=emptySet()
+        session.auth=null
+    }
+
     private fun stopLocked() {
         val session = running ?: return
         running = null
+        session.timer?.shutdownNow()
+        session.discovery?.close()
         runCatching { session.callback?.let(session.manager::unregisterNetworkCallback) }
         session.lease = null
-        runCatching { session.socks.close() }; runCatching { session.http.close() }
+        closeLanLocked(session)
+        runCatching { session.socks?.close() };runCatching { session.http?.close() }
         session.closeClients()
         session.pool.shutdownNow()
+    }
+
+    private fun refreshLanLocked(session: Session) {
+        if(running!==session || !session.prefs.lan)return
+        // Do not open a listening port before ownership/routes are confirmed.
+        val next=if(session.lease!=null)session.discovery?.scopes().orEmpty() else emptySet()
+        if(next!=session.scopes) {
+            if(session.lanListeners.isNotEmpty())session.closeClients()
+            closeLanLocked(session)
+            session.scopes=next
+        }
+        if(next.isEmpty())return
+        for(scope in next) {
+            if(scope in session.lanListeners)continue
+            val socks=runCatching { listen(scope.address,session.prefs.socks) }.getOrNull() ?: continue
+            val http=runCatching { listen(scope.address,session.prefs.http) }.getOrNull()
+            if(http==null) { runCatching { socks.close() };continue }
+            if(session.auth==null)session.auth=LanProxyAuth.create()
+            session.lanListeners[scope]=LanListener(scope,socks,http)
+            session.pool.execute { acceptLoop(session,socks,false,scope) }
+            session.pool.execute { acceptLoop(session,http,true,scope) }
+        }
+    }
+
+    fun lanStatus(context:Context):LanStatus=synchronized(lock) {
+        val p=LocalProxySettingsStore.read(context)
+        fun status(state:String)=LanStatus(Build.VERSION.SDK_INT>=30,state,emptyList(),p.socks,p.http)
+        if(Build.VERSION.SDK_INT<30)return@synchronized status("unsupported")
+        if(!p.enabled||!p.lan)return@synchronized status("disabled")
+        val session=running?.takeIf { it.prefs==p } ?: return@synchronized status("waiting-vpn")
+        refreshLocked(session);refreshLanLocked(session)
+        if(session.lease==null)return@synchronized status("waiting-vpn")
+        if(session.scopes.isEmpty())return@synchronized status("no-interface")
+        val addresses=session.lanListeners.keys.mapNotNull { it.address.hostAddress }.sorted()
+        val auth=session.auth
+        if(addresses.isEmpty()||auth==null)return@synchronized status("port-unavailable")
+        LanStatus(true,"running",addresses,p.socks,p.http,auth.username,auth.password)
     }
 
     private fun refreshLocked(session: Session): Lease? {
@@ -167,6 +256,7 @@ internal object LocalProxyRuntime {
             // Socket binding makes an old socket stay on its original network until closed.
             if (session.lease != null) session.closeClients()
             session.lease = next
+            closeLanLocked(session) // credentials/listeners invalid across VPN lease changes
         }
         return next
     }
@@ -190,6 +280,7 @@ internal object LocalProxyRuntime {
                     if (running === session && session.lease?.network == network) {
                         session.lostNetwork = network
                         session.lease = null
+                        closeLanLocked(session)
                         session.closeClients()
                     }
                 }
@@ -199,33 +290,49 @@ internal object LocalProxyRuntime {
         session.manager.registerDefaultNetworkCallback(callback)
     }
 
-    private fun acceptLoop(session: Session, server: ServerSocket, handler: (Session, Socket) -> Unit) {
+    private fun acceptLoop(session: Session, server: ServerSocket, http:Boolean, scope:LanProxyScope?) {
         while (!server.isClosed) {
             val socket = try { server.accept() } catch (_: Exception) { break }
             if (!session.clients.tryAcquire()) { runCatching { socket.close() }; continue }
-            synchronized(lock) {
-                if (running !== session) { session.clients.release(); runCatching { socket.close() }; return }
-                session.sockets.add(socket)
+            var auth:LanProxyAuth?=null
+            val allowed=synchronized(lock) {
+                if(running !== session) { session.clients.release();runCatching { socket.close() };return }
+                if(scope!=null) {
+                    val listener=session.lanListeners[scope]
+                    val bound=if(http)listener?.http else listener?.socks
+                    auth=session.auth
+                    if(bound!==server || auth==null || !scope.accepts(socket.inetAddress) ||
+                        scope !in session.discovery?.scopes().orEmpty() || refreshLocked(session)==null ||
+                        session.auth!==auth) {
+                        false
+                    } else { session.sockets.add(socket);true }
+                } else { session.sockets.add(socket);true }
             }
+            if(!allowed) {session.clients.release();runCatching { socket.close() };continue}
+            val acceptedAuth=auth
             runCatching {
                 session.pool.execute {
-                    try { socket.soTimeout = 30_000; handler(session, socket) }
-                    catch (_: Exception) { runCatching { socket.close() } }
-                    finally { session.sockets.remove(socket); session.clients.release(); runCatching { socket.close() } }
+                    try {
+                        socket.soTimeout = 30_000
+                        if(http)serveHttp(session,socket,acceptedAuth) else serveSocks(session,socket,acceptedAuth)
+                    } catch (_: Exception) { runCatching { socket.close() } }
+                    finally { session.sockets.remove(socket);session.clients.release();runCatching { socket.close() } }
                 }
-            }.onFailure { session.sockets.remove(socket); session.clients.release(); runCatching { socket.close() } }
+            }.onFailure { session.sockets.remove(socket);session.clients.release();runCatching { socket.close() } }
         }
     }
 
-    private fun connect(session: Session, host: String, port: Int): Socket {
+    private fun connect(session: Session, host: String, port: Int, client:Socket, auth:LanProxyAuth?): Socket {
         require(port in 1..65535 && host.length in 1..253 && host.none { it.isWhitespace() || it.isISOControl() })
         val (lease, epoch) = synchronized(lock) {
             val active = refreshLocked(session) ?: error("No app-owned VPN")
+            check(!client.isClosed && client in session.sockets && (auth==null || session.auth===auth)) { "Proxy session changed" }
             active to session.epoch
         }
         fun checkLease(address: InetAddress? = null) {
             val current = refreshLocked(session)
-            check(running === session && current == lease && session.epoch == epoch) { "VPN changed" }
+            check(running === session && current == lease && session.epoch == epoch &&
+                !client.isClosed && client in session.sockets && (auth==null || session.auth===auth)) { "VPN changed" }
             check(address == null || lease.routeTo(address)) { "Destination not routed by VPN" }
         }
         val addresses = if (InetAddresses.isNumericAddress(host)) {
@@ -257,15 +364,17 @@ internal object LocalProxyRuntime {
         error("No reachable VPN-routed destination")
     }
 
-    private fun serveSocks(session: Session, client: Socket) {
+    private fun serveSocks(session: Session, client: Socket, auth:LanProxyAuth?) {
         val input = DataInputStream(BufferedInputStream(client.getInputStream()))
         val output = BufferedOutputStream(client.getOutputStream())
         if (input.readUnsignedByte() != 5) return
         val methods = input.readUnsignedByte()
         if (methods !in 1..32) return
         val offered = ByteArray(methods); input.readFully(offered)
-        if (offered.none { it.toInt() == 0 }) { output.write(byteArrayOf(5, -1)); output.flush(); return }
-        output.write(byteArrayOf(5, 0)); output.flush()
+        val method=if(auth==null)0 else 2
+        if (offered.none { it.toInt() == method }) { output.write(byteArrayOf(5, -1));output.flush();return }
+        output.write(byteArrayOf(5,method.toByte()));output.flush()
+        if(auth!=null && !auth.authenticateSocks(input,output))return
         if (input.readUnsignedByte() != 5) return
         val command = input.readUnsignedByte(); input.readUnsignedByte()
         val type = input.readUnsignedByte()
@@ -277,7 +386,7 @@ internal object LocalProxyRuntime {
         }
         val port = input.readUnsignedShort()
         if (command != 1 || port == 0 || host.isBlank()) { socksReply(output, 7); return }
-        val upstream = try { connect(session, host, port) } catch (_: Exception) { socksReply(output, 5); return }
+        val upstream = try { connect(session, host, port, client, auth) } catch (_: Exception) { socksReply(output, 5); return }
         try { upstream.use {
             socksReply(output, 0)
             relay(session, client, input, output, upstream)
@@ -288,19 +397,23 @@ internal object LocalProxyRuntime {
         output.write(byteArrayOf(5, code.toByte(), 0, 1, 0, 0, 0, 0, 0, 0)); output.flush()
     }
 
-    private fun serveHttp(session: Session, client: Socket) {
+    private fun serveHttp(session: Session, client: Socket, auth:LanProxyAuth?) {
         val input = BufferedInputStream(client.getInputStream())
         val output = BufferedOutputStream(client.getOutputStream())
         val headerBytes = readHeader(input) ?: return
         val header = String(headerBytes, StandardCharsets.ISO_8859_1)
         val lines = header.split("\r\n")
+        if(auth!=null && !auth.acceptsHttp(lines.drop(1))) {
+            output.write("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"AvaRoute\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray(StandardCharsets.US_ASCII))
+            output.flush();return
+        }
         val request = lines.firstOrNull()?.split(' ', limit = 3) ?: return httpError(output, 400, "Bad Request")
         if (request.size != 3) return httpError(output, 400, "Bad Request")
         val method = request[0].uppercase()
         val target = request[1]
         if (method == "CONNECT") {
             val authority = parseAuthority(target, 443) ?: return httpError(output, 400, "Bad Request")
-            val upstream = try { connect(session, authority.first, authority.second) }
+            val upstream = try { connect(session, authority.first, authority.second, client, auth) }
                 catch (_: Exception) { return httpError(output, 502, "Bad Gateway") }
             try { upstream.use {
                 output.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(StandardCharsets.ISO_8859_1)); output.flush()
@@ -316,7 +429,7 @@ internal object LocalProxyRuntime {
         val port = uri?.port?.takeIf { it > 0 } ?: hostHeader?.let { parseAuthority(it, 80)?.second } ?: 80
         if (port !in 1..65535 || (uri?.scheme != null && !uri.scheme.equals("http", true)))
             return httpError(output, 400, "Bad Request")
-        val upstream = try { connect(session, host, port) }
+        val upstream = try { connect(session, host, port, client, auth) }
             catch (_: Exception) { return httpError(output, 502, "Bad Gateway") }
         try { upstream.use {
             val out = BufferedOutputStream(upstream.getOutputStream())
@@ -462,17 +575,40 @@ class AvaLocalProxyModule(private val context: ReactApplicationContext) : ReactC
     override fun getName() = "AvaLocalProxy"
 
     @ReactMethod
-    fun savePrefs(enabled: Boolean, socks: Int, http: Int, promise: Promise) {
+    fun savePrefs(enabled: Boolean, socks: Int, http: Int, lan: Boolean, promise: Promise) {
         if (socks !in 1024..65535 || http !in 1024..65535 || socks == http) {
             promise.reject("E_LOCAL_PROXY_PORT", "Invalid local proxy ports."); return
         }
+        if(lan && (!enabled || Build.VERSION.SDK_INT<30)) {
+            promise.reject("E_LAN_UNSUPPORTED","LAN proxy requires local proxy and Android 11 or later.");return
+        }
         val before = LocalProxySettingsStore.read(context)
-        if (LocalProxySettingsStore.save(context, LocalProxyPrefs(enabled, socks, http))) {
-            if (before != LocalProxyPrefs(enabled, socks, http)) LocalProxyRuntime.stop() // Retire old listeners and sockets before new preferences are applied.
+        val next=LocalProxyPrefs(enabled,socks,http,lan)
+        if (LocalProxySettingsStore.save(context, next)) {
+            if (before != next) LocalProxyRuntime.stop() // Retire old listeners and sockets before new preferences are applied.
             if (enabled) LocalProxyRuntime.syncPrefs(context)
             promise.resolve(true)
         }
         else promise.reject("E_LOCAL_PROXY_SAVE", "Could not save local proxy settings.")
+    }
+
+    @ReactMethod
+    fun syncEngine(engine:String?,promise:Promise) {
+        LocalProxyRuntime.syncEngine(context,engine)
+        promise.resolve(true)
+    }
+
+    @ReactMethod
+    fun lanStatus(promise:Promise) {
+        try {
+            val status=LocalProxyRuntime.lanStatus(context)
+            promise.resolve(Arguments.createMap().apply {
+                putBoolean("supported",status.supported);putString("state",status.state)
+                putInt("socks",status.socks);putInt("http",status.http)
+                putArray("addresses",Arguments.createArray().apply { status.addresses.forEach { pushString(it) } })
+                status.username?.let { putString("username",it) };status.password?.let { putString("password",it) }
+            })
+        } catch (_:Exception) { promise.reject("E_LAN_STATUS","Could not read LAN proxy status.") }
     }
 
     @ReactMethod

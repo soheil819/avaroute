@@ -508,10 +508,10 @@ open class XrayVpnService : VpnService() {
         val standardOutbound = try { if(full==null&&sing==null&&hy==null&&dnsCarrier==null) wireGuardRuntime(project(profile)) else null } catch (e: ProfileException) { return e.code }
         catch (_: Exception) { return "E_XRAY_PROFILE" }
         catch (_: LinkageError) { return "E_NOT_SUPPORTED" }
-        val options = try { XrayClientOptions.parse(opts).let{if(full!=null)it.copy(mtu=full.mtu,localProxy=null) else it} } catch (_: Exception) { return "E_XRAY_OPTIONS" }
+        val options = try { XrayClientOptions.parse(opts).let{if(full!=null)it.copy(mtu=full.mtu) else it} } catch (_: Exception) { return "E_XRAY_OPTIONS" }
         return try {
             if (revoked || prepare(this) != null) return "E_XRAY_CONSENT"
-            try { if(full!=null)full.checkPorts() else options.localProxy?.checkPorts() }
+            try { if(full!=null)full.checkPorts(options.localProxy) else options.localProxy?.checkPorts() }
             catch (_: java.net.BindException) { return "E_XRAY_PROXY_PORT" }
             val conn = getSystemService(ConnectivityManager::class.java)
             val underlying = conn.activeNetwork
@@ -536,7 +536,7 @@ open class XrayVpnService : VpnService() {
             }).also { singBridge=it }.outbound
             // Resolve full editor WireGuard peers before the TUN takes over
             // system DNS. The original user JSON remains unchanged.
-            val runtimeFull=full?.let{wireGuardRuntimeConfig(JSONObject(it.json.toString()))}
+            val runtimeFull=full?.let{wireGuardRuntimeConfig(it.runtimeLocalProxy(options.localProxy))}
             val primary=runtimeFull?.getJSONArray("outbounds")?.getJSONObject(0)?:requireNotNull(outbound)
             // A v4-only WireGuard peer cannot route IPv6. Advertising ::/0
             // makes Android prefer unreachable AAAA endpoints (and fail TLS

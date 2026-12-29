@@ -5,7 +5,7 @@ source_dir=android/app/src/main/java/com/avatun/mobile
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 if command -v "${KOTLINC:-kotlinc}" >/dev/null 2>&1; then
-  "${KOTLINC:-kotlinc}" -include-runtime -d "$out/local-proxy.jar" "$source_dir/LocalProxyRuntime.kt" "$source_dir/LocalProxyVpnRoutes.kt" tests/local-proxy-fixture/*.kt
+  "${KOTLINC:-kotlinc}" -include-runtime -d "$out/local-proxy.jar" "$source_dir/LocalProxyRuntime.kt" "$source_dir/LocalProxyVpnRoutes.kt" "$source_dir/LanProxySecurity.kt" "$source_dir/LanProxyDiscovery.kt" tests/local-proxy-fixture/*.kt
   java -cp "$out/local-proxy.jar" com.avatun.mobile.LocalProxyFixtureKt
 else
   # Reuse the compiler already cached by this project's Gradle build.
@@ -20,6 +20,6 @@ else
   coroutines=$(findjar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm 'kotlinx-coroutines-core-jvm-*.jar')
   annotations=$(findjar org.jetbrains/annotations 'annotations-*.jar')
   cp="$compiler:$stdlib:$reflect:$script:$daemon:$trove:$coroutines:$annotations"
-  java -cp "$cp" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$stdlib" -d "$out/local-proxy.jar" "$source_dir/LocalProxyRuntime.kt" "$source_dir/LocalProxyVpnRoutes.kt" tests/local-proxy-fixture/*.kt
+  java -cp "$cp" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$stdlib" -d "$out/local-proxy.jar" "$source_dir/LocalProxyRuntime.kt" "$source_dir/LocalProxyVpnRoutes.kt" "$source_dir/LanProxySecurity.kt" "$source_dir/LanProxyDiscovery.kt" tests/local-proxy-fixture/*.kt
   java -cp "$out/local-proxy.jar:$stdlib" com.avatun.mobile.LocalProxyFixtureKt
 fi

@@ -293,7 +293,7 @@ const initialStates=Object.fromEntries(runtimeEngineIds.map(id=>[id,'unknown']))
 const initialCaps=Object.fromEntries(runtimeEngineIds.map(id=>[id,false])) as Record<RuntimeEngine,boolean>;
 const native = {
   ...extraNative,
-  localProxy: NativeModules.AvaLocalProxy as undefined|{start(socks:number,http:number):Promise<boolean>;stop():Promise<boolean>},
+  localProxy: NativeModules.AvaLocalProxy as undefined|{start(socks:number,http:number):Promise<boolean>;stop():Promise<boolean>;syncEngine?(engine:string|null):Promise<boolean>},
   mmdssh:NativeModules.AvaMmdSsh as undefined|{capability():Promise<boolean>;discoverFingerprint(host:string,port:number):Promise<string>;
     connect(host:string,port:number,username:string,password:string,fingerprint:string):Promise<boolean>;
     status():Promise<Phase>;disconnect():Promise<boolean>;rates():Promise<Rate|null>},
@@ -720,12 +720,16 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const localProxyConnected = !!activeEngine && states[activeEngine] === 'connected';
   useEffect(()=>{
     if(checking)return;
-    if(localProxyConnected&&activeEngine&&activeEngine!=='xray'&&localProxy.enabled){
+    if(native.localProxy?.syncEngine){
+      // Native controller owns the verified VPN lease. Xray retains its own
+      // loopback inbounds, while optional LAN traffic uses the actual TUN.
+      void native.localProxy.syncEngine(localProxyConnected&&activeEngine&&localProxy.enabled?activeEngine:null).catch(()=>undefined);
+    }else if(localProxyConnected&&activeEngine&&activeEngine!=='xray'&&localProxy.enabled){
       void native.localProxy?.start(localProxy.socks,localProxy.http).catch(()=>setError(tr("VPN وصل شد، ولی شروع پروکسی محلی ناموفق بود. پورت‌ها را بررسی کن.","VPN connected, but the local proxy could not start. Check its ports.")));
     }else{
       void native.localProxy?.stop().catch(()=>undefined);
     }
-  },[checking,activeEngine,localProxyConnected,localProxy.enabled,localProxy.socks,localProxy.http]);
+  },[checking,activeEngine,localProxyConnected,localProxy.enabled,localProxy.lan,localProxy.socks,localProxy.http]);
   const refreshActiveLatency = async () => {
     const bridge = native.xray;
     const opts = options();
