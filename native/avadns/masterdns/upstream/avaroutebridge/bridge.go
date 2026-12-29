@@ -47,7 +47,7 @@ func parse(data []byte, protectPath string, port int, user, pass string) (config
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if d.Decode(&p) != nil || d.Decode(new(any)) != io.EOF || (p.Type != "" && p.Type != "masterdns" && p.Type != "stormdns") ||
-		p.Encryption == nil || *p.Encryption < 3 || *p.Encryption > 5 || !safeSecret(p.Key, 4096) {
+		p.Encryption == nil || (*p.Encryption != 1 && (*p.Encryption < 3 || *p.Encryption > 5)) || !safeSecret(p.Key, 4096) {
 		return cfg, errProfile
 	}
 	domainSeen := map[string]bool{}
@@ -113,11 +113,26 @@ func parse(data []byte, protectPath string, port int, user, pass string) (config
 	cfg.TunnelProcessWorkers = 2
 	cfg.MaxActiveResolvers = min(8, len(cfg.Resolvers)*len(cfg.Domains))
 	cfg.MTUTestParallelism = min(8, len(cfg.Resolvers)*len(cfg.Domains))
+	// The single-port CottenRouter multiplexer can accept the MTU probe
+	// but fail burst qualification. Avoid that optional test by default.
+	cfg.MicroBurstTestEnabled = false
 	cfg.MicroBurstParallelism = 4
 	cfg.MTUTestTimeout = 1.5
 	cfg.MTUTestRetries = 1
+	seenOptions := map[string]bool{}
 	for name, value := range p.Options {
-		switch strings.ToUpper(name) {
+		canonical := strings.ToUpper(name)
+		if seenOptions[canonical] {
+			return cfg, errProfile
+		}
+		seenOptions[canonical] = true
+		switch canonical {
+		case "MICRO_BURST_TEST_ENABLED":
+			var enabled *bool
+			if json.Unmarshal(value, &enabled) != nil || enabled == nil {
+				return cfg, errProfile
+			}
+			cfg.MicroBurstTestEnabled = *enabled
 		case "BASE_ENCODE_DATA":
 			if json.Unmarshal(value, &cfg.BaseEncodeData) != nil {
 				return cfg, errProfile

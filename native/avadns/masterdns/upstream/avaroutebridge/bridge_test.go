@@ -257,14 +257,18 @@ func connectRequest(t *testing.T, c net.Conn, cmd byte, port int) []byte {
 	return append(addr, read(t, c, 2)...)
 }
 func TestRealMasterDNSAndStormDNS(t *testing.T) {
-	for _, typ := range []string{"masterdns", "stormdns"} {
-		t.Run(typ, func(t *testing.T) {
+	for _, fixture := range []struct {
+		typ  string
+		mode int
+	}{{"masterdns", 1}, {"masterdns", 5}, {"stormdns", 5}} {
+		t.Run(fmt.Sprintf("%s-method-%d", fixture.typ, fixture.mode), func(t *testing.T) {
+			typ, mode := fixture.typ, fixture.mode
 			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
-			port, _, dnsCount := serverFixture(t, ctx, 5)
+			port, _, dnsCount := serverFixture(t, ctx, mode)
 			protect, count := protector(t, 1)
 			proxy := reserveTCP(t)
-			s, e := Start(ctx, profileJSON(port, typ, 5), protect, proxy, fixtureUser, fixturePass)
+			s, e := Start(ctx, profileJSON(port, typ, mode), protect, proxy, fixtureUser, fixturePass)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -306,7 +310,7 @@ func TestRealMasterDNSAndStormDNS(t *testing.T) {
 			if count.Load() < 3 {
 				t.Fatalf("expected protected discovery and runtime sockets, got %d", count.Load())
 			}
-			t.Logf("Real %s TCP payload %d bytes each way; protected FD transfers %d", typ, len(data), count.Load())
+			t.Logf("Real %s explicit method %d TCP payload %d bytes each way; protected FD transfers %d", typ, mode, len(data), count.Load())
 			// UDP DNS on the officially supported port only; no direct DNS fallback.
 			uc := authenticate(t, proxy, fixturePass)
 			if uc == nil {
@@ -353,7 +357,7 @@ func TestRealMasterDNSAndStormDNS(t *testing.T) {
 
 func TestRejectInvalidAndUnprotected(t *testing.T) {
 	protect, count := protector(t, 0)
-	for _, mode := range []int{0, 1, 2, 6} {
+	for _, mode := range []int{0, 2, 6} {
 		if _, e := parse(profileJSON(53, "masterdns", mode), protect, 12345, fixtureUser, fixturePass); e == nil {
 			t.Fatal("unsafe or unsupported crypto accepted")
 		}
@@ -370,5 +374,34 @@ func TestRejectInvalidAndUnprotected(t *testing.T) {
 	}
 	if count.Load() == 0 {
 		t.Fatal("protect hook not invoked")
+	}
+}
+
+func TestExactEncryptionAndMultiplexMicroBurst(t *testing.T) {
+	protect, _ := protector(t, 1)
+	for _, mode := range []int{1, 3, 4, 5} {
+		cfg, err := parse(profileJSON(53, "masterdns", mode), protect, 12345, fixtureUser, fixturePass)
+		if err != nil || cfg.DataEncryptionMethod != mode || cfg.MicroBurstTestEnabled {
+			t.Fatalf("explicit mode %d or disabled burst default not preserved", mode)
+		}
+	}
+	for _, value := range []string{"true", "false", "null", "1", `"true"`} {
+		p := profile{Type: "masterdns", Domain: fixtureDomain, Key: fixtureKey, Resolvers: []string{"127.0.0.1:53"}, Options: map[string]json.RawMessage{"MICRO_BURST_TEST_ENABLED": json.RawMessage(value)}}
+		mode := 1
+		p.Encryption = &mode
+		data, _ := json.Marshal(p)
+		cfg, err := parse(data, protect, 12345, fixtureUser, fixturePass)
+		if value == "true" || value == "false" {
+			if err != nil || cfg.MicroBurstTestEnabled != (value == "true") {
+				t.Fatalf("boolean %s not honored", value)
+			}
+		} else if err == nil {
+			t.Fatalf("invalid micro-burst option accepted: %s", value)
+		}
+	}
+	p := profile{Type: "masterdns", Domain: fixtureDomain, Key: fixtureKey, Resolvers: []string{"127.0.0.1:53"}}
+	data, _ := json.Marshal(p)
+	if _, err := parse(data, protect, 12345, fixtureUser, fixturePass); err == nil {
+		t.Fatal("missing explicit mode accepted")
 	}
 }
