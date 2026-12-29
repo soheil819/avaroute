@@ -109,6 +109,16 @@ class SshVpnModule(private val context: ReactApplicationContext) : ReactContextB
 
     private fun request(operation: Int, promise: Promise, config: String? = null) {
         val intent = Intent(context, SshVpnService::class.java).setAction(SshVpnIpc.ACTION)
+        val passive = operation != SshVpnIpc.START
+        fun present() = AvaStartedService.started(context, SshVpnService::class.java.name)
+        if (passive && present() == false) {
+            when (operation) {
+                SshVpnIpc.STATUS -> promise.resolve("disconnected")
+                SshVpnIpc.STOP -> promise.resolve("disconnected")
+                else -> promise.resolve(null)
+            }
+            return
+        }
         var finished = false
         var attemptedBind = false
         lateinit var connection: ServiceConnection
@@ -127,12 +137,18 @@ class SshVpnModule(private val context: ReactApplicationContext) : ReactContextB
             }
             true
         })
+        fun unavailable() {
+            if (operation == SshVpnIpc.STATUS) finish(if (present() == false) "disconnected" else "unknown")
+
+            else if (operation == SshVpnIpc.STOP && present() == false) finish("disconnected")
+            else finish(error = "E_SSH_RUNTIME")
+        }
         timeout = Runnable {
             if (operation == SshVpnIpc.START) {
                 // Cancel a local attempt that did not respond; no credentials in Intent.
                 runCatching { context.stopService(intent) }
             }
-            finish(error = "E_SSH_TIMEOUT")
+            if (passive) unavailable() else finish(error = "E_SSH_TIMEOUT")
         }
         connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -142,24 +158,22 @@ class SshVpnModule(private val context: ReactApplicationContext) : ReactContextB
                         replyTo = messenger
                         if (config != null) data = Bundle().apply { putString("config", config) }
                     })
-                } catch (_: Exception) { finish(error = "E_SSH_RUNTIME") }
+                } catch (_: Exception) { unavailable() }
             }
             override fun onServiceDisconnected(name: ComponentName) {
-                if (operation == SshVpnIpc.START) finish(error = "E_SSH_RUNTIME") else finish("disconnected")
+                unavailable()
             }
-            override fun onNullBinding(name: ComponentName) { finish(error = "E_SSH_RUNTIME") }
+            override fun onNullBinding(name: ComponentName) { unavailable() }
+            override fun onBindingDied(name: ComponentName) { unavailable() }
         }
         try {
             if (operation == SshVpnIpc.START) ContextCompat.startForegroundService(context, intent)
             attemptedBind = true
-            // A non-auto-create bind can be accepted without starting a cold
-            // private process, so onServiceConnected never arrives. A bind-only
-            // status/stop query may create the lightweight service, but never
-            // starts foreground mode, the native engine, or the tunnel.
-            if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
-                if (operation == SshVpnIpc.START) finish(error = "E_SSH_RUNTIME") else finish("disconnected")
+            // Status/stop/metrics never instantiate an idle service.
+            if (!context.bindService(intent, connection, if(passive) 0 else Context.BIND_AUTO_CREATE)) {
+                unavailable()
             } else main.postDelayed(timeout, if (operation == SshVpnIpc.START) 45000L else if (operation == SshVpnIpc.STOP) 17000L else 6000L)
-        } catch (_: Exception) { finish(error = "E_SSH_RUNTIME") }
+        } catch (_: Exception) { unavailable() }
     }
 
     override fun invalidate() {

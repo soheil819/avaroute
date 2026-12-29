@@ -509,14 +509,18 @@ open class XrayVpnService : VpnService() {
         catch (_: Exception) { return "E_XRAY_PROFILE" }
         catch (_: LinkageError) { return "E_NOT_SUPPORTED" }
         val options = try { XrayClientOptions.parse(opts).let{if(full!=null)it.copy(mtu=full.mtu) else it} } catch (_: Exception) { return "E_XRAY_OPTIONS" }
+        var stage = "vpn_permission"
         return try {
             if (revoked || prepare(this) != null) return "E_XRAY_CONSENT"
+            stage = "local_ports"
             try { if(full!=null)full.checkPorts(options.localProxy) else options.localProxy?.checkPorts() }
             catch (_: java.net.BindException) { return "E_XRAY_PROXY_PORT" }
+            stage = "underlying_network"
             val conn = getSystemService(ConnectivityManager::class.java)
             val underlying = conn.activeNetwork
             val dns = underlying?.let { conn.getLinkProperties(it)?.dnsServers }
                 ?.firstOrNull { it.address.size == 4 }?.hostAddress
+            stage = "socket_protection"
             synchronized(XrayVpnService::class.java) {
                 check(activeProtector == null || activeProtector === this)
                 activeProtector = this
@@ -529,6 +533,7 @@ open class XrayVpnService : VpnService() {
                 LibXray.setDNS(protector, "$dns:53")
                 dnsConfigured = true
             }
+            stage = "outbound_config"
             val outbound = if(full!=null)null else standardOutbound ?: (when {
                 dnsCarrier!=null -> AvaSingBridge.openDns(this,dnsCarrier){!revoked}
                 hy!=null -> AvaSingBridge.openHysteria(this,hy){!revoked}
@@ -548,10 +553,12 @@ open class XrayVpnService : VpnService() {
                 if(BuildConfig.DEBUG)android.util.Log.i("AvaWireGuardXray","ipv4-only-tun")
                 options.copy(ipv6=false,dns=dns4)
             }else options
+            stage = "tun_establish"
             val device = try { effectiveOptions.apply(Builder().setSession("AvaRoute Xray")).establish() }
                 catch (_: android.content.pm.PackageManager.NameNotFoundException) { return "E_XRAY_OPTIONS" }
             if (device == null) return "E_XRAY_CONSENT"
             tun = device
+            stage = "core_configuration"
             val core=runtimeFull?.put("env",JSONObject().put("xray.tun.fd",device.fd.toString()))?:XrayFullProfile.ordinary(requireNotNull(outbound),effectiveOptions)
                 .put("env",JSONObject().put("xray.tun.fd",device.fd.toString()))
             val outbounds=core.getJSONArray("outbounds")
@@ -567,6 +574,7 @@ open class XrayVpnService : VpnService() {
             if (dnsTcpOnly || profile?.let(StunnelProfile::isLink) == true ||
                 sing?.kind in setOf("wstunnel", "naive"))
                 StunnelProfile.applyTcpOnly(core, outbounds, options.dns)
+            stage = "core_start"
             invoke("runXray", JSONObject().put("xrayJson", core.toString()))
             check(!revoked)
             activeWireGuard=(0 until outbounds.length()).any { outbounds.getJSONObject(it).optString("protocol")=="wireguard" }
@@ -574,8 +582,11 @@ open class XrayVpnService : VpnService() {
             state = "connected" // Android TUN and local core running; not a remote connectivity test.
             main.post { startTrafficUpdates() }
             null
-        } catch (_: Exception) { "E_XRAY_RUNTIME" }
-        catch (_: LinkageError) { "E_NOT_SUPPORTED" }
+        } catch (e: Exception) {
+            // No config, host, token or exception message in production logs.
+            android.util.Log.w("AvaCoreLifecycle", "Xray start failed: $stage (${e.javaClass.simpleName})")
+            "E_XRAY_RUNTIME"
+        } catch (_: LinkageError) { "E_NOT_SUPPORTED" }
     }
 
     private fun close() {

@@ -39,6 +39,18 @@ class AmneziaWireGuardModule(private val context: ReactApplicationContext) :
     private var bound = false
     private var closed = false
     private var startPending = false
+    private var activeWorker = false
+
+    // The actual AWG VPN service is explicitly started by GoBackend. A
+    // capability-only worker does not mean a tunnel exists.
+    private fun backendPresent(): Boolean? = AvaStartedService.started(context,
+        "org.amnezia.awg.backend.GoBackend\$VpnService")
+    private fun liveWorker() = (activeWorker && remote != null) || backendPresent() == true
+    private fun releaseIdleWorker() {
+        if (!startPending && !activeWorker && backendPresent() == false && inFlight.isEmpty() && bound) {
+            forgetWorker()
+        }
+    }
     private var consentOutstanding = false
     private var consent: PendingConsent? = null
     private data class PendingConsent(val config: String, val promise: Promise)
@@ -59,6 +71,7 @@ class AmneziaWireGuardModule(private val context: ReactApplicationContext) :
 
     private fun forgetWorker() {
         remote = null
+        activeWorker = false
         if (bound) runCatching { context.unbindService(connection) }
         bound = false
         while (waiting.isNotEmpty()) waiting.removeFirst().complete(null)
@@ -95,7 +108,10 @@ class AmneziaWireGuardModule(private val context: ReactApplicationContext) :
     private fun send(rpc: Rpc) {
         try {
             val worker = remote ?: run { rpc.complete(null); return }
-            val client = Messenger(Handler(Looper.getMainLooper()) { reply -> rpc.complete(reply.data); true })
+            val client = Messenger(Handler(Looper.getMainLooper()) { reply ->
+                if (reply.sendingUid == context.applicationInfo.uid) rpc.complete(reply.data)
+                true
+            })
             worker.send(Message.obtain(null, rpc.op).apply { replyTo = client; data = rpc.bundle })
         } catch (_: Exception) { rpc.complete(null) }
         finally { rpc.bundle.clear() }
@@ -103,6 +119,16 @@ class AmneziaWireGuardModule(private val context: ReactApplicationContext) :
 
     private fun request(operation: Int, delta: Bundle = Bundle(), callback: (Bundle?) -> Unit) {
         if (closed || inFlight.size >= 24) { delta.clear(); callback(null); return }
+        val passive = operation != AmneziaIpc.CAPABILITY && operation != AmneziaIpc.START
+        if (passive && !startPending && !liveWorker()) {
+            val result = if (backendPresent() == false &&
+                (operation == AmneziaIpc.STATUS || operation == AmneziaIpc.STOP))
+                Bundle().apply { putString("state", "disconnected") } else null
+            delta.clear()
+            callback(result)
+            releaseIdleWorker()
+            return
+        }
         var done = false
         lateinit var complete: (Bundle?) -> Unit
         lateinit var timeout: Runnable
@@ -113,12 +139,22 @@ class AmneziaWireGuardModule(private val context: ReactApplicationContext) :
                 inFlight.remove(complete)
                 val entry = waiting.firstOrNull { it.complete === complete }
                 if (entry != null) { waiting.remove(entry); entry.bundle.clear() }
+                val state = result?.getString("state")
+                if (operation == AmneziaIpc.START && state == "connecting") activeWorker = true
+                if ((operation == AmneziaIpc.STATUS || operation == AmneziaIpc.STOP) && state == "disconnected") activeWorker = false
                 callback(result)
+                // The initial capability check may bind once, but it must not
+                // keep an inactive core resident or resurrect it on polling.
+                releaseIdleWorker()
             }
         }
         timeout = Runnable {
-            complete(null)
-            if (operation == AmneziaIpc.START && remote != null) request(AmneziaIpc.STOP) { }
+            if (operation == AmneziaIpc.START && remote != null) {
+                // Keep the worker until the timed-out start has been cancelled.
+                activeWorker = true
+                complete(null)
+                request(AmneziaIpc.STOP) { }
+            } else complete(null)
         }
         inFlight.add(complete)
         main.postDelayed(timeout, if (operation == AmneziaIpc.START) 65_000L else 9_000L)

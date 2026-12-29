@@ -173,6 +173,16 @@ class MmdSshModule(private val context: ReactApplicationContext) : ReactContextB
 
     private fun request(operation: Int, promise: Promise, config: MmdSshProfile? = null) {
         val intent = Intent(context, MmdSshVpnService::class.java).setAction(MmdSshIpc.ACTION)
+        val passive = operation != MmdSshIpc.START
+        fun present() = AvaStartedService.started(context, MmdSshVpnService::class.java.name)
+        if (passive && present() == false) {
+            when (operation) {
+                MmdSshIpc.STATUS -> promise.resolve("disconnected")
+                MmdSshIpc.STOP -> promise.resolve(true)
+                else -> promise.resolve(null)
+            }
+            return
+        }
         var finished = false
         var attemptedBind = false
         lateinit var connection: ServiceConnection
@@ -202,12 +212,18 @@ class MmdSshModule(private val context: ReactApplicationContext) : ReactContextB
             }
             true
         })
+        fun unavailable() {
+            if (operation == MmdSshIpc.STATUS) finish(if (present() == false) "disconnected" else "unknown")
+            else if (operation == MmdSshIpc.RATES) finish()
+            else if (operation == MmdSshIpc.STOP && present() == false) finish("disconnected")
+            else finish(error = "E_MMD_SSH_RUNTIME")
+        }
         timeout = Runnable {
             if (operation == MmdSshIpc.START) {
                 // Cancel a local attempt that did not respond; no credentials in Intent.
                 runCatching { context.stopService(intent) }
             }
-            finish(error = "E_MMD_SSH_TIMEOUT")
+            if (passive) unavailable() else finish(error = "E_MMD_SSH_TIMEOUT")
         }
         connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -217,24 +233,22 @@ class MmdSshModule(private val context: ReactApplicationContext) : ReactContextB
                         replyTo = messenger
                         if (config != null) data = config.bundle()
                     })
-                } catch (_: Exception) { finish(error = "E_MMD_SSH_RUNTIME") }
+                } catch (_: Exception) { unavailable() }
             }
             override fun onServiceDisconnected(name: ComponentName) {
-                if (operation == MmdSshIpc.START) finish(error = "E_MMD_SSH_RUNTIME") else finish("disconnected")
+                unavailable()
             }
-            override fun onNullBinding(name: ComponentName) { finish(error = "E_MMD_SSH_RUNTIME") }
+            override fun onNullBinding(name: ComponentName) { unavailable() }
+            override fun onBindingDied(name: ComponentName) { unavailable() }
         }
         try {
             if (operation == MmdSshIpc.START) ContextCompat.startForegroundService(context, intent)
             attemptedBind = true
-            // A non-auto-create bind can be accepted without starting a cold
-            // private process, so onServiceConnected never arrives. A bind-only
-            // status/stop query may create the lightweight service, but never
-            // starts foreground mode, the native engine, or the tunnel.
-            if (!context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
-                if (operation == MmdSshIpc.START) finish(error = "E_MMD_SSH_RUNTIME") else finish("disconnected")
+            // Status/stop/metrics never instantiate an idle service.
+            if (!context.bindService(intent, connection, if(passive) 0 else Context.BIND_AUTO_CREATE)) {
+                unavailable()
             } else main.postDelayed(timeout, if (operation == MmdSshIpc.START) 45000L else if (operation == MmdSshIpc.STOP) 17000L else 6000L)
-        } catch (_: Exception) { finish(error = "E_MMD_SSH_RUNTIME") }
+        } catch (_: Exception) { unavailable() }
     }
 
     override fun invalidate() {

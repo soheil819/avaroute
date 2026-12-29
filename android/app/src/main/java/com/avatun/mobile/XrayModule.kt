@@ -466,6 +466,19 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
 
     private fun request(operation: Int, promise: Promise, profile: String? = null, options: String? = null, profiles: ArrayList<String>? = null) {
         val intent = Intent(context, XrayVpnService::class.java).setAction(XrayIpc.ACTION)
+        val passive = operation == XrayIpc.STATUS || operation == XrayIpc.RATES ||
+            operation == XrayIpc.TRAFFIC_SNAPSHOT || operation == XrayIpc.STOP || operation == XrayIpc.PROBE_CONNECTED
+        fun present() = if (operation == XrayIpc.STOP) AvaStartedService.exists(context, XrayVpnService::class.java.name)
+            else AvaStartedService.started(context, XrayVpnService::class.java.name)
+        if (passive && present() == false) {
+            when (operation) {
+                XrayIpc.STATUS -> promise.resolve("disconnected")
+                XrayIpc.STOP -> promise.resolve(true)
+                XrayIpc.RATES, XrayIpc.TRAFFIC_SNAPSHOT -> promise.resolve(null)
+                else -> promise.reject("E_XRAY_PROBE", "No active Xray VPN.")
+            }
+            return
+        }
         var finished = false
         var bound = false
         lateinit var connection: ServiceConnection
@@ -502,7 +515,16 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
             finish(if (operation == XrayIpc.PROBE || operation == XrayIpc.PROBE_CONNECTED) b.getInt("delay", -1).toString() else b.getString("state"), b.getString("error"), b.getIntArray("delays"), b.getBundle("metrics"))
             true
         })
-        timeout = Runnable { finish(null, "E_XRAY_RUNTIME") }
+        fun unavailable() {
+            if (operation == XrayIpc.STATUS) finish(if (present() == false) "disconnected" else "unknown")
+            else if (operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) finish(null)
+            else if (operation == XrayIpc.STOP && present() == false) finish("disconnected")
+            else {
+                if (operation == XrayIpc.START) android.util.Log.w("AvaCoreLifecycle", "Xray start: service unavailable or IPC timeout")
+                finish(null, "E_XRAY_RUNTIME")
+            }
+        }
+        timeout = Runnable { unavailable() }
         connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                 if (finished) return
@@ -515,17 +537,18 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
                             if (profiles != null) putStringArrayList("profiles", profiles)
                         }
                     })
-                } catch (_: Exception) { finish(null, "E_XRAY_RUNTIME") }
+                } catch (_: Exception) { unavailable() }
             }
-            override fun onServiceDisconnected(name: ComponentName) { finish(null, "E_XRAY_RUNTIME") }
-            override fun onNullBinding(name: ComponentName) { finish(null, "E_XRAY_RUNTIME") }
+            override fun onServiceDisconnected(name: ComponentName) { unavailable() }
+            override fun onNullBinding(name: ComponentName) { unavailable() }
+            override fun onBindingDied(name: ComponentName) { unavailable() }
         }
         try {
             if (operation == XrayIpc.START) androidx.core.content.ContextCompat.startForegroundService(context, intent)
-            bound = context.bindService(intent, connection, if (operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) 0 else Context.BIND_AUTO_CREATE)
-            if (!bound) finish(null, if (operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) null else "E_XRAY_RUNTIME")
+            bound = context.bindService(intent, connection, if (passive) 0 else Context.BIND_AUTO_CREATE)
+            if (!bound) unavailable()
             else main.postDelayed(timeout, if (operation == XrayIpc.STATUS || operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) 3000 else 25000)
-        } catch (_: Exception) { finish(null, "E_XRAY_RUNTIME") }
+        } catch (_: Exception) { unavailable() }
     }
 
     override fun invalidate() {
