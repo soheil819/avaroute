@@ -73,7 +73,10 @@ internal object QuickVpnTileState {
             val record=JSONObject(it.readBytes().toString(Charsets.UTF_8))
             val options=record.getString("options")
             if (record.getString("hash") != hash) null
-            else options.also { XrayClientOptions.parse(it) }
+            else XrayAppTrafficOptions.apply(options, AppTrafficPolicy.snapshot(context)).also {
+                // Validate the effective ACL and every unchanged Xray setting before connecting.
+                XrayClientOptions.parse(it)
+            }
         }
     }.getOrNull()
 
