@@ -14,6 +14,16 @@ The separate [macOS client](macos/README.md) supports Apple Silicon and Intel Ma
 
 **Android releases up to 1.6.22 use the retired signing key.** Back up or write down your subscription URLs, profiles, credentials and settings **before uninstalling** the old AvaRoute/Avaclient Android app. Uninstall the old app, download the matching APK below, install 1.6.23 and import your subscriptions again. A direct update across the signing-key change is not possible. Later releases using the new signing identity can update normally. The macOS application is unaffected.
 
+## What’s new in 3.0.1
+
+- Expanded standalone and Rebecca/rb-panel subscription support: AnyTLS, TUIC, ShadowTLS, Mieru, TrustTunnel, ShadowQUIC, Sudoku, NaiveProxy, WSTunnel, Stunnel/Stealth, SoftEther (SSTP compatibility), SSH SOCKS+UDPGW and MASQUE.
+- Independent DNS tunnel engines: DNSTT, VayDNS, SlipStream, MasterDNS/StormDNS, CottenDNS/CottenMax and Soar. WhiteDNS v1 profile import and persistent user resolver settings.
+- Long-press configuration editing, including full Xray JSON. Subscription edits reset on refresh except persistent DNS tunnel resolver/transport overrides.
+- Optional GPS spoofing (Android mock location), experimental exit time-zone sync, optional Kill Switch, authenticated LAN/hotspot proxy sharing and improved per-app routing.
+- UI refinements, reduced flicker, better profile/editor layout and RTL, and improved mixed-core Test all workflow.
+
+[Full 3.0.1 release details, protocol limits and validation](RELEASE-3.0.1.md) · [Download](https://github.com/soheil819/avaroute/releases/tag/v3.0.1)
+
 ## What’s new in 2.1.1
 
 - Optional exit GPS (requires Android mock-location setup) and experimental VPN exit time-zone sync; the system clock is not changed. Automatic time-zone sync requires Wi-Fi, Wireless debugging and a verified local connection port. It cannot automatically change the time zone over cellular-only connections.
@@ -44,23 +54,24 @@ AvaRoute 1.6.22 includes the following updates. L2TP/IPsec remains experimental.
 
 | Engine | Supported protocols and profiles |
 | --- | --- |
-| **Xray / V2Ray-compatible profiles** | VLESS, VMess, Trojan, Shadowsocks (SS), SOCKS/SOCKS5 and Hysteria2 (Hy2). Compatible profiles can use TLS or REALITY and transports such as XHTTP/SplitHTTP, TCP/RAW, WebSocket, gRPC, HTTP Upgrade, HTTP/2 and mKCP. The supported combinations depend on the protocol and profile. |
+| **Xray / V2Ray-compatible profiles** | VLESS, VMess, Trojan, Shadowsocks (SS), SOCKS/SOCKS5, Hysteria2 (Hy2) and MASQUE. Compatible profiles can use TLS or REALITY and transports such as XHTTP/SplitHTTP, TCP/RAW, WebSocket, gRPC, HTTP Upgrade, HTTP/2 and mKCP. The supported combinations depend on the protocol and profile. |
 | **WireGuard and AmneziaWG** | Independent native engines plus separate WireGuard through Xray. Use the profile that matches the server. |
 | **Hysteria 2 (native)** | Independent official client core; supported pinned TLS and Salamander profiles. |
-| **AvaSing (preview)** | AnyTLS, TUIC, ShadowTLS via separate native worker. |
+| **AvaSing** | AnyTLS, TUIC, ShadowTLS, Mieru, TrustTunnel, ShadowQUIC, Sudoku, NaiveProxy (Cronet TCP), WSTunnel and compatible Stunnel/Stealth TCP bridges. TUIC and ShadowQUIC remain network-dependent. |
+| **DNS tunnel engines** | Independent DNSTT, VayDNS, SlipStream, MasterDNS/StormDNS, CottenDNS/CottenMax and Soar; WhiteDNS v1 import. |
 | **OpenVPN** | Compatible self-contained TUN `.ovpn` profiles. TAP is not supported. |
 | **AnyConnect via OpenConnect** | Compatible Cisco AnyConnect gateways using CSTP over HTTPS. This client does not use Cisco's SDK; browser SSO and client-certificate login are not supported. |
 | **IKEv2/IPsec** | Android's native IKEv2 support with EAP-MSCHAPv2 and standard certificate validation, on supported devices. L2TP/IPsec is a separate experimental engine. |
-| **SSTP** | SSTP over TLS with certificate validation. |
-| **SSH VPN** | IP tunneling via OpenSSH TUN with SSH host-key verification. Compatible MMD subscriptions can also supply a separate SSH connection type. |
+| **SSTP** | SSTP over TLS with certificate validation; compatible SoftEther profiles via SSTP. |
+| **SSH VPN** | IP tunneling via OpenSSH TUN with SSH host-key verification. Compatible Rebecca/MMD subscriptions and standalone profiles can also supply SSH SOCKS+UDPGW. |
 
-**Just DNS** is a separate DNS-only mode. It is not a full VPN or a traffic relay. Protocol availability varies by device, app build, and server configuration.
+**Just DNS** is a separate DNS-only mode. SmartDNS is DNS-only; MTProto is Telegram-only; PPTP is not supported. It is not a full VPN or a traffic relay. Protocol availability varies by device, app build, and server configuration.
 
 ## Key features
 
 - **Per-app split tunneling:** Route all apps, only selected apps, or all apps except the ones you select, with compatible engines. For Xray, also set direct, proxy or blocked routes by domain or IP.
-- **Built-in local proxy:** Use configurable SOCKS5 and HTTP/HTTP CONNECT ports at `127.0.0.1` for apps that accept a proxy. The listeners are for this device, not for sharing a proxy over the LAN.
-- **Profile and subscription import:** Paste a share link, load an HTTPS subscription, import compatible Xray outbound JSON, or scan a QR code. Save profiles locally and export a profile as a QR code when appropriate.
+- **Built-in local proxy:** Use configurable SOCKS5 and HTTP/HTTP CONNECT ports at `127.0.0.1` for apps that accept a proxy. Optional authenticated LAN/hotspot access can share the TCP proxy with manually configured nearby devices; it is off by default.
+- **Profile and subscription import:** Paste a share link, load an HTTPS subscription, import compatible Xray outbound JSON, or scan a QR code. Save profiles locally, long-press to edit them (including full Xray JSON), and export a profile as a QR code when appropriate.
 - **Connection tools:** Measure HTTP latency for a profile or a compatible subscription list, view traffic statistics, and toggle supported saved connections from Android Quick Settings.
 - **AvaMeshSystem management:** Open the **Manager** to view servers, resources, mesh topology and link health. Depending on your role and panel version, manage server tunnels, HAProxy TCP port forwards, proxy lines and admin accounts from Android. A compatible panel and authorized login are required; the VPN client itself does not require the panel.
 - **Interface:** Switch between light and dark appearance, and use the app in Persian, English, Turkish, Luri, Kurdish, Russian or Simplified Chinese.

@@ -40,3 +40,18 @@ components and publish corresponding source, changes and build/relink steps
 as applicable. No third-party product logos are included in this candidate.
 
 The Android 1.6.23 combined distribution incorporating AvaSing is conveyed under GPL-3.0-or-later where required; original MIT-covered files retain MIT terms, and other components retain their applicable licenses. The full GPL text and upstream notices are also packaged in the Android assets. The release tag and source bundle include the corresponding source of new native engines and their exact module dependencies, plus source pins and build/relink instructions for other components.
+
+## Android 3.0.1 release materials
+
+The release includes the matching Go module proxy archive, the SPAKE2 source
+archive, and dependency notices. The optional Cronet engine is enabled in the
+release APKs. The separate Cronet/Chromium notice ZIP contains license and
+README.chromium files from the exact pinned NaiveProxy tree, Chromium
+154.0.8037.49, including a conservative superset of components. The exact
+[cronet-go wrapper](https://github.com/SagerNet/cronet-go/tree/ccefd17767e7b91299e0d54a6b1bb0468cf9173f),
+[Android archives](https://github.com/SagerNet/cronet-go/tree/2767273ce7abe85a7a09a81f89eaabfdd356028d),
+and [NaiveProxy/Chromium source](https://github.com/SagerNet/naiveproxy/tree/467414d80e1158e1a98dbd8b5b315ea860ec30f8)
+are pinned. The Go source archive includes the replacement net2share KCP
+module; MasterDNS and Soar local replacements are part of the release tag.
+The SlipStream executable source and rebuild instructions are linked from
+[native/avadns/slipstream](native/avadns/slipstream/README.md).
