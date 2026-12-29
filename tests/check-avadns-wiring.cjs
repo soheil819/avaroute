@@ -20,7 +20,7 @@ for (const [family, service] of Object.entries(families)) {
 }
 assert(native.includes('System.loadLibrary("avadns_$family")'))
 assert(native.includes('check(nativeVersion() == AvaDnsSupport.marker(family))'))
-assert(native.includes('if (family == "cottendns") "2" else "1"'))
+assert(native.includes('when(family){"cottendns"->"3";"masterdns","soar"->"2";else->"1"}'))
 assert(native.includes('BuildConfig.AVA_DNS_FAMILIES'))
 assert(native.includes('applicationInfo.nativeLibraryDir, "libslipstream_client.so"'))
 assert(native.includes('noBackupFilesDir, "slipstream"'))
