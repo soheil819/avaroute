@@ -54,6 +54,7 @@ internal object XrayIpc {
 class XrayModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val main = Handler(Looper.getMainLooper())
     private val subscriptionWorker = Executors.newSingleThreadExecutor()
+    private var abortCold: (() -> Unit)? = null // main thread only
     private val libraryWorker = Executors.newSingleThreadExecutor()
     private val library by lazy { XrayLibraryStore(context.applicationContext) }
 
@@ -348,30 +349,51 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
 
     @ReactMethod
     fun probeNativeVpn(options: String, promise: Promise) {
-        subscriptionWorker.execute {
-            try {
-                val opts=XrayClientOptions.parse(options)
-                val deadline=android.os.SystemClock.elapsedRealtime()+15000L
-                var network=ExitNetwork.vpn(context)
-                while(network==null && android.os.SystemClock.elapsedRealtime()<deadline){
-                    Thread.sleep(250)
-                    network=ExitNetwork.vpn(context)
+        val opts = runCatching { XrayClientOptions.parse(options) }.getOrNull()
+        if (opts == null) {
+            promise.reject("E_XRAY_OPTIONS", "Invalid probe settings.")
+            return
+        }
+        // A slow DNS/HTTP resolver must not occupy the subscription or library
+        // executor, and an unresponsive platform request must never leave the
+        // JavaScript bulk-test promise unresolved.
+        main.post {
+            val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+            val connection = java.util.concurrent.atomic.AtomicReference<java.net.HttpURLConnection?>()
+            var done = false
+            lateinit var deadline: Runnable
+            lateinit var task: Thread
+            fun finish(value: Int) {
+                if (done) return
+                done = true
+                cancelled.set(true)
+                main.removeCallbacks(deadline)
+                task.interrupt()
+                connection.getAndSet(null)?.let { stale ->
+                    Thread({ runCatching { stale.disconnect() } }, "ava-probe-close").apply { isDaemon = true }.start()
                 }
-                val chosen=requireNotNull(network)
-                val connection=chosen.openConnection(java.net.URL(opts.probeUrl), java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection
+                if (value >= 0) promise.resolve(value)
+                else promise.reject("E_NATIVE_PROBE", "VPN data probe failed or timed out.")
+            }
+            deadline = Runnable { finish(-1) }
+            task = Thread({
+                var value = -1
                 try {
-                    connection.connectTimeout=opts.probeTimeout*1000
-                    connection.readTimeout=opts.probeTimeout*1000
-                    connection.instanceFollowRedirects=false
-                    connection.useCaches=false
-                    connection.requestMethod=opts.probeMethod
-                    val start=android.os.SystemClock.elapsedRealtime()
-                    val status=connection.responseCode
-                    val delay=android.os.SystemClock.elapsedRealtime()-start
-                    check(status in 200..399 && ExitNetwork.vpn(context)==chosen)
-                    promise.resolve(delay.toInt())
-                } finally { connection.disconnect() }
-            }catch(_:Exception){promise.reject("E_NATIVE_PROBE", "VPN data probe failed.")}
+                    val readyBy = android.os.SystemClock.elapsedRealtime() + AvaProbePolicy.NATIVE_READY_MS
+                    var network = ExitNetwork.vpn(context)
+                    while (network == null && !cancelled.get() && android.os.SystemClock.elapsedRealtime() < readyBy) {
+                        Thread.sleep(250)
+                        network = ExitNetwork.vpn(context)
+                    }
+                    val chosen = requireNotNull(network)
+                    check(!cancelled.get() && chosen == ExitNetwork.vpn(context))
+                    value = AvaLiveHttpProbe.measure(opts, chosen, { chosen == ExitNetwork.vpn(context) }, cancelled, connection)
+                } catch (_: Exception) {}
+                val measured = value
+                main.post { finish(measured) }
+            }, "ava-native-http-probe").apply { isDaemon = true }
+            main.postDelayed(deadline, AvaProbePolicy.NATIVE_READY_MS + AvaProbePolicy.liveBudgetMs(opts.probeTimeout))
+            task.start()
         }
     }
 
@@ -380,6 +402,15 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
         if (!supported()) promise.reject("E_NOT_SUPPORTED", "Xray not supported.")
         else if (options.length > XrayClientOptions.MAX_LENGTH) promise.reject("E_XRAY_OPTIONS", "Options are invalid.")
         else request(XrayIpc.PROBE_CONNECTED, promise, options = options)
+    } }
+
+    @ReactMethod
+    fun abortColdProbe(promise: Promise) { main.post {
+        val abort = abortCold
+        if (abort != null) abort()
+        // Only the disposable isolated probe process can be killed. The
+        // actual Xray VPN, and all independent VPN engines, are untouched.
+        promise.resolve(true)
     } }
 
     @ReactMethod
@@ -465,7 +496,13 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
     fun trafficSnapshot(promise: Promise) { main.post { request(XrayIpc.TRAFFIC_SNAPSHOT, promise) } }
 
     private fun request(operation: Int, promise: Promise, profile: String? = null, options: String? = null, profiles: ArrayList<String>? = null) {
-        val intent = Intent(context, XrayVpnService::class.java).setAction(XrayIpc.ACTION)
+        val coldProbe = operation == XrayIpc.PROBE || operation == XrayIpc.PROBE_BATCH
+        if (coldProbe && abortCold != null) {
+            promise.reject("E_XRAY_PROBE_BUSY", "A cold probe is still active.")
+            return
+        }
+        val intent = if (coldProbe) Intent(context, XrayProbeService::class.java).setAction(XrayIpc.PROBE_ACTION)
+            else Intent(context, XrayVpnService::class.java).setAction(XrayIpc.ACTION)
         val passive = operation == XrayIpc.STATUS || operation == XrayIpc.RATES ||
             operation == XrayIpc.TRAFFIC_SNAPSHOT || operation == XrayIpc.STOP || operation == XrayIpc.PROBE_CONNECTED
         fun present() = if (operation == XrayIpc.STOP) AvaStartedService.exists(context, XrayVpnService::class.java.name)
@@ -487,6 +524,7 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
         fun finish(result: String?, error: String? = null, delays: IntArray? = null, metrics: Bundle? = null) {
             if (finished) return
             finished = true
+            if (coldProbe) abortCold = null
             main.removeCallbacks(timeout)
             if (bound) runCatching { context.unbindService(connection) }
             if (error != null) promise.reject(error, "Xray operation did not complete.")
@@ -524,7 +562,11 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
                 finish(null, "E_XRAY_RUNTIME")
             }
         }
-        timeout = Runnable { unavailable() }
+        timeout = Runnable {
+            if (!finished && coldProbe) AvaProbeProcess.stopTimedOutProbe(context)
+            unavailable()
+        }
+        if (coldProbe) abortCold = { timeout.run() }
         connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                 if (finished) return
@@ -547,7 +589,16 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
             if (operation == XrayIpc.START) androidx.core.content.ContextCompat.startForegroundService(context, intent)
             bound = context.bindService(intent, connection, if (passive) 0 else Context.BIND_AUTO_CREATE)
             if (!bound) unavailable()
-            else main.postDelayed(timeout, if (operation == XrayIpc.STATUS || operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT) 3000 else 25000)
+            else {
+                val requested = runCatching { XrayClientOptions.parse(options).probeTimeout }.getOrDefault(7)
+                val budget = when {
+                    coldProbe -> AvaProbePolicy.coldBudgetMs(requested, profiles ?: listOf(profile))
+                    operation == XrayIpc.PROBE_CONNECTED -> AvaProbePolicy.coldBudgetMs(requested, listOf("vless://")) + 5_000L
+                    operation == XrayIpc.STATUS || operation == XrayIpc.RATES || operation == XrayIpc.TRAFFIC_SNAPSHOT -> 3_000L
+                    else -> 25_000L
+                }
+                main.postDelayed(timeout, budget)
+            }
         } catch (_: Exception) { unavailable() }
     }
 

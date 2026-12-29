@@ -35,7 +35,7 @@ index ca2ce43..fb7c2a7 100644
  
  type PingBatchItemRequest struct {
 diff --git a/xray/ping_batch.go b/xray/ping_batch.go
-index 58dd80e..efb0307 100644
+index 58dd80e..1fc158e 100644
 --- a/xray/ping_batch.go
 +++ b/xray/ping_batch.go
 @@ -68,6 +68,30 @@ func pingBatch(
@@ -84,7 +84,7 @@ index 58dd80e..efb0307 100644
  			}
  		}()
  	}
-@@ -457,6 +475,60 @@ func timeHead(
+@@ -457,6 +475,67 @@ func timeHead(
  	return PingBatchResult{Success: true, Delay: time.Since(start).Milliseconds()}
  }
  
@@ -133,6 +133,13 @@ index 58dd80e..efb0307 100644
 +		return failedPingBatchResult(nodep.PingDelayError, err)
 +	}
 +	delta := time.Since(started).Milliseconds()
++	// A captive portal, rejected credentials or a server error is not successful latency.
++	// A generate_204 endpoint has a specific expected response.
++	if res.StatusCode < 200 || res.StatusCode >= 400 ||
++		(req.URL.Path == "/generate_204" && res.StatusCode != http.StatusNoContent) {
++		_ = res.Body.Close()
++		return failedPingBatchResult(nodep.PingDelayError, errors.New("unexpected probe HTTP status"))
++	}
 +	if method == http.MethodGet {
 +		// Read a bounded body so a small probe response is reusable, never download
 +		// arbitrarily large content. A nonreusable connection keeps the first result.

@@ -3,12 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** index is the stable position in the full, unfiltered list. Null means not probeable. */
 export type XrayBulkProbeRow = Readonly<{
   index: number; profile: string | null;
+  isolated?: boolean;
   nativeProbe?: (cancelled: () => boolean) => Promise<number | null>;
 }>;
 export type XrayBulkProbeResult =
   | { status: 'pending' | 'failure' | 'unsupported' | 'cancelled' }
   | { status: 'success'; latencyMs: number };
 export type XrayBulkProbeFn = (profiles: string[], options: string) => Promise<number[]>;
+type AbortColdProbeFn = () => Promise<boolean>;
 
 type ProbeState = {
   results: Readonly<Record<number, XrayBulkProbeResult>>;
@@ -23,11 +25,11 @@ const INITIAL_STATE: ProbeState = {
   running: false,
   cancelling: false,
 };
-const BATCH_SIZE = 5;
+const BATCH_SIZE = 3;
 
 type ProbeRun = { cancelled: boolean };
 
-export function useXrayBulkProbe(probe?: XrayBulkProbeFn | null) {
+export function useXrayBulkProbe(probe?: XrayBulkProbeFn | null, abortCold?: AbortColdProbeFn | null) {
   const [state, setState] = useState<ProbeState>(INITIAL_STATE);
   const mounted = useRef(true);
   const active = useRef<ProbeRun | null>(null);
@@ -80,51 +82,94 @@ export function useXrayBulkProbe(probe?: XrayBulkProbeFn | null) {
       }
     }
 
+    function publish(index:number,result:XrayBulkProbeResult) {
+      if (!mounted.current || active.current!==run || run.cancelled) return;
+      completed++;
+      const progress={completed,total};
+      setState(current=>({...current,results:{...current.results,[index]:result},progress}));
+    }
+    const requested=(()=>{try{const n=Number(JSON.parse(options).probeTimeout);return Number.isFinite(n)&&n>=5&&n<=15?n:7;}catch{return 7;}})();
+    // Native IPC normally completes first. This is a last-resort guard for
+    // a dropped bridge reply, with explicit cleanup before advancing.
+    async function probeBounded(batch:readonly XrayBulkProbeRow[]):Promise<number[]|undefined>{
+      if(!probe)return undefined;
+      const dns=batch.some(item=>/^dnst:\/\//i.test(item.profile??''));
+      const startup=batch.reduce((ms,item)=>ms+(/^dnst:\/\//i.test(item.profile??'')?60000:item.isolated?30000:0),0);
+      const budget=startup+(dns?Math.max(30,requested):requested)*1000+20000;
+      let timer:ReturnType<typeof setTimeout>|undefined;
+      const timedOut=Symbol('probe-timeout');
+      try{
+        const result=await Promise.race([probe(batch.map(item=>item.profile!),options),
+          new Promise<typeof timedOut>(resolve=>{timer=setTimeout(()=>resolve(timedOut),budget)})]);
+        if(result!==timedOut)return result;
+        if(!abortCold){run.cancelled=true;return undefined;}
+        let abortTimer:ReturnType<typeof setTimeout>|undefined;
+        try{
+          const stopped=await Promise.race([abortCold(),new Promise<boolean>(resolve=>{abortTimer=setTimeout(()=>resolve(false),5000)})]);
+          if(!stopped){run.cancelled=true;return undefined;}
+        }catch{run.cancelled=true;}finally{if(abortTimer!==undefined)clearTimeout(abortTimer);}
+        return undefined;
+      }finally{if(timer!==undefined)clearTimeout(timer);}
+    }
+
     setState({ results, progress: { completed, total }, running: pending.length > 0, cancelling: false });
 
     try {
       for (let offset = 0; offset < pending.length;) {
         if (!mounted.current || active.current !== run || run.cancelled) break;
         const row = pending[offset];
-        const update: Record<number, XrayBulkProbeResult> = {};
         let count = 1;
         if (row.nativeProbe) {
-          // Native Android VPN tests own the system VPN temporarily. They must
-          // finish and release it before the next test can begin.
+          let result:XrayBulkProbeResult={status:'failure'};
           try {
             const ms = await row.nativeProbe(() => run.cancelled || !mounted.current || active.current !== run);
-            update[row.index] = ms === null ? { status: 'unsupported' } :
+            result=ms === null ? { status: 'unsupported' } :
               Number.isFinite(ms) && ms >= 0 ? { status: 'success', latencyMs: ms } : { status: 'failure' };
-          } catch { update[row.index] = { status: 'failure' }; }
+          } catch {}
+          publish(row.index,result);
         } else {
           const batch: XrayBulkProbeRow[] = [];
-          while (batch.length < BATCH_SIZE && offset + batch.length < pending.length &&
-            !pending[offset + batch.length].nativeProbe) batch.push(pending[offset + batch.length]);
+          // Slow external engines must start in isolation. Keep ordinary
+          // Xray batching small to avoid self-interference on mobile data.
+          if (row.isolated) batch.push(row);
+          else while (batch.length < BATCH_SIZE && offset + batch.length < pending.length &&
+            !pending[offset + batch.length].nativeProbe && !pending[offset + batch.length].isolated)
+            batch.push(pending[offset + batch.length]);
           count = batch.length;
-          let delays: number[] | null = null;
-          try {
-            const values = await probe?.(batch.map(item => item.profile!), options);
-            if (Array.isArray(values)) delays = values;
-          } catch { /* No configuration details leave the native bridge. */ }
-          batch.forEach((item, i) => {
-            const latencyMs = delays?.[i];
-            update[item.index] = typeof latencyMs === 'number' && Number.isFinite(latencyMs) && latencyMs >= 0
-              ? { status: 'success', latencyMs } : { status: 'failure' };
-          });
+          let delays:number[]|undefined;
+          try {delays=await probeBounded(batch);}catch{}
+          const retries:XrayBulkProbeRow[]=[];
+          for (let i=0;i<batch.length;i++) {
+            const item=batch[i],ms=delays?.length===batch.length?delays[i]:undefined;
+            if(typeof ms==='number'&&Number.isFinite(ms)&&ms>=0)publish(item.index,{status:'success',latencyMs:ms});
+            else if(batch.length>1)retries.push(item);
+            else publish(item.index,{status:'failure'});
+          }
+          // Report good rows immediately. Retry each negative result only
+          // once, so a failed shared batch cannot poison unrelated profiles.
+          for(const item of retries){
+            if(!mounted.current||active.current!==run||run.cancelled)break;
+            let ms:number|undefined;
+            try{const values=await probeBounded([item]);if(values?.length===1)ms=values[0];}catch{}
+            publish(item.index,typeof ms==='number'&&Number.isFinite(ms)&&ms>=0?{status:'success',latencyMs:ms}:{status:'failure'});
+          }
         }
         if (!mounted.current || active.current !== run || run.cancelled) break;
         offset += count;
-        completed += count;
-        const progress = { completed, total };
-        setState(current => ({ ...current, results: { ...current.results, ...update }, progress }));
       }
     } finally {
       if (active.current === run) {
         active.current = null;
-        if (mounted.current) setState(current => ({ ...current, running: false, cancelling: false }));
+        if (mounted.current) setState(current => {
+          const results={...current.results};
+          // A last-resort watchdog can stop the run without the user's
+          // explicit Cancel button: never leave rows showing eternal Testing.
+          for(const index of Object.keys(results))if(results[Number(index)].status==='pending')results[Number(index)]={status:'cancelled'};
+          return {...current,results,running:false,cancelling:false};
+        });
       }
     }
-  }, [probe]);
+  }, [probe,abortCold]);
 
   return { ...state, start, cancel };
 }

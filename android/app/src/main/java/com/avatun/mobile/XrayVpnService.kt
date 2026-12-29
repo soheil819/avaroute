@@ -77,7 +77,7 @@ open class XrayVpnService : VpnService() {
         if (cancelActiveProbe != null) { send(reply, "E_XRAY_PROBE_BUSY"); return }
         val parsed = runCatching { XrayClientOptions.parse(options) }.getOrNull()
         if (parsed == null) { send(reply, "E_XRAY_OPTIONS"); return }
-        if(activeWireGuard){probeActiveWireGuard(reply,parsed);return}
+        if(activeWireGuard || AvaProbePolicy.requiresBridgeBudget(profile)){probeActiveLive(reply,parsed);return}
         val stamp = generation
         var bound = false
         var done = false
@@ -93,7 +93,7 @@ open class XrayVpnService : VpnService() {
                 send(reply, error ?: "E_XRAY_PROBE")
             } else send(reply, delay = value)
         }
-        timeout = Runnable { finish("E_XRAY_PROBE") }
+        timeout = Runnable { AvaProbeProcess.stopTimedOutProbe(this); finish("E_XRAY_PROBE") }
         val recipient = Messenger(Handler(Looper.getMainLooper()) { message ->
             if (message.sendingUid == applicationInfo.uid) {
                 val data = message.data
@@ -121,7 +121,7 @@ open class XrayVpnService : VpnService() {
         cancelActiveProbe = { finish("E_XRAY_PROBE") }
         try {
             bound = bindService(Intent(this, XrayProbeService::class.java).setAction(XrayIpc.PROBE_ACTION), connection, Context.BIND_AUTO_CREATE)
-            if (bound) main.postDelayed(timeout, 21_000L) else finish("E_XRAY_PROBE")
+            if (bound) main.postDelayed(timeout, AvaProbePolicy.coldBudgetMs(parsed.probeTimeout, listOf(profile))) else finish("E_XRAY_PROBE")
         } catch (_: Exception) { finish("E_XRAY_PROBE") }
     }
 
@@ -129,7 +129,7 @@ open class XrayVpnService : VpnService() {
      * Xray instance for the connected latency probe roams that peer to the
      * probe's socket and starves the actual VPN. Test the live verified VPN
      * network itself, with no second WireGuard peer and no physical fallback. */
-    private fun probeActiveWireGuard(reply:Messenger?, options:XrayClientOptions) {
+    private fun probeActiveLive(reply:Messenger?, options:XrayClientOptions) {
         val stamp=generation
         val cancelled=AtomicBoolean(false)
         val connection=AtomicReference<HttpURLConnection?>()
@@ -147,7 +147,7 @@ open class XrayVpnService : VpnService() {
         }
         timeout=Runnable{finish("E_XRAY_PROBE")}
         cancelActiveProbe={finish("E_XRAY_PROBE")}
-        main.postDelayed(timeout,21_000L)
+        main.postDelayed(timeout,AvaProbePolicy.liveBudgetMs(options.probeTimeout)+2_000L)
         Thread({
             var delay=-1
             try {
@@ -157,16 +157,7 @@ open class XrayVpnService : VpnService() {
                 val chosen=requireNotNull(network)
                 check(!cancelled.get() && chosen==ExitNetwork.vpn(this))
                 if(BuildConfig.DEBUG)android.util.Log.i("AvaWireGuardXray","active-probe-reuse-tun")
-                val c=chosen.openConnection(URL(options.probeUrl),Proxy.NO_PROXY) as HttpURLConnection
-                connection.set(c)
-                try {
-                    check(!cancelled.get() && chosen==ExitNetwork.vpn(this))
-                    c.connectTimeout=options.probeTimeout*1000;c.readTimeout=options.probeTimeout*1000
-                    c.instanceFollowRedirects=false;c.useCaches=false;c.requestMethod=options.probeMethod
-                    val t=SystemClock.elapsedRealtime();val status=c.responseCode
-                    check(status in 200..399 && !cancelled.get() && chosen==ExitNetwork.vpn(this))
-                    delay=(SystemClock.elapsedRealtime()-t).toInt()
-                } finally { connection.compareAndSet(c,null);c.disconnect() }
+                delay=AvaLiveHttpProbe.measure(options, chosen, { chosen==ExitNetwork.vpn(this) }, cancelled, connection)
             }catch(_:Exception){}
             main.post{finish(if(delay>=0)null else "E_XRAY_PROBE",delay)}
         },"ava-wg-live-probe").apply{isDaemon=true}.start()
@@ -175,7 +166,7 @@ open class XrayVpnService : VpnService() {
     private val operations = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.sendingUid != applicationInfo.uid) return@Handler true
         val replyTo = message.replyTo
-        if (probeOnly && message.what != XrayIpc.PROBE) return@Handler true
+        if (probeOnly && message.what != XrayIpc.PROBE && message.what != XrayIpc.PROBE_BATCH) return@Handler true
         if (revoked) { send(replyTo, "E_XRAY_RUNTIME"); return@Handler true }
         when (message.what) {
             XrayIpc.PROBE_CONNECTED -> probeActive(replyTo, message.data.getString("options"))
@@ -270,7 +261,7 @@ open class XrayVpnService : VpnService() {
                         check(!revoked)
                         if (configs.length() > 0) {
                             val response = invoke("pingBatch", JSONObject().put("configs", configs)
-                                .put("url", options.probeUrl).put("timeout", options.probeTimeout)
+                                .put("url", options.probeUrl).put("timeout", AvaProbePolicy.httpTimeoutSeconds(options.probeTimeout, profiles))
                                 .put("method", options.probeMethod).put("mode", options.probeMode))
                             val results = response.getJSONObject("data").getJSONArray("results")
                             check(results.length() == positions.size)

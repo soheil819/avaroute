@@ -42,3 +42,24 @@ func TestAvaTunPingModes(t *testing.T) {
 		})
 	}
 }
+
+func TestAvaTunPingHTTPStatus(t *testing.T) {
+	for _, tc := range []struct {
+		path    string
+		status  int
+		success bool
+	}{
+		{"/custom", 200, true}, {"/custom", 302, true},
+		{"/custom", 403, false}, {"/custom", 500, false},
+		{"/generate_204", 204, true}, {"/generate_204", 200, false},
+	} {
+		t.Run(fmt.Sprintf("%s/%d", tc.path, tc.status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status) }))
+			defer server.Close()
+			results, err := PingBatchCustom([]PingBatchItem{{XrayJSON: `{"outbounds":[{"protocol":"freedom","tag":"direct"}]}`, OutboundTag: "direct"}}, 5, server.URL+tc.path, http.MethodGet, "single")
+			if err != nil || len(results) != 1 || results[0].Success != tc.success {
+				t.Fatalf("status %d: result %v err %v", tc.status, results, err)
+			}
+		})
+	}
+}

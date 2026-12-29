@@ -24,3 +24,9 @@ samples. Current AAR SHA-256 with both patches:
 Current shared AAR also includes the avaTUN authenticated OpenSSH
 point-to-point client. See ssh-tun/REBUILD.md for the pinned x/crypto
 BSD-licensed patch, exact rebuild steps, tests, and current checksum.
+
+Local latency-queue hotfix: the updated ping-modes patch validates response
+status (2xx/3xx; a /generate_204 endpoint must return 204) before reporting
+latency. Built from the same pinned source and all four Android ABIs with the
+existing traffic and SSH patches. Local candidate AAR SHA-256:
+080f12dacd112d86694e3c944612ebb825179774b87e3d4c4548c1a1f56d7053.

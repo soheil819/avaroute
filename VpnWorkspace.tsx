@@ -300,7 +300,7 @@ const native = {
     status():Promise<Phase>;disconnect():Promise<boolean>;rates():Promise<Rate|null>},
   xray: NativeModules.AvaXray as undefined | {
     rates(): Promise<Rate|null>; restoreSelection(): Promise<StoredSelection|null>; rememberSelection(id:string|null, value:string|null, rows:string|null, selected:number, usage:string|null): Promise<boolean>;
-    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; fullProfileJson(source:string,options:string):Promise<string|null>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; subscriptionDnsOverrides?(id:string,source:string,rows:string):Promise<SubscriptionRow[]>; rememberDnsEditedSelection(id:string,source:string,rows:string,selected:number,usage:string|null,index:number,originalProfile:string,editedProfile:string,resolverEdited:boolean,transportEdited:boolean):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
+    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; fullProfileJson(source:string,options:string):Promise<string|null>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; subscriptionDnsOverrides?(id:string,source:string,rows:string):Promise<SubscriptionRow[]>; rememberDnsEditedSelection(id:string,source:string,rows:string,selected:number,usage:string|null,index:number,originalProfile:string,editedProfile:string,resolverEdited:boolean,transportEdited:boolean):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; abortColdProbe?():Promise<boolean>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
   },
   wireguard: NativeModules.AvaWireGuard as undefined | {
     capability(): Promise<boolean>; connect(config: string): Promise<string>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
@@ -568,7 +568,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [configEditError,setConfigEditError]=useState('');
 
   const [bulkResultsCurrent, setBulkResultsCurrent] = useState(false);
-  const probeBulk = useXrayBulkProbe(native.xray ? native.xray.probeBatch.bind(native.xray) : null);
+  const probeBulk = useXrayBulkProbe(native.xray ? native.xray.probeBatch.bind(native.xray) : null, native.xray?.abortColdProbe?.bind(native.xray));
   const [delays, setDelays] = useState<Record<number, number | null>>({});
   const [probeFeedback, setProbeFeedback] = useState<{entry?: number; text: string} | null>(null);
   const [probeDelay, setProbeDelay] = useState<number | null>(null);
@@ -1182,10 +1182,20 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           if(attempted){
             let idle=false;
             try {
-              await native[target]!.disconnect();
-              // No next test until the previous temporary VPN has fully left.
-              for(let attempt=0;attempt<24;attempt++){
-                if(await native.xray!.nativeProbeIdle!()){idle=true;break;}
+              // A peer may already have torn the tunnel down. A rejected
+              // disconnect does not by itself mean the old VPN still exists.
+              let stopped:unknown;
+              let stopTimer:ReturnType<typeof setTimeout>|undefined;
+              try {stopped=await Promise.race([native[target]!.disconnect(),new Promise<false>(resolve=>{stopTimer=setTimeout(()=>resolve(false),25000)})]);} catch {}
+              finally{if(stopTimer!==undefined)clearTimeout(stopTimer);}
+              // No next test until both the VPN network and native state
+              // are confirmed idle; a slow teardown gets sufficient time.
+              const teardownDeadline=Date.now()+15000;
+              while(Date.now()<teardownDeadline){
+                try {
+                  const phase=await native[target]!.status();
+                  if((phase==='disconnected'||phase==='failed'||(phase==='unknown'&&stopped===true)) && await native.xray!.nativeProbeIdle!()){idle=true;break;}
+                }catch{}
                 await new Promise(resolve=>setTimeout(resolve,250));
               }
             }finally{
@@ -1199,7 +1209,9 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       };
     };
     try {
-      const plan=rows.flatMap((row,index)=>row.kind==='INFO'?[]:[{index,profile:row.profile,nativeProbe:nativeProbe(row)}]);
+      const directProbeKinds=new Set(['VLESS','VMESS','TROJAN','SHADOWSOCKS','SS','SOCKS','SOCKS5','MASQUE']);
+      const plan=rows.flatMap((row,index)=>row.kind==='INFO'?[]:[{index,profile:row.profile,
+        isolated:!directProbeKinds.has(row.kind.toUpperCase()),nativeProbe:nativeProbe(row)}]);
       if(plan.some(row=>!!row.nativeProbe)){
         const confirm=await new Promise<boolean>(resolve=>Alert.alert(tx('تست همهٔ پروتکل‌ها','Test all protocols'),
           tx('برای تست هسته‌های مستقل، VPN موقتاً یکی‌یکی وصل و قطع می‌شود. در این مدت از VPN دیگری استفاده نکن.','Native VPN profiles briefly connect and disconnect one by one. Do not start another VPN during the test.'),
