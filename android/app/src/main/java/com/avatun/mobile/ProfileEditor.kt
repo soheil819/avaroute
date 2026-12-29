@@ -17,6 +17,7 @@ internal object ProfileEditor {
     }
 
     fun editable(source: String): String = when {
+        source.startsWith(XrayFullProfile.PREFIX) -> XrayFullProfile.parse(source).json.toString(2)
         source.startsWith(XraySubscription.JSON_PREFIX) ->
             objectValue(source.removePrefix(XraySubscription.JSON_PREFIX)).toString(2)
         DnsCarrierProfile.isLink(source) -> {
@@ -40,6 +41,20 @@ internal object ProfileEditor {
     fun source(original: String, edited: String): Edited {
         val input = edited.trim()
         require(input.isNotEmpty() && input.length <= 131072)
+        if(input.startsWith("{")&&XrayFullProfile.eligible(original)){
+            val json=objectValue(input)
+            if(original.startsWith(XrayFullProfile.PREFIX)||json.has("inbounds")||json.has("outbounds")){
+                require(json.has("inbounds")&&json.has("outbounds"))
+                val full=XrayFullProfile.validate(json)
+                val originalProtocol=if(original.startsWith(XrayFullProfile.PREFIX))XrayFullProfile.parse(original).protocol else XrayFullProfile.project(original).getString("protocol")
+                require(full.protocol==originalProtocol)
+                full.testConstruction()
+                val stored=full.stored()
+                val originalKind=if(original.startsWith(XrayFullProfile.PREFIX))full.kind() else XraySubscription.parse(
+                    if(original.startsWith(XraySubscription.JSON_PREFIX))original.removePrefix(XraySubscription.JSON_PREFIX) else original).single().kind
+                return Edited(stored,XraySubscription.Row(originalKind,originalKind,stored))
+            }
+        }
         val normalized = when {
             original.startsWith(XraySubscription.JSON_PREFIX) && input.startsWith("{") ->
                 XraySubscription.JSON_PREFIX + XraySubscription.checkedOutbound(objectValue(input)).toString()

@@ -201,12 +201,41 @@ class ProtocolLabInstrumentation:Instrumentation() {
         finish(Activity.RESULT_OK,output)
     }
 
+    private fun fullJsonSmoke(output: Bundle) {
+        val link="vless://11111111-1111-4111-8111-111111111111@example.test:443?security=tls&sni=example.test&type=tcp#JSONTest"
+        val preview=requireNotNull(XrayFullProfile.preview(link,XrayClientOptions.parse(null)))
+        val json=JSONObject(preview)
+        val out=json.getJSONArray("outbounds").getJSONObject(0).getJSONObject("settings")
+        if(out.has("vnext"))out.getJSONArray("vnext").getJSONObject(0).put("port",8443) else out.put("port",8443)
+        json.getJSONObject("dns").put("servers",org.json.JSONArray().put("9.9.9.9"))
+        val local=JSONObject().put("protocol","socks").put("listen","127.0.0.1").put("tag","qa-local").put("port",18761).put("settings",JSONObject().put("auth","noauth").put("udp",false))
+        json.getJSONArray("inbounds").put(local)
+        val edited=ProfileEditor.source(link,json.toString(2))
+        val full=XrayFullProfile.parse(edited.source)
+        check(full.kind()=="VLESS")
+        full.testConstruction()
+        val core=full.runtime(123)
+        check(core.getJSONObject("env").getString("xray.tun.fd")=="123")
+        check(core.getJSONObject("dns").getJSONArray("servers").getString(0)=="9.9.9.9")
+        check(core.getJSONArray("inbounds").getJSONObject(1).getInt("port")==18761)
+        val runtimeOut=core.getJSONArray("outbounds").getJSONObject(0).getJSONObject("settings")
+        check((if(runtimeOut.has("vnext"))runtimeOut.getJSONArray("vnext").getJSONObject(0).getInt("port") else runtimeOut.getInt("port"))==8443)
+        check(full.probe().getJSONArray("outbounds").getJSONObject(0).getString("tag")=="proxy")
+        val unsafe=JSONObject(json.toString())
+        unsafe.getJSONArray("inbounds").getJSONObject(1).put("listen","0.0.0.0")
+        check(runCatching{XrayFullProfile.validate(unsafe)}.isFailure)
+        check(runCatching{XrayFullProfile.validate(JSONObject(json.toString()).put("env",JSONObject().put("xray.tun.fd","99")))}.isFailure)
+        output.putString("full_json","projected share, edited DNS/port/local inbound, core construction, runtime fields, protected listeners/FD")
+        finish(Activity.RESULT_OK,output)
+    }
+
     override fun onStart(){
         val output=Bundle()
         try{
             check(targetContext.packageName.endsWith(".lab"))
             if (args?.getString("dnsSmoke") == "yes") { dnsSmoke(output); return }
             if (args?.getString("profileEditSmoke") == "yes") { profileEditSmoke(output); return }
+            if (args?.getString("fullJsonSmoke") == "yes") { fullJsonSmoke(output); return }
             check(AvaSingNative.available())
             output.putString("native","sing-box 1.14.11 available")
             val link=targetContext.filesDir.resolve("protocol-lab-subscription.txt")

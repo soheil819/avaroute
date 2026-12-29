@@ -1,0 +1,32 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const ts=require('typescript');
+const vm=require('node:vm');
+const compile=s=>ts.transpileModule(s,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const qr={};vm.runInNewContext(compile(fs.readFileSync('XrayQrPayload.ts','utf8')),{exports:qr});
+const config={log:{loglevel:'none',access:'none',error:'none'},inbounds:[{protocol:'tun',tag:'vpn',settings:{name:'avaXray',mtu:1400}}],outbounds:[{protocol:'vless',tag:'proxy',settings:{address:'fixture.test',port:443}}],dns:{servers:['9.9.9.9']},routing:{domainStrategy:'AsIs',rules:[]},stats:{},policy:{system:{statsInboundUplink:true,statsInboundDownlink:true}}};
+const encoded='ava-core:'+JSON.stringify(config);
+assert.equal(qr.classifyXrayQr(encoded).value,encoded);
+assert.equal(qr.xrayQrExport('profile',encoded),encoded);
+assert.equal(qr.classifyXrayQr(JSON.stringify(config)),null,'ordinary untrusted full JSON stays rejected');
+assert.equal(qr.classifyXrayQr('ava-core:'+JSON.stringify({...config,inbounds:[]})),null);
+const ui=fs.readFileSync('VpnWorkspace.tsx','utf8');
+const ast=ts.createSourceFile('VpnWorkspace.tsx',ui,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+let open;
+function walk(n){if(ts.isVariableDeclaration(n)&&n.name.getText(ast)==='openFullConfig')open=n.initializer.getText(ast);ts.forEachChild(n,walk);}
+walk(ast);
+let updated;let requested;
+const edit={type:'subscription',row:{kind:'VLESS'},original:'vless://fixture@old.test:443',value:'vless://fixture@changed.test:8443',label:'Fixture'};
+const no=()=>{};
+const context={configEdit:edit,savedBusy:false,native:{xray:{validateProfileEdit:async(_old,value)=>({profile:value}),fullProfileJson:async(value)=>{requested=value;return JSON.stringify(config,null,2);}}},options:()=>JSON.stringify({mtu:1400}),setSavedBusy:no,setConfigEditError:no,Keyboard:{dismiss:no},setConfigEdit:value=>{updated=value;},tx:(_a,b)=>b};
+vm.runInNewContext(compile('globalThis.open='+open+';'),context);
+(async()=>{
+ await context.open();
+ assert.equal(requested,edit.value,'convert current draft, not stale original');
+ assert.equal(updated.fullMode,true);assert.equal(JSON.parse(updated.value).dns.servers[0],'9.9.9.9');
+ updated=undefined;context.native.xray.fullProfileJson=async()=>null;await context.open();assert.equal(updated,undefined,'independent core unchanged');
+ const service=fs.readFileSync('android/app/src/main/java/com/avatun/mobile/XrayVpnService.kt','utf8');
+ assert.match(service,/full\?\.runtime\(device\.fd\)/);
+ assert.match(service,/invoke\("runXray", JSONObject\(\).put\("xrayJson", core.toString\(\)\)\)/);
+ console.log('Full JSON editor: explicit format, current draft conversion, independent engine isolation, runtime wiring verified.');
+})().catch(err=>{console.error(err);process.exit(1);});

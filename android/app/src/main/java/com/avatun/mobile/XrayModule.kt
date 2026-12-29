@@ -128,6 +128,11 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
     }
 
     @ReactMethod
+    fun fullProfileJson(source:String, options:String, promise:Promise) = libraryAction(promise) {
+        XrayFullProfile.preview(source,XrayClientOptions.parse(options))
+    }
+
+    @ReactMethod
     fun validateProfileEdit(original: String, value: String, name: String, kind: String?, nativeArgs: Boolean, promise: Promise) = libraryAction(promise) {
         try {
             val label = ProfileEditor.label(name)
@@ -140,9 +145,9 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
                 }
             } else {
                 val edit = ProfileEditor.source(original,value)
-                require(kind == null || edit.row.kind == kind)
+                require(kind == null || edit.row.kind == kind || (edit.source.startsWith(XrayFullProfile.PREFIX)&&XrayFullProfile.parse(edit.source).matchesKind(kind)))
                 Arguments.createMap().apply {
-                    putString("name",label); putString("kind",edit.row.kind)
+                    putString("name",label); putString("kind",kind?:edit.row.kind)
                     putString("profile",edit.row.profile); edit.row.nativeConfig?.let { putString("nativeConfig",it) }
                     putString("source",edit.source); putBoolean("localEdit",true)
                 }
@@ -247,7 +252,7 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
             }
             val clean = profile.trim()
             if (clean.length !in 10..XrayIpc.MAX_CONFIG ||
-                !(clean.startsWith(XraySubscription.JSON_PREFIX) ||
+                !(clean.startsWith(XrayFullProfile.PREFIX) || clean.startsWith(XraySubscription.JSON_PREFIX) ||
                   XraySubscription.isShareLink(clean))) {
                 promise.reject("E_XRAY_PROFILE", "Enter a single supported Xray profile.")
                 return@post

@@ -6,6 +6,7 @@ const NormalizedLink = /^(hy2|hysteria2|masque|anytls|tuic|shadowtls|ssh|wiregua
 const Subscription = /^(https?):\/\/(\[[a-fA-F0-9:.]+\]|[a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?(?:[/?][^#\s\\]*)?$/i;
 const BadChars = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 const Prefix = 'ava-outbound:';
+const FullPrefix = 'ava-core:';
 export const dnsCarrierKinds = new Set(['dnstt','vaydns','slipstream','masterdns','stormdns','cottendns','soar']);
 const protocols = new Set(['vless','vmess','trojan','shadowsocks','socks','hysteria','masque','wireguard']);
 
@@ -23,6 +24,15 @@ export function classifyXrayQr(raw: unknown): XrayQrPayload | null {
     const scheme = value.match(NormalizedLink);
     if (scheme) return {kind:'profile', value:scheme[1].toLowerCase()+value.slice(scheme[1].length)};
     if (Link.test(value)) return {kind:'profile', value};
+  }
+  if(value.startsWith(FullPrefix)){
+    try{
+      const data=JSON.parse(value.slice(FullPrefix.length));
+      const first=data?.outbounds?.[0];
+      if(!Array.isArray(data?.inbounds)||data.inbounds[0]?.protocol!=='tun'||data.inbounds[0]?.tag!=='vpn'||!protocols.has(first?.protocol))return null;
+      // Native validation enforces local editor restrictions before storage/use.
+      return {kind:'profile',value:FullPrefix+JSON.stringify(data)};
+    }catch{return null;}
   }
   const prefixed = value.startsWith(Prefix);
   if (!prefixed && !value.startsWith('{')) return null;

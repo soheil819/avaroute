@@ -38,6 +38,7 @@ internal fun validateCachedSubscriptionRows(rows: JSONArray) {
                 !row.getString("kind").equals(SoftEtherSstpProfile.KIND, ignoreCase = true))
             val profile = row.getString("profile")
             require(profile.length in 10..XrayIpc.MAX_CONFIG)
+            if(profile.startsWith(XrayFullProfile.PREFIX))require(row.optBoolean("localEdit")&&XrayFullProfile.parse(profile).matchesKind(row.getString("kind")))
             if(DnsCarrierProfile.isLink(profile) || row.getString("kind") in setOf("DNSTT","VayDNS","SlipStream","MasterDNS","StormDNS","CottenDNS","Soar","DNS Tunnel")) {
                 val dns = DnsCarrierProfile.parse(profile)
                 require(dns != null && dns.displayKind == row.getString("kind") && DnsCarrierProfile.available(dns.kind))

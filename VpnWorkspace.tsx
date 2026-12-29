@@ -140,6 +140,16 @@ function subscriptionEndpointLabel(row:SubscriptionRow):string|undefined {
     // never use their base64 body as an endpoint label.
     return undefined;
   }
+  if(link.startsWith("ava-core:")){
+    try{
+      const data=JSON.parse(link.slice("ava-core:".length))?.outbounds?.[0];
+      const settings=data?.settings;
+      const server=settings?.vnext?.[0]??settings?.servers?.[0]??settings;
+      if(typeof settings?.peers?.[0]?.endpoint==="string")return authorityLabel(settings.peers[0].endpoint);
+      if(typeof server?.address==="string")return authorityLabel(`${server.address.includes(":")?"["+server.address+"]":server.address}${server.port?":"+server.port:""}`);
+    }catch{}
+    return undefined;
+  }
   if(['MASQUE','HYSTERIA','HYSTERIA2','HY2','WIREGUARD_XRAY'].includes(row.kind) && link.startsWith('ava-outbound:')){
     try{
       const data=JSON.parse(link.slice('ava-outbound:'.length));
@@ -255,6 +265,12 @@ function singleProfileLabelRow(value:string):SubscriptionRow|undefined {
       if(typeof kind==='string'&&dnsCarrierKinds.has(kind.toLowerCase()))return {kind:kind.toUpperCase(),name:'',profile:value};
     }catch{}
   }
+  if(value.startsWith('ava-core:')){
+    try{
+      const protocol=JSON.parse(value.slice('ava-core:'.length))?.outbounds?.[0]?.protocol;
+      if(typeof protocol==='string')return {kind:protocol==='wireguard'?'WIREGUARD_XRAY':protocol==='shadowsocks'?'SS':protocol.toUpperCase(),name:'',profile:value};
+    }catch{}
+  }
   if(value.startsWith('ava-outbound:')){
     try{
       const protocol=JSON.parse(value.slice('ava-outbound:'.length))?.protocol;
@@ -282,7 +298,7 @@ const native = {
     status():Promise<Phase>;disconnect():Promise<boolean>;rates():Promise<Rate|null>},
   xray: NativeModules.AvaXray as undefined | {
     rates(): Promise<Rate|null>; restoreSelection(): Promise<StoredSelection|null>; rememberSelection(id:string|null, value:string|null, rows:string|null, selected:number, usage:string|null): Promise<boolean>;
-    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
+    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; fullProfileJson(source:string,options:string):Promise<string|null>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
   },
   wireguard: NativeModules.AvaWireGuard as undefined | {
     capability(): Promise<boolean>; connect(config: string): Promise<string>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
@@ -540,8 +556,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [activeSaved, setActiveSaved] = useState<string | null>(null);
   const [savedBusy, setSavedBusy] = useState(false);
   const [draft, setDraft] = useState<{id: string | null; kind: StoredSource['kind']; label: string; value: string} | null>(null);
-  type ConfigEdit = {type:'single';item:StoredSource;original:string;label:string;value:string} |
-    {type:'subscription';index:number;id:string;url:string;row:SubscriptionRow;original:string;label:string;value:string;args?:string[]};
+  type ConfigEdit = {type:'single';item:StoredSource;original:string;label:string;value:string;fullMode?:boolean} |
+    {type:'subscription';index:number;id:string;url:string;row:SubscriptionRow;original:string;label:string;value:string;args?:string[];fullMode?:boolean};
   const [configEdit,setConfigEdit]=useState<ConfigEdit|null>(null);
   const [configEditError,setConfigEditError]=useState('');
 
@@ -860,7 +876,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       const original=await native.xray.savedSource(item.id);
       if(!original)throw new Error();
       const value=await native.xray.editableProfile(original);
-      setConfigEdit({type:'single',item,original,label:item.label,value});
+      setConfigEdit({type:'single',item,original,label:item.label,value,fullMode:original.startsWith('ava-core:')});
     }catch{setError(message(errors.E_SAVED_ACCESS));}
     finally{setSavedBusy(false);}
   };
@@ -882,8 +898,23 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       const args=row.nativeConfig?JSON.parse(row.nativeConfig) as string[]:undefined;
       const value=args?original:await native.xray.editableProfile(original);
       setConfigEdit({type:'subscription',index,id:activeSaved,url:refetchUrl,row,original,
-        label:subscriptionConfigLabel(row)||row.name,value,args});
+        label:subscriptionConfigLabel(row)||row.name,value,args,fullMode:original.startsWith("ava-core:")});
     }catch{setError(message(errors.E_SAVED_ACCESS));}
+    finally{setSavedBusy(false);}
+  };
+  const openFullConfig=async()=>{
+    const edit=configEdit;
+    if(!edit||edit.fullMode||savedBusy||!native.xray||edit.type==='subscription'&&edit.args)return;
+    const opts=options();
+    if(!opts){setConfigEditError(tx('تنظیمات اتصال معتبر نیست.','Connection settings are invalid.'));return;}
+    setSavedBusy(true);setConfigEditError('');Keyboard.dismiss();
+    try{
+      // Convert the current draft, not a stale copy of the saved URI.
+      const checked=await native.xray.validateProfileEdit(edit.original,edit.value,edit.label,edit.type==='subscription'?edit.row.kind:null,false);
+      const full=await native.xray.fullProfileJson(checked.profile??checked.source??edit.original,opts);
+      if(!full){setConfigEditError(tx('این کانفیگ از هسته مستقل استفاده می‌کند و JSON کامل Xray ندارد.','This profile uses an independent core and has no full Xray JSON.'));return;}
+      setConfigEdit({...edit,value:full,fullMode:true});
+    }catch{setConfigEditError(tx('ساخت JSON کامل انجام نشد. کانفیگ را بررسی کن.','Could not generate full JSON. Check the profile.'));}
     finally{setSavedBusy(false);}
   };
   const saveConfigEdit=async()=>{
@@ -891,6 +922,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     if(!edit||!native.xray||lock.current||savedBusy||probeBulk.running||liveConnection&&(edit.type==="subscription"||edit.item.id===activeSaved))return;
     setSavedBusy(true);setConfigEditError('');Keyboard.dismiss();
     try{
+      if(edit.fullMode){const json=JSON.parse(edit.value);if(!Array.isArray(json?.inbounds)||!Array.isArray(json?.outbounds))throw new Error();}
       if(edit.type==='subscription'){
         if(activeSaved!==edit.id||refetchUrl!==edit.url||rows[edit.index]!==edit.row)throw new Error();
         const checked=await native.xray.validateProfileEdit(edit.original,edit.args?JSON.stringify(edit.args):edit.value,edit.label,edit.row.kind,!!edit.args);
@@ -2129,7 +2161,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                         if (!value) return;
                         Alert.alert(tr('اشتراک‌گذاری'),subscriptionProtocolLabel(row.kind),[
                           {text:tr('انصراف'),style:'cancel'},
-                          {text:tr(raw.startsWith('ava-outbound:') ? 'اشتراک کانفیگ' : 'اشتراک لینک'),
+                          {text:tr((raw.startsWith('ava-outbound:')||raw.startsWith('ava-core:')) ? 'اشتراک کانفیگ' : 'اشتراک لینک'),
                             onPress:() => {void Share.share({message:value}).catch(()=>setProbeFeedback({entry:i,
                               text:tx('اشتراک‌گذاری انجام نشد.','Could not share this profile.')}));}},
                           ...(nativeQr ? [{text:tr('نمایش QR'),onPress:()=>showQr('profile',raw)}] : []),
@@ -2288,6 +2320,12 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                 ?tx('تغییرات فقط محلی هستند و با رفرش ساب به نسخهٔ اصلی برمی‌گردند.','Changes are local and reset to the original on subscription refresh.')
                 :tx('تغییرات کانفیگ تکی روی دستگاه ذخیره می‌شوند.','Changes to the standalone profile are saved on this device.')}</Text>
               <Input label={tx('نام کانفیگ','Profile name')} value={configEdit.label} change={label=>setConfigEdit({...configEdit,label})} max={100} editable={!savedBusy}/>
+              {!configEdit.fullMode&&!(configEdit.type==='subscription'&&configEdit.args)&&
+                /^(?:ava-outbound:|vless:\/\/|vmess:\/\/|trojan:\/\/|ss:\/\/|socks5?:\/\/|masque:\/\/|hy2:\/\/|hysteria2:\/\/)/i.test(configEdit.original)&&
+                <Action secondary label={tx('ویرایش JSON کامل Xray','Edit full Xray JSON')} disabled={savedBusy} onPress={()=>void openFullConfig()}/>}
+              {configEdit.fullMode&&<Text style={styles.note}>{tx(
+                'تنظیمات DNS، مسیرها، خروجی‌ها و ورودی‌های محلی در این JSON اعمال می‌شوند. TUN آواروت، آمار و لاگ امن محافظت می‌شوند؛ ورودی‌های محلی فقط روی 127.0.0.1 مجازند.',
+                'DNS, routing, outbounds and local inbounds in this JSON are applied. AvaRoute TUN, traffic stats and safe logging are protected; local inbounds must listen on 127.0.0.1.')}</Text>}
               {configEdit.type==='subscription'&&configEdit.args ? configEdit.args.map((value,i)=>{
                 const labels:Record<string,string[]>={SSH:['Server','Port','Username','Password'],OpenConnect:['Server URL','Username','Password'],SSTP:['Server URL','Username','Password'],'SoftEther (SSTP)':['Server URL','Username','Password'],IKEv2:['Server','Identity','Username','Password'],'L2TP/IPsec':['Server','Username','Password','Pre-shared key'],WireGuard:['WireGuard configuration'],AmneziaWG:['AmneziaWG configuration'],'OpenVPN TCP':['OpenVPN configuration','Username','Password'],'OpenVPN UDP':['OpenVPN configuration','Username','Password'],SmartDNS:['DNS resolver'],MTProto:['Telegram proxy link']};
                 const key=labels[configEdit.row.kind]?.[i]??'Configuration';
@@ -2296,11 +2334,11 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                 return <Input key={i} label={tx(names[key]??key,key)} value={value} change={next=>setConfigEdit({...configEdit,args:configEdit.args!.map((old,j)=>j===i?next:old)})}
                   max={multi?262144:8192} multi={multi} secret={key==='Password'||key==='Pre-shared key'} ltr editable={!savedBusy}/>;
               }):<>
-                {(()=>{const uri=editableUri(configEdit.value);if(!uri)return null;
+                {(()=>{const uri=configEdit.fullMode?null:editableUri(configEdit.value);if(!uri)return null;
                   return <><Input label={tx('آدرس سرور','Server address')} value={uri.host} change={host=>setConfigEdit({...configEdit,value:updateEditableUri(uri,{host})})} max={253} ltr editable={!savedBusy}/>
                     <Input label={tx('پورت','Port')} value={uri.port} change={port=>setConfigEdit({...configEdit,value:updateEditableUri(uri,{port})})} max={5} ltr editable={!savedBusy}/></>;
                 })()}
-                <Input label={tx('لینک یا محتوای کامل کانفیگ','Full profile link or configuration')} value={configEdit.value} change={value=>setConfigEdit({...configEdit,value})} max={131072} multi ltr editable={!savedBusy}/>
+                <Input label={configEdit.fullMode?tx('محتوای JSON','Content JSON'):tx('لینک یا محتوای کامل کانفیگ','Full profile link or configuration')} height={configEdit.fullMode?480:undefined} value={configEdit.value} change={value=>setConfigEdit({...configEdit,value})} max={131072} multi ltr editable={!savedBusy}/>
               </>}
               {!!configEditError&&<Text style={styles.error} accessibilityLiveRegion="polite">{configEditError}</Text>}
               <Action label={tr('ذخیره')} disabled={savedBusy||!configEdit.label.trim()} onPress={()=>void saveConfigEdit()}/>
@@ -2363,7 +2401,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   </SafeAreaView></VpnStyles.Provider>;
 }
 
-function Input({label, placeholder, value, change, multi = false, secret = false, max, submit, editable = true, ltr=false, clearLabel, onClear}: {label: string; placeholder?: string; value: string; change: (s: string) => void; multi?: boolean; secret?: boolean; max?: number; submit?: () => void; editable?: boolean; ltr?: boolean; clearLabel?: string; onClear?: () => void}) {
+function Input({label, placeholder, value, change, multi = false, secret = false, max, submit, editable = true, ltr=false, height, clearLabel, onClear}: {label: string; placeholder?: string; value: string; change: (s: string) => void; multi?: boolean; secret?: boolean; max?: number; submit?: () => void; editable?: boolean; ltr?: boolean; height?:number; clearLabel?: string; onClear?: () => void}) {
   const styles = React.useContext(VpnStyles);
   const [focused, setFocused] = useState(false);
   return <View style={styles.field}>
@@ -2379,7 +2417,7 @@ function Input({label, placeholder, value, change, multi = false, secret = false
       spellCheck={false} secureTextEntry={secret} multiline={multi} returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
       value={value} onChangeText={change} maxLength={max ?? (multi ? 65536 : 1024)}
-      style={[styles.input, focused && styles.inputFocused, multi && styles.multiline, ltr && {textAlign:"left",writingDirection:"ltr",fontFamily:'monospace'}]} />
+      style={[styles.input, focused && styles.inputFocused, multi && styles.multiline, height?{minHeight:height,textAlignVertical:"top"}:undefined, ltr && {textAlign:"left",writingDirection:"ltr",fontFamily:'monospace'}]} />
   </View>;
 }
 

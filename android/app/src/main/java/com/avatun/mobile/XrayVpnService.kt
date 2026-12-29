@@ -185,6 +185,12 @@ open class XrayVpnService : VpnService() {
                         val configs = JSONArray()
                         profiles.forEachIndexed { index, profile ->
                             check(!revoked)
+                            val full=profile?.takeIf{it.startsWith(XrayFullProfile.PREFIX)}?.let{runCatching{XrayFullProfile.parse(it)}.getOrNull()}
+                            if(full!=null){
+                                positions.add(index)
+                                configs.put(JSONObject().put("xrayJson",full.probe().toString()).put("outboundTag","proxy"))
+                                return@forEachIndexed
+                            }
                             val outbound = runCatching {
                                 val sing=profile?.let(AvaSingProfile::parse)
                                 val hy=profile?.let(AvaHysteriaProfile::parse)?.takeIf{AvaSingSupport.hysteriaAvailable()}
@@ -406,35 +412,23 @@ open class XrayVpnService : VpnService() {
 
     private fun project(profile: String?): JSONObject {
         require(profile != null && profile.length in 10..XrayIpc.MAX_CONFIG)
-        if (profile.startsWith(XraySubscription.JSON_PREFIX)) {
-            return XraySubscription.checkedOutbound(JSONObject(profile.removePrefix(XraySubscription.JSON_PREFIX)))
-        }
-        if (StunnelProfile.isLink(profile))
-            return StunnelProfile.outbound(profile) ?: throw ProfileException("E_XRAY_SETTINGS")
-        if (MasqueProfile.isLink(profile))
-            return MasqueProfile.fromLink(profile) ?: throw ProfileException("E_XRAY_SETTINGS")
-        if (!XraySubscription.isShareLink(profile)) throw ProfileException("E_XRAY_LINK")
-        val text = Hysteria2Profile.normalizeLink(profile)
-            ?: if (profile.startsWith("socks5://")) "socks://" + profile.removePrefix("socks5://") else profile
-        val outbound = try {
-            val data = invoke("convertShareLinksToXrayJson", JSONObject().put("text", text)).getJSONObject("data")
-            data.getJSONArray("outbounds").also { check(it.length() == 1) }.getJSONObject(0)
-        } catch (_: Exception) { throw ProfileException("E_XRAY_LINK") }
-        return try { XraySubscription.checkedOutbound(outbound) }
-            catch (_: Exception) { throw ProfileException("E_XRAY_SETTINGS") }
+        return try { XrayFullProfile.project(profile) }
+            catch (_: IllegalArgumentException) { throw ProfileException("E_XRAY_SETTINGS") }
+            catch (_: Exception) { throw ProfileException("E_XRAY_LINK") }
     }
 
     private fun open(profile: String?, opts: String?): String? {
         val sing=profile?.let(AvaSingProfile::parse)
         val hy=profile?.let(AvaHysteriaProfile::parse)?.takeIf{AvaSingSupport.hysteriaAvailable()}
         val dnsCarrier=profile?.let { DnsCarrierProfile.parse(it) }?.takeIf{AvaDnsSupport.available(it.kind)}
-        val standardOutbound = try { if(sing==null&&hy==null&&dnsCarrier==null) project(profile) else null } catch (e: ProfileException) { return e.code }
+        val full=try{profile?.takeIf{it.startsWith(XrayFullProfile.PREFIX)}?.let(XrayFullProfile::parse)}catch(_:Exception){return "E_XRAY_PROFILE"}
+        val standardOutbound = try { if(full==null&&sing==null&&hy==null&&dnsCarrier==null) project(profile) else null } catch (e: ProfileException) { return e.code }
         catch (_: Exception) { return "E_XRAY_PROFILE" }
         catch (_: LinkageError) { return "E_NOT_SUPPORTED" }
-        val options = try { XrayClientOptions.parse(opts) } catch (_: Exception) { return "E_XRAY_OPTIONS" }
+        val options = try { XrayClientOptions.parse(opts).let{if(full!=null)it.copy(mtu=full.mtu,localProxy=null) else it} } catch (_: Exception) { return "E_XRAY_OPTIONS" }
         return try {
             if (revoked || prepare(this) != null) return "E_XRAY_CONSENT"
-            try { options.localProxy?.checkPorts() }
+            try { if(full!=null)full.checkPorts() else options.localProxy?.checkPorts() }
             catch (_: java.net.BindException) { return "E_XRAY_PROXY_PORT" }
             val conn = getSystemService(ConnectivityManager::class.java)
             val underlying = conn.activeNetwork
@@ -452,7 +446,7 @@ open class XrayVpnService : VpnService() {
                 LibXray.setDNS(protector, "$dns:53")
                 dnsConfigured = true
             }
-            val outbound = standardOutbound ?: (when {
+            val outbound = if(full!=null)null else standardOutbound ?: (when {
                 dnsCarrier!=null -> AvaSingBridge.openDns(this,dnsCarrier){!revoked}
                 hy!=null -> AvaSingBridge.openHysteria(this,hy){!revoked}
                 else -> AvaSingBridge.open(this,requireNotNull(sing)){!revoked}
@@ -461,20 +455,9 @@ open class XrayVpnService : VpnService() {
                 catch (_: android.content.pm.PackageManager.NameNotFoundException) { return "E_XRAY_OPTIONS" }
             if (device == null) return "E_XRAY_CONSENT"
             tun = device
-            val inbound = JSONObject().put("protocol", "tun").put("tag", "vpn")
-                .put("settings", JSONObject().put("name", "avaXray").put("mtu", options.mtu))
-            if (options.routing.enabled) inbound.put("sniffing", options.routing.sniffing())
-            val outbounds = JSONArray().put(outbound.put("tag", "proxy"))
-            val inbounds = JSONArray().put(inbound)
-            options.localProxy?.appendTo(inbounds)
-            val core = JSONObject()
-                .put("env", JSONObject().put("xray.tun.fd", device.fd.toString()))
-                .put("log", JSONObject().put("loglevel", "none").put("access", "none").put("error", "none"))
-                .put("inbounds", inbounds).put("outbounds", outbounds)
-                .put("stats", JSONObject())
-                .put("policy", JSONObject().put("system", JSONObject()
-                    .put("statsInboundUplink", true).put("statsInboundDownlink", true)))
-            options.routing.apply(core, outbounds)
+            val core=full?.runtime(device.fd)?:XrayFullProfile.ordinary(requireNotNull(outbound),options)
+                .put("env",JSONObject().put("xray.tun.fd",device.fd.toString()))
+            val outbounds=core.getJSONArray("outbounds")
             // The Naive HTTPS outbound does not negotiate UDP-over-TCP in
             // Rebecca's share contract. Resolve DNS through the same tunneled
             // TCP path and deny other UDP, rather than allowing underlay DNS.

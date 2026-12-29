@@ -362,6 +362,7 @@ internal class XrayLibraryStore(context: Context) {
                         url.username.isEmpty() && url.password.isEmpty() &&
                         value.none { it.isWhitespace() || unsafeText(it) }
                 }
+                value.startsWith(XrayFullProfile.PREFIX) -> XrayFullProfile.parse(value).protocol.isNotBlank()
                 value.startsWith(XraySubscription.JSON_PREFIX) -> {
                     val tokener = JSONTokener(value.removePrefix(XraySubscription.JSON_PREFIX))
                     val json = tokener.nextValue() as JSONObject
