@@ -2,17 +2,23 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
+
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>آواروت | دانلود کلاینت Xray اندروید برای VLESS، VMess و Trojan</title>
-  <meta name="description" content="آواروت، کلاینت متن‌باز Xray برای اندروید: وارد کردن کانفیگ VLESS، VMess و Trojan، انتخاب مسیر هر برنامه و دانلود APK رسمی از GitHub.">
+  <title>آواروت 3.0.1 | کلاینت چندپروتکلی Xray و VPN، تونل DNS و پروکسی اندروید</title>
+  <meta name="description" content="آواروت، کلاینت متن‌باز VPN اندروید با Xray، VLESS، VMess، Trojan، WireGuard، تونل DNS، GPS Spoof، همگام‌سازی منطقهٔ زمانی، پروکسی محلی و مسیر هر برنامه. دانلود APK رسمی.">
   <link rel="canonical" href="https://soheil819.github.io/avaroute/fa/">
   <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
   <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
+  <link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/">
+  <link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/">
+  <link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/">
+  <link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/">
   <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fa_IR">
-  <meta property="og:title" content="آواروت | دانلود کلاینت Xray اندروید برای VLESS، VMess و Trojan">
-  <meta property="og:description" content="آواروت، کلاینت متن‌باز Xray برای اندروید: وارد کردن کانفیگ VLESS، VMess و Trojan، انتخاب مسیر هر برنامه و دانلود APK رسمی از GitHub.">
+  <meta property="og:title" content="آواروت 3.0.1 | کلاینت چندپروتکلی Xray و VPN، تونل DNS و پروکسی اندروید">
+  <meta property="og:description" content="آواروت، کلاینت متن‌باز VPN اندروید با Xray، VLESS، VMess، Trojan، WireGuard، تونل DNS، GPS Spoof، همگام‌سازی منطقهٔ زمانی، پروکسی محلی و مسیر هر برنامه. دانلود APK رسمی.">
   <meta property="og:url" content="https://soheil819.github.io/avaroute/fa/">
   <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
   <meta property="og:image:alt" content="AvaRoute">
@@ -24,78 +30,128 @@
   <a class="skip" href="#main">رفتن به محتوای اصلی</a>
   <header><nav class="wrap topnav" aria-label="زبان و کد منبع">
     <a class="brand" href="./"><img src="../logo.png" width="38" height="38" alt="">آواروت</a>
-    <div><a href="https://github.com/soheil819/avaroute">گیت‌هاب</a><a href="../" lang="en" hreflang="en">English</a></div>
+    <div class="languages"><a href="https://github.com/soheil819/avaroute">GitHub</a> <a href=".././" lang="en" hreflang="en">English</a> <a href="../fa/" lang="fa" hreflang="fa" aria-current="page">فارسی</a> <a href="../tr/" lang="tr" hreflang="tr">Türkçe</a> <a href="../lrc/" lang="lrc" hreflang="lrc">لری خرم‌آبادی</a> <a href="../ckb/" lang="ckb" hreflang="ckb">کوردیی موکریانی</a> <a href="../ru/" lang="ru" hreflang="ru">Русский</a> <a href="../zh-Hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></div>
   </nav></header>
   <main class="wrap" id="main">
     <section class="hero" aria-labelledby="heading">
       <div>
-        <p class="eyebrow">متن‌باز · اندروید · کانفیگ خودت</p>
-        <h1 id="heading">کلاینت Xray و VPN برای اندروید</h1>
-        <p class="lead">آواروت یک کلاینت متن‌باز Xray، VPN و پروکسی برای اندروید است. کانفیگ سازگار خودت را وارد کن و تعیین کن کدام برنامه‌ها از VPN عبور کنند و کدام‌ها مستقیم به اینترنت وصل بمانند.</p>
-        <div class="actions"><a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">دانلود APK رسمی</a><a class="cta secondary" href="#install">راهنمای نصب</a></div>
-        <p class="hint">اندروید ۷ به بالا. آواروت سرور، اکانت یا اشتراک VPN نمی‌فروشد.</p>
+        <p class="eyebrow">متن‌باز · اندروید 3.0.1 · کانفیگ خودت</p>
+        <h1 id="heading">آواروت؛ کلاینت چندپروتکلی VPN برای اندروید</h1>
+        <p class="lead">کانفیگ یا اشتراک سازگار خودت را وارد کن؛ چند موتور مستقل اتصال، تونل DNS، مسیریابی هر برنامه، ویرایش کانفیگ، GPS Spoof اختیاری، همگام‌سازی منطقهٔ زمانی و پروکسی محلی در یک برنامهٔ اندروید.</p>
+        <div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">دانلود APK رسمی</a><a href="#install" class="cta secondary">راهنمای نصب</a></div>
+        <p class="hint">اندروید ۷ به بالا (بعضی موتورها نسخهٔ بالاتری می‌خواهند). هیچ اکانت، اشتراک یا سرور VPN همراه برنامه ارائه یا فروخته نمی‌شود.</p>
+
       </div>
-      <figure class="frame"><a href="../media/route-diagram-fa.svg"><img src="../media/route-diagram-fa.svg" width="1200" height="560" alt="نمودار نمونه: پیام‌رسان از VPN عبور می‌کند و برنامهٔ بانکی به اینترنت مستقیم وصل می‌شود"></a><figcaption>یک نمونه از مسیریابی جداگانه؛ مسیر واقعی را تنظیمات خودت تعیین می‌کند.</figcaption></figure>
+      <figure class="frame"><a href="../media/route-diagram-fa.svg"><img src="../media/route-diagram-fa.svg" width="1200" height="560" alt="نمونهٔ مسیریابی جداگانه: پیام‌رسان از VPN عبور می‌کند و برنامهٔ بانکی مستقیم وصل می‌شود؛ مسیر واقعی را تنظیمات خودت تعیین می‌کند."></a><figcaption>نمونهٔ مسیریابی جداگانه: پیام‌رسان از VPN عبور می‌کند و برنامهٔ بانکی مستقیم وصل می‌شود؛ مسیر واقعی را تنظیمات خودت تعیین می‌کند.</figcaption></figure>
     </section>
-    <nav class="section-nav" aria-label="در این صفحه"><a href="#features">امکانات</a><a href="#xray">راهنمای Xray</a><a href="#rebecca">ساب ربکا</a><a href="#routing">مسیر هر برنامه</a><a href="#screenshots">تصاویر برنامه</a><a href="#install">نصب و اتصال</a><a href="#troubleshooting">عیب‌یابی</a><a href="#faq">سؤال‌های رایج</a></nav>
+    <nav class="section-nav" aria-label="در این صفحه"><a href="#features">امکانات</a><a href="#protocols">جدول کامل پروتکل‌ها</a><a href="#xray">راهنمای Xray</a><a href="#rebecca">اشتراک‌ها و ربکا</a><a href="#location">GPS و Time Spoof</a><a href="#proxy">پروکسی محلی و LAN</a><a href="#routing">مسیریابی برنامه‌ها</a><a href="#traffic">مصرف و حریم خصوصی</a><a href="#screenshots">تصاویر برنامه</a><a href="#install">نصب و اتصال</a><a href="#troubleshooting">عیب‌یابی</a><a href="#faq">سؤال‌های رایج</a></nav>
     <section class="guide-section" aria-labelledby="features">
-      <p class="eyebrow">01</p><h2 id="features">امکانات</h2>
-      <div class="grid"><article class="card"><h3>مسیریابی جداگانهٔ برنامه‌ها</h3><p>در موتورهای سازگار، همهٔ برنامه‌ها، فقط برنامه‌های انتخابی یا همه به‌جز برنامه‌های انتخابی را از VPN عبور بده.</p></article><article class="card"><h3>ورود کانفیگ و اشتراک</h3><p>لینک مستقیم، اشتراک HTTPS یا QR سازگار را وارد کن. کانفیگ‌های سازگار WireGuard، AmneziaWG و OpenVPN هم قابل استفاده‌اند.</p></article><article class="card"><h3>پروکسی محلی</h3><p>برای برنامه‌هایی که تنظیم پراکسی دارند، SOCKS5 یا HTTP را روی همین گوشی فعال کن. شنونده فقط برای همین دستگاه است، نه اشتراک‌گذاری روی شبکهٔ محلی.</p></article><article class="card"><h3>تست اتصال</h3><p>تأخیر HTTP پروفایل‌های سازگار و آمار ترافیک را بررسی کن. تأخیر کمتر لزوماً سرعت دانلود بیشتر یا اتصال پایدارتر نیست.</p></article><article class="card"><h3>مدیریت اختیاری آوامش‌سیستم</h3><p>از بخش Manager به پنلی که خودت مدیریت می‌کنی وصل شو. دسترسی‌ها به نقش و نسخهٔ پنل بستگی دارند؛ برای استفاده از VPN نیازی به پنل نیست.</p></article><article class="card"><h3>پروتکل‌ها و حالت‌های مختلف</h3><p>علاوه بر WireGuard و OpenVPN، پروفایل‌های سازگار VLESS، VMess، Trojan، Shadowsocks، Hysteria 2 و MASQUE هم پشتیبانی می‌شوند. IKEv2، SSTP و AnyConnect پیش‌نیازهای خودشان را دارند.</p></article></div>
+      <p class=eyebrow>01</p><h2 id="features">امکانات</h2>
+      <div class="grid">
+        <article class="card"><h3>کتابخانهٔ یکپارچهٔ کانفیگ</h3><p>لینک، QR، اشتراک HTTPS یا فایل سازگار را وارد کن. با نگه‌داشتن انگشت روی پروفایل، آن را ویرایش کن یا JSON کامل Xray را ببین؛ تنظیمات سازگار موتور حفظ می‌شوند.</p></article>
+        <article class="card"><h3>موتورهای بیشتر و تونل DNS</h3><p>از پروفایل‌های سازگار Xray، VPN بومی، AvaSing، Cronet و تونل DNS انتخاب کن. جدول کامل و پیش‌نیازهای هر موتور در ادامه است.</p></article>
+        <article class="card"><h3>کنترل موقعیت و زمان</h3><p>GPS Spoof اختیاری از مسیر Mock location اندروید، همراه با همگام‌سازی آزمایشی منطقهٔ زمانی خروجی VPN. هر دو نیازمند راه‌اندازی صریح‌اند و ساعت سیستم تغییر نمی‌کند.</p></article>
+        <article class="card"><h3>مسیر برنامه‌ها و پروکسی محلی</h3><p>برنامه‌ها را برای VPN انتخاب یا مستثنی کن. اشتراک اختیاری و دارای رمز در وای‌فای/هات‌اسپات خصوصی، پروکسی TCP دستی است؛ نه اتصال شفاف کل هات‌اسپات.</p></article>
+        <article class="card"><h3>تست اتصال و آمار</h3><p>تأخیر HTTP پروفایل‌های سازگار را بسنج، حتی با Test all چندموتوره. مصرف زنده، تاریخچهٔ محلی ۶۰روزه، مقایسهٔ هم‌محدوده با سرور و گزارش دستی؛ تأخیر کمتر تضمین سرعت دانلود نیست.</p></article>
+        <article class="card"><h3>مدیریت اختیاری آوامش‌سیستم</h3><p>از Manager به پنلی که خودت اداره می‌کنی وارد شو؛ بسته به نقش و نسخه، سرورها، سلامت مش، تونل‌ها، پورت‌فوروارد و خطوط پروکسی را مدیریت کن. VPN عادی نیازمند پنل نیست.</p></article>
+        <article class="card"><h3>رابط، زبان‌ها و تنظیمات سریع</h3><p>حالت روشن و تاریک و تم‌های مختلف؛ فارسی، انگلیسی، ترکی، لری، کردی سورانی، روسی و چینی ساده. بهبود راست‌چین، چیدمان کانفیگ و ادیتور، کاهش پرش صفحه، دسترس‌پذیری و دکمهٔ اتصال‌های ذخیره‌شدهٔ سازگار در Quick Settings اندروید.</p></article>
+        <article class="card"><h3>کیل‌سوییچ (Kill Switch)</h3><p>اختیاری و پیش‌فرض خاموش؛ از Always-on VPN و Block connections without VPN اندروید با تأیید خود کاربر در تنظیمات سیستم استفاده می‌کند. در حالت قفل، برنامه‌های مستثنی یا گوشی پس از قطع عمدی ممکن است آفلاین شوند؛ بعضی دستگاه‌ها وضعیت قفل را گزارش نمی‌کنند.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="protocols">
+      <p class=eyebrow>AvaRoute 3.0.1</p><h2 id="protocols">جدول کامل پروتکل‌ها</h2>
+      <p class="intro">نام‌های زیر خانوادهٔ پروفایل‌ها یا حالت‌های ویژهٔ پشتیبانی‌شده‌اند، نه تضمین اتصال. وارد شدن کانفیگ به‌معنی در دسترس بودن سرور یا درستی تنظیمات نیست. نسخهٔ اندروید، معماری، موتور و خروجی کامل سازگار اهمیت دارند.</p>
+<div class="matrix-wrap" tabindex="0" role="region" aria-labelledby="protocols"><table class="matrix"><thead><tr><th scope=col>موتور / خانواده</th><th scope=col>پروفایل‌ها و ترکیب‌های سازگار</th><th scope=col>پیش‌نیازها و محدودیت‌ها</th></tr></thead><tbody>
+          <tr><th scope="row" dir="ltr">Xray / V2Ray</th><td dir="ltr" class="protocol-names">VLESS · VMess · Trojan · Shadowsocks (SS) · SOCKS / SOCKS5 · Hysteria 2 (Hy2) · MASQUE · WireGuard (Xray)</td><td>کانفیگ باید با سرور هم‌خوان باشد. WireGuard بومی و تحت Xray جدا هستند. برای MASQUE ربکا/rb-panel از HTTP/2 تأییدشده استفاده می‌شود؛ سایر ورودی‌ها ALPN خود را حفظ می‌کنند.</td></tr>
+          <tr><th scope="row" dir="ltr">Xray — transport / security</th><td dir="ltr" class="protocol-names">TCP/RAW · WebSocket (WS) · gRPC · XHTTP/SplitHTTP · HTTP Upgrade · HTTP/2 · mKCP · TLS · REALITY</td><td>همهٔ این ترنسپورت‌ها و تنظیمات امنیتی با هم قابل تعویض نیستند؛ ترکیب دقیق به پروتکل و سرور بستگی دارد.</td></tr>
+          <tr><th scope="row" dir="ltr">WireGuard / AmneziaWG</th><td dir="ltr" class="protocol-names">WireGuard (native) · AmneziaWG</td><td>موتورهای مستقل؛ پروفایل متناظر سرور را انتخاب کن.</td></tr>
+          <tr><th scope="row" dir="ltr">Hysteria 2</th><td dir="ltr" class="protocol-names">Hysteria 2 (native) · Salamander</td><td>هستهٔ مستقل با اعتبارسنجی TLS؛ پین گواهی، Salamander و تغییر پورت سازگار حفظ می‌شوند.</td></tr>
+          <tr><th scope="row" dir="ltr">AvaSing</th><td dir="ltr" class="protocol-names">AnyTLS · TUIC · ShadowTLS + Shadowsocks carrier · Mieru · TrustTunnel H2/H3 · ShadowQUIC · Sudoku</td><td>ShadowTLS به حامل نیاز دارد. TUIC و ShadowQUIC روی مسیر دیتای موبایل آزمایش‌شده پایدار نبودند؛ H2/H3 و تنظیمات باید با سرور هم‌خوان باشند.</td></tr>
+          <tr><th scope="row" dir="ltr">NaiveProxy</th><td dir="ltr" class="protocol-names">NaiveProxy · Cronet HTTPS · TCP</td><td>هستهٔ بومی Cronet HTTPS، فقط TCP؛ DNS از TCP تونل‌شده عبور می‌کند.</td></tr>
+          <tr><th scope="row" dir="ltr">WSTunnel / Stunnel / Stealth</th><td dir="ltr" class="protocol-names">WSTunnel · Stunnel/Stealth · TCP</td><td>پل‌های TCP SOCKS سازگار با اعتبارسنجی TLS و تنظیمات کامل داخلی؛ تونل داخلی دلخواه یا fallback UDP غیر DNS وجود ندارد.</td></tr>
+          <tr><th scope="row" dir="ltr">DNS tunnels</th><td dir="ltr" class="protocol-names">DNSTT · VayDNS · SlipStream · MasterDNS / StormDNS · CottenDNS / CottenMax · Soar · WhiteDNS v1</td><td>موتورهای مستقل؛ ورود JSON Base64URL در WhiteDNS v1 برای CottenDNS، MasterDNS و Soar و حفظ رزولور، رمزنگاری، ترنسپورت و تنظیمات موتور. DNSTT، VayDNS و SlipStream فقط اعتبارسنجی آزمایشگاهی دارند، نه تأیید معادل اتصال زندهٔ ربکا.</td></tr>
+          <tr><th scope="row" dir="ltr">OpenVPN</th><td dir="ltr" class="protocol-names">OpenVPN TCP / UDP · TUN</td><td>فایل کامل و سازگار .ovpn با تنظیمات inline؛ فقط TUN، نه TAP.</td></tr>
+          <tr><th scope="row" dir="ltr">IKEv2 / L2TP</th><td dir="ltr" class="protocol-names">IKEv2/IPsec · L2TP/IPsec</td><td>IKEv2 سیستمی (EAP-MSCHAPv2 و اعتبارسنجی گواهی) نیازمند اندروید ۱۱ به بالا و پشتیبانی سیستم است. L2TP/IPsec موتور مستقل آزمایشی IKEv1/PSK با اندروید ۸ به بالا؛ یک سرور واقعی نمونه تأیید شده، سازگاری گسترده‌تر متفاوت است.</td></tr>
+          <tr><th scope="row" dir="ltr">SSTP / SoftEther</th><td dir="ltr" class="protocol-names">SSTP · SoftEther (SSTP)</td><td>SSTP روی TLS اعتبارسنجی‌شده؛ SoftEther فقط از مسیر سازگار SSTP، نه پروتکل بومی خودش.</td></tr>
+          <tr><th scope="row" dir="ltr">AnyConnect</th><td dir="ltr" class="protocol-names">Cisco AnyConnect / OpenConnect · CSTP</td><td>CSTP سازگار روی HTTPS؛ بدون Cisco SDK، ورود SSO مرورگر یا گواهی کلاینت.</td></tr>
+          <tr><th scope="row" dir="ltr">SSH</th><td dir="ltr" class="protocol-names">OpenSSH IP TUN · SSH SOCKS + UDPGW</td><td>OpenSSH TUN یا حالت جداگانهٔ SOCKS+UDPGW برای پروفایل کامل تکی و ربکا/MMD؛ تأیید مستقل کلید میزبان الزامی است (اندروید ۸ به بالا).</td></tr>
+          <tr><th scope="row" dir="ltr">DNS / Telegram</th><td dir="ltr" class="protocol-names">Just DNS · SmartDNS · MTProto · PPTP</td><td>Just DNS و SmartDNS فقط DNS هستند. MTProto مختص تلگرام است، نه VPN دستگاه. PPTP پشتیبانی نمی‌شود.</td></tr>
+</tbody></table></div><aside class="callout">در تست واقعی گوشی ARM64 رابط جدید و ترافیک HTTP پروکسی محلی AnyTLS، همچنین CottenMax، MasterDNS، Soar، نمونه‌هایی از موتورهای VPN بومی و L2TP تأیید شدند. همهٔ سرورها، شبکه‌ها یا معماری‌ها به‌صورت زنده آزمایش نشده‌اند.</aside><p class="hint"><a href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">تغییرات و دانلود ۳٫۰٫۱</a> · <a href="https://github.com/soheil819/avaroute/blob/main/RELEASE-3.0.1.md">جزئیات کامل پروتکل‌ها و محدودیت‌ها</a></p>
     </section>
     <section class="guide-section" aria-labelledby="xray">
-      <p class="eyebrow">Xray</p><h2 id="xray">چطور با Xray در اندروید وصل شویم؟</h2>
-      <p class="intro">آواروت از موتور Xray برای اتصال به سروری که از قبل داری استفاده می‌کند. <bdi>Xray</bdi> موتور اتصال است؛ <bdi>VLESS</bdi>، <bdi>VMess</bdi> و <bdi>Trojan</bdi> نوع پروفایل‌اند. برای اتصال، تنظیمات پروفایل باید با سرور هم‌خوان باشد.</p>
-      <div class="grid">
-        <article class="card"><h3>پروفایل‌های سازگار با Xray</h3><p>VLESS، VMess، Trojan، Shadowsocks، Hysteria 2 و MASQUE از گزینه‌های سازگارند. امکان استفاده از REALITY، TLS، WebSocket، gRPC یا XHTTP به ترکیب دقیق پروتکل و تنظیمات سرور بستگی دارد.</p></article>
-        <article class="card"><h3>وارد کردن کانفیگ Xray</h3><p>علامت + را بزن و لینک کانفیگ، لینک اشتراک HTTPS یا QR سازگار را وارد کن. آواروت خروجی JSON سازگار Xray را هم می‌پذیرد. قبل از اتصال، نام کانفیگ و نوع پروتکل را بررسی کن.</p></article>
-        <article class="card"><h3>انتخاب مسیر ترافیک</h3><p>در اتصال سازگار Xray، مشخص کن کدام برنامه‌ها از VPN عبور کنند. برای مسیریابی دقیق‌تر می‌توان برای دامنه یا IP هم مسیر مستقیم، پروکسی یا مسدود تعیین کرد.</p></article>
-      </div>
-      <p class="hint">آواروت یک کلاینت مستقل است، نه نسخهٔ رسمی پروژهٔ Xray و نه ارائه‌دهندهٔ سرور یا اشتراک.</p>
+      <p class=eyebrow>03</p><h2 id="xray">راهنمای Xray</h2>
+      <p class="intro">Xray موتور اتصال است، نه فروشندهٔ اشتراک. پروتکل، ترنسپورت و TLS یا REALITY سازگار باید با سرور هم‌خوان باشند. آواروت کلاینتی مستقل از پروژهٔ رسمی Xray است.</p>
+<div class="grid">
+        <article class="card"><h3>وارد کردن پروفایل</h3><p>+ را بزن و لینک، اشتراک HTTPS، QR یا JSON خروجی Xray سازگار را وارد کن. انتخاب پروفایل را پیش از اتصال بررسی کن.</p></article>
+        <article class="card"><h3>مسیریابی پیشرفته</h3><p>در اتصال‌های سازگار Xray مسیر مستقیم، پروکسی یا مسدود را بر اساس دامنه/IP تعیین کن؛ انتخاب برنامه‌ها نیز قابل تنظیم است.</p></article>
+</div>
     </section>
     <section class="guide-section" aria-labelledby="rebecca">
-      <p class="eyebrow"><bdi>AvaRoute 3.0.1</bdi></p><h2>پروتکل‌های بیشتر، ادیت کانفیگ و GPS Spoof</h2><p>با نگه‌داشتن انگشت روی کانفیگ، تنظیمات و حتی JSON کامل Xray را ویرایش کن. انتخاب رزولور تونل DNS پس از رفرش ساب حفظ می‌شود. قابلیت اختیاری GPS Spoof برای همگام‌سازی موقعیت با خروجی VPN از Mock location اندروید استفاده می‌کند. همگام‌سازی آزمایشی منطقهٔ زمانی به جفت‌سازی Wireless Debugging روی وای‌فای نیاز دارد. کیل‌سوییچ و اشتراک پروکسی پیش‌فرض خاموش‌اند.</p><div class="grid"><article class="card"><h3>پروتکل‌های جدید</h3><p><bdi>AnyTLS، TUIC، ShadowTLS، Mieru، TrustTunnel، ShadowQUIC، Sudoku، NaiveProxy، WSTunnel، Stunnel/Stealth، SoftEther (SSTP)، SSH SOCKS+UDPGW، MASQUE</bdi>.</p></article><article class="card"><h3>موتورهای مستقل تونل DNS</h3><p><bdi>DNSTT، VayDNS، SlipStream، MasterDNS/StormDNS، CottenDNS/CottenMax، Soar</bdi> و پشتیبانی WhiteDNS v1.</p></article><article class="card"><h3>طراحی و پروکسی هات‌اسپات</h3><p>رفع پرش صفحه، اصلاح ویرایشگر، راست‌چین، چیدمان و مسیر‌دهی برنامه‌ها. پروکسی SOCKS5 و HTTP CONNECT قابل اشتراک با رمز در شبکهٔ خصوصی است؛ دستگاه دوم باید دستی به آن متصل شود.</p></article></div><p><a href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">تغییرات و دانلود ۳٫۰٫۱</a> · <a href="https://github.com/soheil819/avaroute/blob/main/RELEASE-3.0.1.md#فارسی">جزئیات پروتکل‌ها و محدودیت‌ها</a></p><p class="eyebrow">ربکا / rb-panel</p><h2 id="rebecca">اشتراک پنل ربکا در آواروت</h2>
-      <p class="intro">یک لینک اشتراک HTTPS از پنل ربکا وارد کن تا پروفایل‌های هر دو بخش <bdi>Configurations</bdi> و <bdi>VPN Files</bdi> به آواروت اضافه شوند. اگر ساب را از قبل داری، بعد از به‌روزرسانی برنامه، یک بار ساب را تازه‌سازی کن.</p>
-      <div class="grid">
-        <article class="card"><h3>چند پروتکل با یک لینک</h3><p>پروفایل‌های سازگار <bdi>VLESS</bdi>، <bdi>Shadowsocks</bdi>، <bdi>WireGuard</bdi>، <bdi>OpenVPN</bdi>، <bdi>IKEv2</bdi>، <bdi>Cisco AnyConnect</bdi>، <bdi>Hysteria 2</bdi> و <bdi>MASQUE</bdi> قابل انتخاب‌اند. موتور مستقیم <bdi>L2TP/IPsec</bdi> برای پروفایل‌های سازگار ربکا به‌صورت آزمایشی اضافه شده است؛ تست اتصال واقعی L2TP روی گوشی موفق بوده است؛ TUIC و ShadowQUIC ممکن است در برخی مسیرها پاسخ ندهند.</p></article>
-        <article class="card"><h3><bdi>Hysteria 2</bdi> و <bdi>MASQUE</bdi></h3><p>تنظیمات سازگار <bdi>Salamander</bdi> و تغییر پورت در <bdi>Hysteria 2</bdi> حفظ می‌شوند. اگر خروجی متناظر Xray ربکا اثرانگشت گواهی داشته باشد، آواروت می‌تواند از آن استفاده کند. در پروفایل‌های سازگار <bdi>MASQUE</bdi> هم اعتبارسنجی گواهی خاموش نمی‌شود.</p></article>
-        <article class="card"><h3>تغییر پروفایل بعد از خطای اتصال</h3><p>اگر اتصال ناموفق باشد و بعدش پروفایل دیگری را انتخاب کنی، صفحهٔ اول و دکمهٔ اتصال از انتخاب جدید استفاده می‌کنند و روی پروفایل قبلی نمی‌مانند.</p></article>
-      </div>
-      <p class="hint">نمایش پروفایل در فهرست به معنی در دسترس بودن سرور یا سازگاری همهٔ تنظیمات با دستگاهت نیست.</p>
-      <div class="actions"><a class="cta secondary" href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">تغییرات و دانلود نسخهٔ ۳٫۰٫۱</a></div>
+      <p class=eyebrow>04</p><h2 id="rebecca">اشتراک‌ها و ربکا</h2>
+      <p class="intro">ورود کانفیگ تکی سازگار و اشتراک پنل‌ها. یک لینک HTTPS ربکا / rb-panel می‌تواند کانفیگ‌های Configurations و VPN Files را وارد کند؛ تجزیهٔ Raw/Base64/JSON و /info پشتیبانی می‌شود. SSH و L2TP از پروفایل‌های کامل سازگار MMD نیز قابل ورودند. بعد از آپدیت آواروت، ساب موجود را تازه‌سازی کن.</p>
+<div class="grid">
+        <article class="card"><h3>ادیت کانفیگ</h3><p>با نگه‌داشتن انگشت روی کانفیگ تکی یا داخل ساب، نام، نشانی سرور، پورت یا تنظیمات کامل سازگار را ویرایش کن. JSON کامل Xray شامل DNS، مسیرها، خروجی‌ها و ورودی‌های loopback است؛ VPN، آمار و کنترل‌های محافظت‌شدهٔ ثبت گزارش در مدیریت برنامه می‌مانند.</p></article>
+        <article class="card"><h3>رفتار رفرش ساب</h3><p>ویرایش‌های محلی عادی ساب با رفرش به اصل برمی‌گردند؛ رزولور و ترنسپورت انتخابی کاربر برای تونل DNS حفظ می‌شود. WhiteDNS v1 پارامترهای صریح سازگار موتور را نگه می‌دارد.</p></article>
+        <article class="card"><h3>تست و مدیریت کانفیگ</h3><p>کانفیگ ناقص یا غیرقابل اتصال به‌جای اتصال بی‌صدا علامت‌گذاری می‌شود. Test all پروفایل‌های سازگار چند موتور را صف‌بندی می‌کند؛ بعد از شکست اتصال، انتخاب کانفیگ جدید در دکمهٔ اتصال اعمال می‌شود.</p></article>
+</div>
     </section>
-    <section class="guide-section" aria-labelledby="traffic">
-      <p class="eyebrow"><bdi>AvaRoute 1.6.22</bdi></p><h2 id="traffic">پایش زندهٔ مصرف و شناسهٔ اشتراک</h2>
-      <p class="intro">در تنظیمات، بخش دیباگ، مصرف واقعی موتورهای سازگار گوشی را با گزارش سرور مقایسه کن. هر بازه از ۶۰ روز اخیر را انتخاب کن و نمودار دو رنگ و درصد اختلاف را ببین؛ این مقایسه مدرک قطعی صورتحساب نیست.</p>
-      <div class="grid"><article class="card"><h3>گزارش زنده و تاریخچه</h3><p>فقط نمونه‌های هم‌محدودهٔ گوشی و سرور مقایسه می‌شوند؛ دادهٔ ناموجود صفر فرض نمی‌شود.</p></article><article class="card"><h3>ثبت دستی حجم</h3><p>اگر سرور آمار قابل مقایسه نداد، مقدار مصرف را دستی وارد کن.</p></article><article class="card"><h3>HWID با حفظ حریم خصوصی</h3><p>به سرور اشتراک سازگار یک شناسهٔ اختصاصی همان نصب ارسال می‌شود، نه IMEI، شماره سریال یا Android ID.</p></article></div>
+    <section class="guide-section" aria-labelledby="location">
+      <p class=eyebrow>05</p><h2 id="location">GPS و Time Spoof</h2>
+      <p class="intro">GPS Spoof و Time Spoof گزینه‌های مستقل و اختیاری‌اند و تضمین نمی‌کنند همهٔ برنامه‌های دیگر موقعیت آزمایشی یا منطقهٔ زمانی را بپذیرند.</p>
+<div class="grid">
+        <article class="card"><h3>GPS Spoof / موقعیت خروجی</h3><p>در صورت فعال‌سازی، موقعیت آزمایشی اندروید را با خروجی VPN هماهنگ کن. در Developer options، آواروت را به‌عنوان برنامهٔ Mock location انتخاب و اجازهٔ لازم را بده. بدون فعال‌سازی، موقعیت را تغییر نمی‌دهد.</p></article>
+        <article class="card"><h3>Time Spoof / همگام‌سازی منطقهٔ زمانی (آزمایشی)</h3><p>فقط شناسهٔ منطقهٔ زمانی و تنظیم منطقهٔ زمانی خودکار اندروید را تغییر می‌دهد؛ نه ساعت و تاریخ. روی Wi-Fi، جفت‌سازی صریح Wireless debugging را انجام بده و پورت اتصال عادی (متفاوت از پورت جفت‌سازی) را تأیید کن. Wi-Fi و دیباگ باید روشن بمانند؛ روی دیتای موبایل تنها خودکار عمل نمی‌کند. اگر قبل از بازیابی دسترسی قطع شد، منطقهٔ زمانی قبلی را در تنظیمات اندروید برگردان.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/TIMEZONE-KILL-PROXY-PREVIEW.md">راه‌اندازی GPS، منطقهٔ زمانی، Kill Switch و پروکسی</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="proxy">
+      <p class=eyebrow>06</p><h2 id="proxy">پروکسی محلی و LAN</h2>
+      <p class="intro">تنظیمات ← ترافیک برنامه‌ها ← پروکسی محلی: SOCKS5 و HTTP/HTTP CONNECT با پورت دلخواه روی 127.0.0.1. پروکسی عمومی غیر Xray نیازمند اندروید ۱۱ به بالا و مسیر و DNS تأییدشدهٔ VPN متعلق به برنامه است؛ اگر قابل تأیید نباشد اتصال مستقیم برقرار نمی‌کند. قواعد مسیریابی Xray باقی می‌مانند. Just DNS مستثنی است.</p>
+<div class="grid">
+        <article class="card"><h3>شبکهٔ خصوصی LAN / هات‌اسپات</h3><p>اختیاری و پیش‌فرض خاموش. در رابط خصوصی واجد شرایط وای‌فای/هات‌اسپات، نشانی، پورت و نام کاربری/رمز موقت هر نشست نمایش داده می‌شود. دستگاه دوم را دستی تنظیم کن. احراز هویت در شبکهٔ محلی رمزگذاری نمی‌شود، فقط در شبکهٔ مورداعتماد استفاده کن.</p></article>
+        <article class="card"><h3>بدون تترینگ شفاف</h3><p>فقط پروکسی TCP؛ نه رلهٔ UDP یا مسیر خودکار هات‌اسپات. دسترسی به مدل گوشی بستگی دارد. آواروت را در فیلتر برنامه‌ها لحاظ کن و مقصد و DNS را به مسیر VPN بسپار. اگر مالکیت یا مسیر VPN تأیید نشود اتصال امن رد می‌شود. آزمون واقعی دو دستگاه روی هات‌اسپات هنوز کامل نیست.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/LAN-PROXY.md">راهنمای پروکسی LAN و ایمنی</a></p>
     </section>
     <section class="guide-section" aria-labelledby="routing">
-      <p class="eyebrow">02</p><h2 id="routing">مسیر هر برنامه</h2>
-      <p class="intro">اگر فقط پیام‌رسان باید از VPN عبور کند، در مسیریابی جداگانه حالت «فقط برنامه‌های انتخابی» را بزن و پیام‌رسان را اضافه کن. برنامهٔ بانکی را انتخاب نکن تا آواروت ترافیک آن را وارد VPN نکند.</p>
-      <div class="grid"><article class="card"><h3>همهٔ برنامه‌ها</h3><p>ترافیک برنامه‌ها از VPN عبور می‌کند.</p></article><article class="card"><h3>فقط انتخابی‌ها</h3><p>فقط برنامه‌هایی که اضافه می‌کنی از VPN عبور می‌کنند.</p></article><article class="card"><h3>همه به‌جز انتخابی‌ها</h3><p>برنامه‌هایی که انتخاب می‌کنی از VPN عبور نمی‌کنند.</p></article></div>
-      <aside class="callout">این قابلیت به موتور اتصال بستگی دارد. اگر Android گزینهٔ «Block connections without VPN» را فعال کرده باشد، ممکن است برنامه‌های خارج از VPN به‌جای اتصال مستقیم اصلاً وصل نشوند. تنظیم امنیتی گوشی را بدون توجه به اثرش تغییر نده.</aside>
+      <p class=eyebrow>07</p><h2 id="routing">مسیریابی برنامه‌ها</h2>
+      <p class="intro">برای عبور فقط پیام‌رسان از VPN، حالت «فقط برنامه‌های انتخابی» را بزن و پیام‌رسان را اضافه کن؛ بانکی را بیرون بگذار. این امکان به موتور اتصال بستگی دارد.</p>
+<div class="grid">
+        <article class="card"><h3>همهٔ برنامه‌ها</h3><p>ترافیک همهٔ برنامه‌ها از مسیرهای VPN می‌گذرد.</p></article>
+        <article class="card"><h3>فقط انتخابی‌ها</h3><p>فقط برنامه‌های اضافه‌شده از مسیر VPN عبور می‌کنند.</p></article>
+        <article class="card"><h3>همه به‌جز انتخابی‌ها</h3><p>برنامه‌هایی که مستثنی کرده‌ای خارج از VPN می‌مانند.</p></article>
+</div><aside class="callout">IKEv2 سیستمی اندروید فیلتر سفارشی برنامه‌ها ندارد؛ آواروت این ترکیب را رد می‌کند. با روشن بودن Block connections without VPN، برنامه‌های مستثنی ممکن است به‌جای اتصال مستقیم اصلاً وصل نشوند.</aside>
+    </section>
+    <section class="guide-section" aria-labelledby="traffic">
+      <p class=eyebrow>08</p><h2 id="traffic">مصرف و حریم خصوصی</h2>
+      <p class="intro">در تنظیمات ← Debug، ترافیک اندازه‌گیری‌شدهٔ موتور سازگار گوشی را با گزارش سرور مقایسه کن. بازهٔ دلخواه از ۶۰ روز اخیر، نمودار هم‌محدوده و درصد اختلاف برای درک مصرف‌اند؛ نه حسابرسی صورتحساب.</p>
+<div class="grid">
+        <article class="card"><h3>زنده و تاریخچه</h3><p>نمونهٔ ناموجود صفر فرض نمی‌شود. خط مبنای مقایسه را بدون حذف مصرف گوشی یا گزارش دستی بازنشانی کن.</p></article>
+        <article class="card"><h3>گزارش دستی</h3><p>اگر سرور شمارندهٔ قابل‌مقایسه ندارد، مصرف را دستی وارد کن.</p></article>
+        <article class="card"><h3>HWID با حریم خصوصی</h3><p>به سرور اشتراک سازگار، شناسهٔ مستعار ثابت مختص همان نصب/سرور داده می‌شود؛ نه IMEI، شماره سریال یا Android ID.</p></article>
+</div>
     </section>
     <section class="guide-section" aria-labelledby="screenshots">
-      <p class="eyebrow">03</p><h2 id="screenshots">تصاویر برنامه</h2>
-      <p class="intro">نمای شماتیک برای توضیح جریان کار است. تصویر واقعی تنظیمات با رابط انگلیسی نمایش داده می‌شود. هیچ کانفیگ شخصی یا لینک اشتراکی در تصاویر نیست.</p>
-      <div class="gallery">
-        <figure class="frame"><a href="../media/app-screen-fa.svg"><img src="../media/app-screen-fa.svg" width="760" height="790" alt="طرح شماتیک صفحهٔ اصلی آواروت و انتخاب برنامه‌ها برای VPN" loading="lazy" decoding="async"></a><figcaption>طرح شماتیک: انتخاب پروفایل و برنامه‌هایی که از VPN عبور می‌کنند.</figcaption></figure>
-        <figure class="frame"><a href="../media/app-settings-en.jpg"><img src="../media/app-settings-en.jpg" width="270" height="552" alt="تصویر واقعی از صفحهٔ تنظیمات آواروت، با رابط انگلیسی" loading="lazy" decoding="async"></a><figcaption>تصویر واقعی تنظیمات با رابط انگلیسی؛ ظاهر می‌تواند با نسخه فرق کند.</figcaption></figure>
-      </div>
+      <p class=eyebrow>09</p><h2 id="screenshots">تصاویر برنامه</h2>
+      <p class="intro">طرح شماتیک جریان کار را توضیح می‌دهد؛ تصویر واقعی تنظیمات انگلیسی است و ظاهر می‌تواند با نسخه فرق کند. هیچ کانفیگ شخصی یا لینک اشتراک در تصاویر نیست.</p>
+<div class="gallery"><figure class="frame"><a href="../media/app-screen-fa.svg"><img src="../media/app-screen-fa.svg" width="760" height="790" alt="طرح شماتیک: انتخاب پروفایل و برنامه‌ها برای VPN." loading="lazy" decoding="async"></a><figcaption>طرح شماتیک: انتخاب پروفایل و برنامه‌ها برای VPN.</figcaption></figure><figure class="frame"><a href="../media/app-settings-en.jpg"><img src="../media/app-settings-en.jpg" width="270" height="552" alt="تصویر واقعی تنظیمات با رابط انگلیسی." loading="lazy" decoding="async"></a><figcaption>تصویر واقعی تنظیمات با رابط انگلیسی.</figcaption></figure></div>
     </section>
     <section class="guide-section" aria-labelledby="install">
-      <p class="eyebrow">04</p><h2 id="install">نصب و اتصال</h2>
-      <ol class="steps"><li><h3>فایل مناسب را بگیر</h3><p>از صفحهٔ رسمی Releases در GitHub دانلود کن. اگر معماری دستگاه را نمی‌دانی، نسخهٔ Universal را انتخاب کن.</p></li><li><h3>نصب یا به‌روزرسانی کن</h3><p>APK را باز کن و درخواست نصب اندروید را بررسی کن. اگر نسخهٔ رسمی را داری، آپدیت را روی همان نصب کن؛ پاک‌کردن برنامه می‌تواند تنظیمات و پروفایل‌ها را پاک کند.</p></li><li><h3>کانفیگ را وارد کن</h3><p>در برنامه علامت + را بزن و لینک، اشتراک یا پروفایل سازگار را از منبع مورداعتماد وارد کن. لینک اشتراک، QR و کلیدها را عمومی نکن.</p></li><li><h3>وصل شو و مسیر را امتحان کن</h3><p>پروفایل را انتخاب کن و درخواست اتصال VPN اندروید را بررسی کن. بعد از تنظیم مسیر جداگانه، یک برنامهٔ داخل VPN و یک برنامهٔ خارج از آن را جداگانه تست کن.</p></li></ol>
-      <div class="actions"><a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">دانلود آخرین نسخه</a><a class="cta secondary" href="https://github.com/soheil819/avaroute/releases">همهٔ نسخه‌ها</a></div>
+      <p class=eyebrow>10</p><h2 id="install">نصب و اتصال</h2>
+      <p class="intro">حداقل اندروید ۷ (API 24)؛ بعضی موتورها و قابلیت‌ها پیش‌نیازهای جدا دارند. بر اساس معماری سیستم‌عامل، نه صرفاً CPU، APK را انتخاب کن.</p>
+<ol class="steps"><li><h3>فایل مناسب را بگیر</h3><p>نسخهٔ ARM (armeabi-v7a)، ARM64 (arm64-v8a)، x86، x86_64 یا Universal از GitHub Releases رسمی. اگر نمی‌دانی Universal را انتخاب کن.</p></li><li><h3>نصب یا به‌روزرسانی</h3><p>نسخهٔ 1.6.23 و بالاتر به‌طور معمول درجا به‌روز می‌شوند. نسخهٔ 1.6.22 و قدیمی‌تر نیازمند مهاجرت‌اند: پیش از حذف، نشانی ساب، کانفیگ، اطلاعات ورود و تنظیمات را پشتیبان بگیر؛ نسخهٔ جدید را نصب و دوباره وارد کن. بدون پشتیبان حذف نکن.</p></li><li><h3>کانفیگ را وارد کن</h3><p>+ را بزن و نشانی/اشتراک یا فایل سازگار و مورداعتماد را وارد کن؛ لینک ساب، QR و کلیدها خصوصی بمانند.</p></li><li><h3>وصل شو و هر دو مسیر را تست کن</h3><p>پروفایل را انتخاب و درخواست VPN اندروید را تأیید کن. بعد از مسیریابی جداگانه یک برنامهٔ داخل VPN و یکی خارج را تست کن.</p></li></ol><div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">دانلود APK رسمی</a><a href="https://github.com/soheil819/avaroute/releases" class="cta secondary">همهٔ نسخه‌ها</a></div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/docs/ANDROID-COMPATIBILITY.md">سازگاری اندروید</a> · <a href="https://github.com/soheil819/avaroute/blob/main/macos/README.md">پیش‌نمایش جداگانهٔ macOS (پروکسی محلی، نه VPN اندروید)</a></p>
     </section>
     <section class="guide-section" aria-labelledby="troubleshooting">
-      <p class="eyebrow">05</p><h2 id="troubleshooting">عیب‌یابی</h2>
-      <dl class="diagnostics"><div><dt>APK نصب نمی‌شود</dt><dd>معماری و حداقل نسخهٔ اندروید را چک کن. اگر نمی‌دانی، Universal را امتحان کن. در تعارض با بیلد آزمایشی، بدون پشتیبان‌گرفتن برنامه را حذف نکن.</dd></div><div><dt>کانفیگ وارد نمی‌شود</dt><dd>درستی لینک، اعتبار اشتراک و سازگاری پروتکل را بررسی کن. OpenVPN از کانفیگ‌های سازگار TUN پشتیبانی می‌کند، نه TAP.</dd></div><div><dt>پروفایل هست ولی اتصال برقرار نمی‌شود</dt><dd>اول اینترنت بدون VPN را تست کن، سپس روی همان پروفایل تست بگیر و مطمئن شو سرور و کانفیگ هنوز فعال‌اند.</dd></div><div><dt>برنامهٔ مستثنی وصل نیست</dt><dd>حالت مسیریابی و گزینه‌های Always-on VPN و مسدودکردن اتصال بدون VPN در اندروید را بررسی کن.</dd></div></dl>
+      <p class=eyebrow>11</p><h2 id="troubleshooting">عیب‌یابی</h2>
+      <dl class="diagnostics"><div><dt>APK نصب نمی‌شود</dt><dd>معماری سیستم‌عامل، نسخهٔ اندروید و هشدار مهاجرت را بررسی کن؛ در صورت تردید Universal.</dd></div><div><dt>کانفیگ وارد نمی‌شود</dt><dd>اعتبار لینک و اشتراک، پروتکل و تنظیمات کامل سرور؛ OpenVPN فقط TUN نه TAP.</dd></div><div><dt>وصل است ولی ترافیک ندارد</dt><dd>اینترنت بدون VPN، پروفایل سازگار دیگر، سرور و مسیر را بررسی کن؛ محدودیت شبکه و QUIC موبایل نیز اثر دارند.</dd></div><div><dt>برنامهٔ مستثنی وصل نیست</dt><dd>حالت مسیریابی، Always-on VPN و Block connections without VPN را بررسی کن.</dd></div><div><dt>منطقهٔ زمانی تغییر یا بازیابی نمی‌شود</dt><dd>روی Wi-Fi دوباره Wireless debugging را روشن و پورت جدید را تأیید کن. اگر دسترسی قطع شده دستی برگردان.</dd></div><div><dt>پروکسی LAN دسترس نیست</dt><dd>رابط خصوصی واجد شرایط، اطلاعات ورود، تنظیم دستی پروکسی، انتخاب آواروت و مالکیت VPN در اندروید ۱۱ به بالا را بررسی کن؛ تترینگ شفاف نیست.</dd></div></dl>
     </section>
     <section class="guide-section" aria-labelledby="faq">
-      <p class="eyebrow">06</p><h2 id="faq">سؤال‌های رایج</h2>
-      <details><summary>آواروت خودش اشتراک VPN ارائه می‌کند؟</summary><p>نه. کانفیگ یا اشتراک سازگار را باید از منبعی که به آن اعتماد داری تهیه کنی.</p></details><details><summary>برای VPN به پنل آوامش‌سیستم نیاز دارم؟</summary><p>نه. Manager برای مدیریت سرورهای خودت است و مستقل از اتصال عادی کار می‌کند.</p></details><details><summary>حالت Just DNS یک VPN کامل است؟</summary><p>نه. این حالت فقط برای DNS است و ترافیک عادی برنامه‌ها را مثل VPN به سرور واسط نمی‌فرستد.</p></details><details><summary>اگر اسم نسخهٔ قدیمی AvaClient است چطور؟</summary><p>AvaClient نام قبلی آواروت است. برای نصب روی نسخهٔ رسمی قبلی از APK رسمی استفاده کن؛ اول برنامه را پاک نکن.</p></details><details><summary>اشکال را چطور گزارش کنم؟</summary><p>مدل دستگاه، نسخهٔ اندروید، نسخهٔ آواروت و نوع پروتکل را بنویس. نشانی خصوصی، لینک اشتراک و اطلاعات ورود را حذف کن.</p></details>
-      <details><summary>آیا هر کانفیگ Xray یا V2Ray روی آواروت کار می‌کند؟</summary><p>نه. آواروت پروفایل‌های سازگار را می‌پذیرد؛ پروتکل، روش انتقال و تنظیمات TLS یا REALITY باید با سرور و نسخهٔ برنامه هم‌خوان باشند.</p></details>
-      <p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.fa.md">راهنمای رسمی پروژه</a> · <a href="https://github.com/soheil819/avaroute/issues">گزارش مشکل</a></p>
+      <p class=eyebrow>12</p><h2 id="faq">سؤال‌های رایج</h2>
+      <details><summary>آواروت اشتراک VPN می‌دهد؟</summary><p>نه؛ کانفیگ یا اشتراک سازگار خودت را بیاور.</p></details>
+<details><summary>پنل آوامش‌سیستم لازم است؟</summary><p>نه؛ Manager اختیاری و جدا از VPN عادی است.</p></details>
+<details><summary>Just DNS یا SmartDNS همان VPN است؟</summary><p>نه، فقط DNS. MTProto هم مختص تلگرام.</p></details>
+<details><summary>هر کانفیگ Xray/V2Ray کار می‌کند؟</summary><p>نه، فقط ترکیب سازگار با تنظیمات متناظر سرور.</p></details>
+<details><summary>نام نسخهٔ قدیمی AvaClient است؟</summary><p>AvaClient نام قبلی آواروت است. پیش از آپدیت نسخه‌های قدیمی هشدار مهاجرت را بخوان.</p></details>
+<details><summary>چطور اشکال را گزارش کنم؟</summary><p>مدل دستگاه، اندروید، نسخهٔ برنامه و پروتکل را بنویس؛ نشانی خصوصی، لینک و اطلاعات ورود را حذف کن.</p></details>
+<p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.fa.md">راهنمای رسمی پروژه</a> · <a href="https://github.com/soheil819/avaroute/issues">گزارش مشکل</a></p>
     </section>
   </main>
   <footer><div class="wrap"><a href="https://github.com/soheil819/avaroute">کد منبع</a> · <a href="https://soheil819.github.io/avameshsystem/fa/">پروژهٔ مرتبط: آوامش‌سیستم</a></div></footer>

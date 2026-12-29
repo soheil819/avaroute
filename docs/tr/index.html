@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="tr" dir="ltr">
+<head>
+  <meta charset="utf-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AvaRoute 3.0.1 | Android Xray, VPN, DNS tüneli ve proxy istemcisi</title>
+  <meta name="description" content="Açık kaynak Android VPN istemcisi: Xray, VLESS, VMess, Trojan, WireGuard, DNS tünelleri, GPS, saat dilimi, yerel proxy ve uygulama bazlı yönlendirme.">
+  <link rel="canonical" href="https://soheil819.github.io/avaroute/tr/">
+  <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
+  <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
+  <link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/">
+  <link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/">
+  <link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/">
+  <link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/">
+  <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:title" content="AvaRoute 3.0.1 | Android Xray, VPN, DNS tüneli ve proxy istemcisi">
+  <meta property="og:description" content="Açık kaynak Android VPN istemcisi: Xray, VLESS, VMess, Trojan, WireGuard, DNS tünelleri, GPS, saat dilimi, yerel proxy ve uygulama bazlı yönlendirme.">
+  <meta property="og:url" content="https://soheil819.github.io/avaroute/tr/">
+  <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
+  <meta property="og:image:alt" content="AvaRoute">
+  <link rel="icon" href="../logo.png">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">Ana içeriğe geç</a>
+  <header><nav class="wrap topnav" aria-label="Dil ve kaynak kodu">
+    <a class="brand" href="./"><img src="../logo.png" width="38" height="38" alt="">AvaRoute</a>
+    <div class="languages"><a href="https://github.com/soheil819/avaroute">GitHub</a> <a href=".././" lang="en" hreflang="en">English</a> <a href="../fa/" lang="fa" hreflang="fa">فارسی</a> <a href="../tr/" lang="tr" hreflang="tr" aria-current="page">Türkçe</a> <a href="../lrc/" lang="lrc" hreflang="lrc">لری خرم‌آبادی</a> <a href="../ckb/" lang="ckb" hreflang="ckb">کوردیی موکریانی</a> <a href="../ru/" lang="ru" hreflang="ru">Русский</a> <a href="../zh-Hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></div>
+  </nav></header>
+  <main class="wrap" id="main">
+    <section class="hero" aria-labelledby="heading">
+      <div>
+        <p class="eyebrow">Açık kaynak · Android 3.0.1 · Kendi profilini getir</p>
+        <h1 id="heading">Android için çok protokollü VPN istemcisi</h1>
+        <p class="lead">Kendi uyumlu profilinizi veya aboneliğinizi ekleyin. Bağımsız bağlantı motorları, DNS tünelleri, uygulama bazlı yönlendirme, yapılandırma düzenleme, çıkış GPS&#x27;i, saat dilimi eşitlemesi ve yerel proxy tek uygulamada.</p>
+        <div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">Resmî APK indir</a><a href="#install" class="cta secondary">Kurulum kılavuzu</a></div>
+        <p class="hint">Android 7 ve üzeri; bazı motorlar daha yeni sürüm ister. VPN hesabı, abonelik veya aktarma sunucusu sağlanmaz veya satılmaz.</p>
+
+      </div>
+      <figure class="frame"><a href="../media/route-diagram-en.svg"><img src="../media/route-diagram-en.svg" width="1200" height="560" alt="Örnek: mesajlaşma uygulaması VPN üzerinden, bankacılık uygulaması doğrudan bağlanır. Gerçek yolu ayarlarınız belirler."></a><figcaption>Örnek: mesajlaşma uygulaması VPN üzerinden, bankacılık uygulaması doğrudan bağlanır. Gerçek yolu ayarlarınız belirler.</figcaption></figure>
+    </section>
+    <nav class="section-nav" aria-label="Bu sayfada"><a href="#features">Özellikler</a><a href="#protocols">Tam protokol tablosu</a><a href="#xray">Xray kılavuzu</a><a href="#rebecca">Abonelikler · Rebecca</a><a href="#location">GPS ve saat dilimi</a><a href="#proxy">Yerel proxy ve LAN</a><a href="#routing">Uygulama yönlendirme</a><a href="#traffic">Trafik ve gizlilik</a><a href="#screenshots">Ekran görüntüleri</a><a href="#install">Kurulum ve bağlantı</a><a href="#troubleshooting">Sorun giderme</a><a href="#faq">SSS</a></nav>
+    <section class="guide-section" aria-labelledby="features">
+      <p class=eyebrow>01</p><h2 id="features">Özellikler</h2>
+      <div class="grid">
+        <article class="card"><h3>Profil kitaplığı</h3><p>Bağlantı, QR, HTTPS aboneliği veya uyumlu dosyaları içe aktarın. Uzun basarak düzenleyin veya tam Xray JSON&#x27;u görüntüleyin.</p></article>
+        <article class="card"><h3>Bağlantı motorları ve DNS</h3><p>Xray, yerel VPN, AvaSing, Cronet ve bağımsız DNS tünelleri. Gereksinimler aşağıdaki tabloda.</p></article>
+        <article class="card"><h3>Konum ve zaman</h3><p>İsteğe bağlı Android sahte konumuyla GPS eşitlemesi ve deneysel çıkış saat dilimi. Açık kurulum gerekir; sistem saati değişmez.</p></article>
+        <article class="card"><h3>Uygulama ve proxy</h3><p>Uygulamaları VPN&#x27;e dahil edin veya hariç tutun. Özel Wi-Fi/hotspot&#x27;ta kimlik doğrulamalı manuel TCP proxy paylaşımı; şeffaf internet paylaşımı değil.</p></article>
+        <article class="card"><h3>Bağlantı testi ve istatistikler</h3><p>Uyumlu profiller için HTTP gecikmesi, farklı motorları kapsayan Test all, canlı kullanım ve 60 günlük yerel geçmiş, eşleşen sunucu karşılaştırması ve manuel rapor. Düşük gecikme hız garantisi değildir.</p></article>
+        <article class="card"><h3>İsteğe bağlı AvaMeshSystem</h3><p>Manager üzerinden yönettiğiniz panele yetkili giriş. Rol ve sürüme göre sunucular, mesh sağlığı, tüneller, port yönlendirmeleri ve proxy hatları. Normal VPN için panel şart değil.</p></article>
+        <article class="card"><h3>Arayüz, diller ve hızlı ayarlar</h3><p>Açık/koyu temalar; İngilizce, Farsça, Türkçe, Lorca, Soranice, Rusça, Basitleştirilmiş Çince. RTL, profil/düzenleyici, titreşim azaltma, erişilebilirlik ve desteklenen kayıtlı bağlantılar için Android Hızlı Ayarlar.</p></article>
+        <article class="card"><h3>Kill Switch</h3><p>İsteğe bağlı, varsayılan kapalı. Android Always-on VPN ve Block connections without VPN seçeneklerini kullanıcı onayıyla kullanır. Kilitliyken hariç uygulamalar veya kesilen bağlantı çevrimdışı kalabilir; bazı cihazlar durumu bildirmez.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="protocols">
+      <p class=eyebrow>AvaRoute 3.0.1</p><h2 id="protocols">Tam protokol tablosu</h2>
+      <p class="intro">Tablo desteklenen profil ailelerini veya özel modları gösterir; bağlantı garantisi değildir. İçe aktarılabilmesi sunucunun erişilebilir veya ayarların doğru olduğunu göstermez.</p>
+<div class="matrix-wrap" tabindex="0" role="region" aria-labelledby="protocols"><table class="matrix"><thead><tr><th scope=col>Motor / aile</th><th scope=col>Profiller ve birleşimler</th><th scope=col>Gereksinimler ve sınırlar</th></tr></thead><tbody>
+          <tr><th scope="row" dir="ltr">Xray / V2Ray</th><td dir="ltr" class="protocol-names">VLESS · VMess · Trojan · Shadowsocks (SS) · SOCKS / SOCKS5 · Hysteria 2 (Hy2) · MASQUE · WireGuard (Xray)</td><td>Sunucu ayarlarıyla eşleşmeli. Xray ve yerel WireGuard farklı profiller. Rebecca/rb-panel MASQUE doğrulanmış HTTP/2 kullanır, diğer içe aktarmalar kendi ALPN&#x27;lerini korur.</td></tr>
+          <tr><th scope="row" dir="ltr">Xray — transport / security</th><td dir="ltr" class="protocol-names">TCP/RAW · WebSocket (WS) · gRPC · XHTTP/SplitHTTP · HTTP Upgrade · HTTP/2 · mKCP · TLS · REALITY</td><td>Taşıma/güvenlik birleşimi protokole ve sunucuya bağlıdır; birbirinin yerine geçmez.</td></tr>
+          <tr><th scope="row" dir="ltr">WireGuard / AmneziaWG</th><td dir="ltr" class="protocol-names">WireGuard (native) · AmneziaWG</td><td>Bağımsız motorlar, sunucuya uygun profil seçin.</td></tr>
+          <tr><th scope="row" dir="ltr">Hysteria 2</th><td dir="ltr" class="protocol-names">Hysteria 2 (native) · Salamander</td><td>Bağımsız istemci; TLS doğrulama, uyumlu sertifika pini, Salamander ve port atlama ayarları korunur.</td></tr>
+          <tr><th scope="row" dir="ltr">AvaSing</th><td dir="ltr" class="protocol-names">AnyTLS · TUIC · ShadowTLS + Shadowsocks carrier · Mieru · TrustTunnel H2/H3 · ShadowQUIC · Sudoku</td><td>ShadowTLS taşıyıcı gerektirir. TUIC ve ShadowQUIC test edilen Android mobil veri yolunda güvenilir değildi. H2/H3 sunucuya uymalı.</td></tr>
+          <tr><th scope="row" dir="ltr">NaiveProxy</th><td dir="ltr" class="protocol-names">NaiveProxy · Cronet HTTPS · TCP</td><td>Yerel Cronet HTTPS motoru, yalnızca TCP; DNS tünellenmiş TCP üzerinden.</td></tr>
+          <tr><th scope="row" dir="ltr">WSTunnel / Stunnel / Stealth</th><td dir="ltr" class="protocol-names">WSTunnel · Stunnel/Stealth · TCP</td><td>TLS doğrulamalı uyumlu TCP SOCKS köprüleri; tam iç yapılandırma gerekir, keyfi iç tünel veya DNS dışı UDP yedeği yok.</td></tr>
+          <tr><th scope="row" dir="ltr">DNS tunnels</th><td dir="ltr" class="protocol-names">DNSTT · VayDNS · SlipStream · MasterDNS / StormDNS · CottenDNS / CottenMax · Soar · WhiteDNS v1</td><td>Bağımsız motorlar; CottenDNS, MasterDNS ve Soar için WhiteDNS v1 Base64URL JSON; açık resolver, şifreleme, taşıma ve motor ayarları korunur. DNSTT, VayDNS ve SlipStream yalnızca laboratuvarda doğrulandı, eşdeğer canlı Rebecca doğrulaması yok.</td></tr>
+          <tr><th scope="row" dir="ltr">OpenVPN</th><td dir="ltr" class="protocol-names">OpenVPN TCP / UDP · TUN</td><td>Kendi içinde eksiksiz inline .ovpn; sadece TUN, TAP değil.</td></tr>
+          <tr><th scope="row" dir="ltr">IKEv2 / L2TP</th><td dir="ltr" class="protocol-names">IKEv2/IPsec · L2TP/IPsec</td><td>Sistem IKEv2 (EAP-MSCHAPv2, sertifika doğrulama) Android 11+ ve platform desteği ister. Ayrı deneysel L2TP/IPsec doğrudan IKEv1/PSK motoru Android 8+ ister; örnek gerçek ağ geçidi doğrulandı, uyumluluk değişir.</td></tr>
+          <tr><th scope="row" dir="ltr">SSTP / SoftEther</th><td dir="ltr" class="protocol-names">SSTP · SoftEther (SSTP)</td><td>Doğrulanan TLS üzerinde SSTP; SoftEther yalnızca uyumlu SSTP üzerinden, yerel protokol değil.</td></tr>
+          <tr><th scope="row" dir="ltr">AnyConnect</th><td dir="ltr" class="protocol-names">Cisco AnyConnect / OpenConnect · CSTP</td><td>HTTPS üzerinden uyumlu CSTP; Cisco SDK, tarayıcı SSO veya istemci sertifikası girişi yok.</td></tr>
+          <tr><th scope="row" dir="ltr">SSH</th><td dir="ltr" class="protocol-names">OpenSSH IP TUN · SSH SOCKS + UDPGW</td><td>OpenSSH TUN veya eksiksiz tekil ve Rebecca/MMD profilleri için ayrı SOCKS+UDPGW; bağımsız sunucu anahtarı doğrulaması gerekir (Android 8+).</td></tr>
+          <tr><th scope="row" dir="ltr">DNS / Telegram</th><td dir="ltr" class="protocol-names">Just DNS · SmartDNS · MTProto · PPTP</td><td>Just DNS ve SmartDNS yalnızca DNS; MTProto yalnızca Telegram, cihaz VPN&#x27;i değil. PPTP desteklenmez.</td></tr>
+</tbody></table></div><aside class="callout">ARM64 fiziksel telefon testlerinde yeni arayüz ve yerel proxy üzerinden AnyTLS HTTP, ayrıca CottenMax, MasterDNS, Soar, bazı yerel VPN motorları ve L2TP doğrulandı. Her ağ geçidi, ağ veya ABI canlı test edilmedi.</aside><p class="hint"><a href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">3.0.1 sürüm notları ve indirmeler</a> · <a href="https://github.com/soheil819/avaroute/blob/main/RELEASE-3.0.1.md">Tam protokol ayrıntıları ve sınırlar</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="xray">
+      <p class=eyebrow>03</p><h2 id="xray">Xray kılavuzu</h2>
+      <p class="intro">Xray bağlantı motorudur, abonelik sağlayıcısı değil. Protokol, taşıma ve TLS/REALITY ayarları sunucuyla uyumlu olmalı. AvaRoute resmî Xray projesinden bağımsızdır.</p>
+<div class="grid">
+        <article class="card"><h3>İçe aktar</h3><p>+ ile bağlantı, HTTPS aboneliği, QR veya uyumlu Xray outbound JSON ekleyin; seçimi kontrol edin.</p></article>
+        <article class="card"><h3>Gelişmiş rotalar</h3><p>Uyumlu Xray&#x27;de alan adı/IP için doğrudan, proxy veya engelli rotalar ve uygulama seçimi.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="rebecca">
+      <p class=eyebrow>04</p><h2 id="rebecca">Abonelikler · Rebecca</h2>
+      <p class="intro">Uyumlu tekil profiller ve panel abonelikleri. Rebecca/rb-panel tek HTTPS aboneliğinde Configurations ve VPN Files, raw/Base64/JSON ve /info ayrıştırmasını destekler. SSH ve L2TP tam MMD uyumlu profillerden de alınabilir. Güncellemeden sonra mevcut aboneliği yenileyin.</p>
+<div class="grid">
+        <article class="card"><h3>Yapılandırma düzenleme</h3><p>Tekil veya abonelik profiline uzun basın; isim, sunucu, port ve tam uyumlu yapılandırmayı değiştirin. Xray JSON DNS, rotalar, outbounds ve loopback inbounds içerir; korunan VPN, istatistik ve log uygulama tarafından yönetilir.</p></article>
+        <article class="card"><h3>Yenileme davranışı</h3><p>Normal yerel abonelik düzenlemeleri yenilenince sıfırlanır. Kullanıcı DNS tüneli resolver ve taşıma tercihleri kalıcıdır. WhiteDNS v1 açık motor parametrelerini korur.</p></article>
+        <article class="card"><h3>İçe aktarma ve test</h3><p>Eksik ve desteklenmeyen girdiler işaretlenir. Test all uyumlu karma motorları sıraya alır; başarısız bağlantıdan sonra yeni seçilen profil kullanılır.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="location">
+      <p class=eyebrow>05</p><h2 id="location">GPS ve saat dilimi</h2>
+      <p class="intro">GPS spoof ve saat dilimi bağımsız, isteğe bağlı seçeneklerdir. Her uygulamanın simüle konumu veya saat dilimini kabul etmesini garanti etmez.</p>
+<div class="grid">
+        <article class="card"><h3>GPS spoof / çıkış konumu</h3><p>İsteğe bağlı çıkışla Android sahte GPS&#x27;ini eşitleyin. Geliştirici seçeneklerinde AvaRoute&#x27;u sahte konum uygulaması seçin ve izinleri verin. Etkin değilse konum değişmez.</p></article>
+        <article class="card"><h3>Time spoof / çıkış saat dilimi (deneysel)</h3><p>Yalnız Android saat dilimi kimliği ve otomatik saat dilimi ayarı değişir; saat/tarih değişmez. Wi-Fi üzerinde açık Wireless debugging eşleştirmesi ve normal bağlantı portunu (eşleştirme portundan farklı) doğrulama gerekir. Wi-Fi ve hata ayıklama açık kalmalı; yalnız hücresel otomasyon desteklenmez. Erişim kesilirse önceki dilimi Android&#x27;de elle geri yükleyin.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/TIMEZONE-KILL-PROXY-PREVIEW.md">GPS, saat dilimi, Kill Switch ve proxy kurulumu</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="proxy">
+      <p class=eyebrow>06</p><h2 id="proxy">Yerel proxy ve LAN</h2>
+      <p class="intro">Ayarlar → Uygulama trafiği → Yerel proxy: 127.0.0.1 üzerinde yapılandırılabilir SOCKS5 ve HTTP/HTTP CONNECT. Xray dışı genel proxy Android 11+ ve doğrulanmış uygulamaya ait VPN, DNS, rota gerektirir; doğrulanmazsa bağlantı reddedilir. Xray kuralları geçerli, Just DNS hariç.</p>
+<div class="grid">
+        <article class="card"><h3>Özel LAN/hotspot</h3><p>İsteğe bağlı, varsayılan kapalı. Uygun özel arayüzde adres, port ve oturumluk kullanıcı adı/parola gösterilir. İkinci cihazı elle ayarlayın. Yerel ağdaki kimlik doğrulama şifrelenmez; yalnızca güvenilir ağ kullanın.</p></article>
+        <article class="card"><h3>Şeffaf tethering değil</h3><p>Yalnız TCP proxy, UDP aktarımı veya otomatik hotspot rotası yok. AvaRoute uygulama filtresine dahil olmalı; hedefler/DNS VPN rotalarında olmalı. Sahiplik/rota doğrulanmazsa güvenle reddedilir. Fiziksel iki cihazlı hotspot doğrulaması tamamlanmadı.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/LAN-PROXY.md">LAN proxy kurulumu ve güvenlik</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="routing">
+      <p class=eyebrow>07</p><h2 id="routing">Uygulama yönlendirme</h2>
+      <p class="intro">Yalnız mesajlaşmayı VPN&#x27;e göndermek için seçilen uygulamalar moduna ekleyin, banka uygulamasını seçmeyin. Motora bağlıdır.</p>
+<div class="grid">
+        <article class="card"><h3>Tüm uygulamalar</h3><p>Uygulama trafiği VPN rotalarından geçer.</p></article>
+        <article class="card"><h3>Yalnız seçilenler</h3><p>Sadece dahil edilen uygulamalar VPN rotası kullanır.</p></article>
+        <article class="card"><h3>Seçilenler hariç tümü</h3><p>Hariç tutulan uygulamalar VPN dışında kalır.</p></article>
+</div><aside class="callout">Android sistem IKEv2 özel uygulama filtrelerini desteklemez; AvaRoute bu birleşimi reddeder. Block connections without VPN açıkken hariç tutulan uygulamalar doğrudan bağlanmak yerine çevrimdışı kalabilir.</aside>
+    </section>
+    <section class="guide-section" aria-labelledby="traffic">
+      <p class=eyebrow>08</p><h2 id="traffic">Trafik ve gizlilik</h2>
+      <p class="intro">Ayarlar → Debug bölümünde cihazın uyumlu motor trafiğini sunucu raporuyla karşılaştırın. Son 60 güne ait tarih aralığı, eşleşen gözlemler, grafik ve yüzde farkı; fatura denetimi değildir.</p>
+<div class="grid">
+        <article class="card"><h3>Canlı ve geçmiş</h3><p>Eksik örnekler sıfır sayılmaz. Cihaz/manuel geçmişi silmeden karşılaştırma tabanını sıfırlayın.</p></article>
+        <article class="card"><h3>Manuel rapor</h3><p>Karşılaştırılabilir sunucu sayacı yoksa kullanımı elle girin.</p></article>
+        <article class="card"><h3>Gizliliği koruyan HWID</h3><p>Uyumlu sunucuya o kurulum ve sunucuya özel sabit takma kimlik; IMEI, seri numarası veya Android ID değil.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="screenshots">
+      <p class=eyebrow>09</p><h2 id="screenshots">Ekran görüntüleri</h2>
+      <p class="intro">Şema kullanım akışını açıklıyor. Gerçek ayar görüntüsü İngilizce olup sürüme göre değişebilir. Kişisel profil veya abonelik bağlantısı içermez.</p>
+<div class="gallery"><figure class="frame"><a href="../media/app-screen-en.svg"><img src="../media/app-screen-en.svg" width="760" height="790" alt="Şema: profil ve VPN uygulama seçimi." loading="lazy" decoding="async"></a><figcaption>Şema: profil ve VPN uygulama seçimi.</figcaption></figure><figure class="frame"><a href="../media/app-settings-en.jpg"><img src="../media/app-settings-en.jpg" width="270" height="552" alt="Gerçek İngilizce ayar ekranı." loading="lazy" decoding="async"></a><figcaption>Gerçek İngilizce ayar ekranı.</figcaption></figure></div>
+    </section>
+    <section class="guide-section" aria-labelledby="install">
+      <p class=eyebrow>10</p><h2 id="install">Kurulum ve bağlantı</h2>
+      <p class="intro">En az Android 7 (API 24); motorların ayrı gereksinimleri var. APK&#x27;yı işlemcinin reklamına değil işletim sistemi ABI&#x27;sine göre seçin.</p>
+<ol class="steps"><li><h3>Doğru APK</h3><p>Resmî GitHub Releases: ARM (armeabi-v7a), ARM64 (arm64-v8a), x86, x86_64 veya Universal; emin değilseniz Universal.</p></li><li><h3>Kurulum / güncelleme</h3><p>1.6.23 ve sonrası yerinde güncellenir. 1.6.22 ve daha eski sürümde geçiş gerekir: kaldırmadan önce URL, profil, kimlik bilgileri ve ayarları yedekleyin; yenisini kurup içe aktarın.</p></li><li><h3>Profil ekle</h3><p>+ ile güvenilir uyumlu bağlantı/abonelik/dosya; URL, QR ve anahtarları gizli tutun.</p></li><li><h3>Bağlan ve test et</h3><p>Profili seçip Android VPN isteğini kabul edin. Bölünmüş tünelleme sonrası içeride/dışarıda birer uygulamayı test edin.</p></li></ol><div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">Resmî APK indir</a><a href="https://github.com/soheil819/avaroute/releases" class="cta secondary">Tüm sürümler</a></div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/docs/ANDROID-COMPATIBILITY.md">Android uyumluluğu</a> · <a href="https://github.com/soheil819/avaroute/blob/main/macos/README.md">Ayrı macOS önizlemesi (yerel proxy, Android VPN değil)</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="troubleshooting">
+      <p class=eyebrow>11</p><h2 id="troubleshooting">Sorun giderme</h2>
+      <dl class="diagnostics"><div><dt>APK kurulmuyor</dt><dd>ABI, Android sürümü ve geçiş uyarısını kontrol edin; Universal deneyin.</dd></div><div><dt>Profil eklenmiyor</dt><dd>URL, abonelik, protokol, tam sunucu ayarları; OpenVPN TUN, TAP değil.</dd></div><div><dt>Bağlantı var ama trafik yok</dt><dd>VPN&#x27;siz interneti, diğer uyumlu profili, sunucu ve rotayı kontrol edin; mobil QUIC etkilenebilir.</dd></div><div><dt>Hariç uygulama bağlanmıyor</dt><dd>Yönlendirme, Always-on VPN ve Block connections without VPN ayarlarına bakın.</dd></div><div><dt>Saat dilimi değişmiyor</dt><dd>Wi-Fi&#x27;de Wireless debugging&#x27;i açın, yeni portu doğrulayın; gerekirse elle geri yükleyin.</dd></div><div><dt>LAN proxy erişilmiyor</dt><dd>Özel arayüz, parola, manuel proxy, AvaRoute dahil edilmesi ve Android 11+ VPN sahipliği; şeffaf hotspot yok.</dd></div></dl>
+    </section>
+    <section class="guide-section" aria-labelledby="faq">
+      <p class=eyebrow>12</p><h2 id="faq">SSS</h2>
+      <details><summary>VPN aboneliği veriyor mu?</summary><p>Hayır, uyumlu profil veya aboneliğinizi getirin.</p></details>
+<details><summary>AvaMeshSystem paneli şart mı?</summary><p>Hayır, Manager isteğe bağlıdır.</p></details>
+<details><summary>Just DNS veya SmartDNS VPN mi?</summary><p>Hayır, sadece DNS; MTProto yalnız Telegram.</p></details>
+<details><summary>Her Xray/V2Ray profili çalışır mı?</summary><p>Hayır, uyumlu birleşim ve sunucu ayarı gerekir.</p></details>
+<details><summary>AvaClient eski isim mi?</summary><p>Evet, eski sürüm güncellemesi öncesi geçiş uyarısını okuyun.</p></details>
+<details><summary>Hata bildirimi?</summary><p>Cihaz modeli, Android, AvaRoute ve protokol; özel adres, bağlantı ve kimlik bilgilerini kaldırın.</p></details>
+<p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.tr.md">Resmî proje kılavuzu</a> · <a href="https://github.com/soheil819/avaroute/issues">Sorun bildir</a></p>
+    </section>
+  </main>
+  <footer><div class="wrap"><a href="https://github.com/soheil819/avaroute">Kaynak kodu</a> · <a href="https://soheil819.github.io/avameshsystem/">İlgili proje: AvaMeshSystem</a></div></footer>
+</body>
+</html>

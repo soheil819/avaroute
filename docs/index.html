@@ -4,16 +4,21 @@
   <meta charset="utf-8">
   <meta name="google-site-verification" content="RUxg1m3B2uALUNmZpi1dqgABfrTtEG5vCkJRfl-4TxY">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AvaRoute | Xray Android Client for VLESS, VMess and Trojan</title>
-  <meta name="description" content="AvaRoute is an open-source Xray client for Android. Import VLESS, VMess or Trojan profiles, choose which apps use the VPN, and download the official APK.">
+  <title>AvaRoute 3.0.1 | Android Xray, VPN, DNS tunneling &amp; proxy client</title>
+  <meta name="description" content="Open-source Android VPN client for Xray, VLESS, VMess, Trojan, WireGuard and DNS tunnels, with GPS spoofing, time-zone sync, local proxy and per-app routing. Download the official APK.">
   <link rel="canonical" href="https://soheil819.github.io/avaroute/">
   <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
   <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
+  <link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/">
+  <link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/">
+  <link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/">
+  <link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/">
   <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="AvaRoute | Xray Android Client for VLESS, VMess and Trojan">
-  <meta property="og:description" content="AvaRoute is an open-source Xray client for Android. Import VLESS, VMess or Trojan profiles, choose which apps use the VPN, and download the official APK.">
+  <meta property="og:title" content="AvaRoute 3.0.1 | Android Xray, VPN, DNS tunneling &amp; proxy client">
+  <meta property="og:description" content="Open-source Android VPN client for Xray, VLESS, VMess, Trojan, WireGuard and DNS tunnels, with GPS spoofing, time-zone sync, local proxy and per-app routing. Download the official APK.">
   <meta property="og:url" content="https://soheil819.github.io/avaroute/">
   <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
   <meta property="og:image:alt" content="AvaRoute">
@@ -25,78 +30,128 @@
   <a class="skip" href="#main">Skip to main content</a>
   <header><nav class="wrap topnav" aria-label="Language and source code">
     <a class="brand" href="./"><img src="logo.png" width="38" height="38" alt="">AvaRoute</a>
-    <div><a href="https://github.com/soheil819/avaroute">GitHub</a><a href="fa/" lang="fa" hreflang="fa">فارسی</a></div>
+    <div class="languages"><a href="https://github.com/soheil819/avaroute">GitHub</a> <a href="./" lang="en" hreflang="en" aria-current="page">English</a> <a href="fa/" lang="fa" hreflang="fa">فارسی</a> <a href="tr/" lang="tr" hreflang="tr">Türkçe</a> <a href="lrc/" lang="lrc" hreflang="lrc">لری خرم‌آبادی</a> <a href="ckb/" lang="ckb" hreflang="ckb">کوردیی موکریانی</a> <a href="ru/" lang="ru" hreflang="ru">Русский</a> <a href="zh-Hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></div>
   </nav></header>
   <main class="wrap" id="main">
     <section class="hero" aria-labelledby="heading">
       <div>
-        <p class="eyebrow">Open source · Android 3.0.1 · Bring your own profile</p>
-        <h1 id="heading">Xray and VPN client for Android</h1>
-        <p class="lead">AvaRoute is an open-source Xray, VPN and proxy client for Android. Bring a compatible profile and choose which apps use the VPN and which connect directly.</p>
-        <div class="actions"><a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">Download the official APK</a><a class="cta secondary" href="#install">Installation guide</a></div>
-        <p class="hint">Android 7 or later. AvaRoute does not sell VPN accounts, subscriptions or servers.</p>
+        <p class="eyebrow">OPEN SOURCE · ANDROID 3.0.1 · BRING YOUR OWN PROFILE</p>
+        <h1 id="heading">AvaRoute: multi-protocol VPN client for Android</h1>
+        <p class="lead">Use your own compatible profile or subscription. Multiple independent connection engines, DNS tunnels, per-app routing, editable configurations, optional exit GPS and time-zone sync, and secure local proxy sharing in one Android app.</p>
+        <div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">Download official APK</a><a href="#install" class="cta secondary">Installation guide</a></div>
+        <p class="hint">Android 7 or later (some engines need newer Android). No VPN accounts, subscriptions or relay servers are included or sold.</p>
+
       </div>
-      <figure class="frame"><a href="media/route-diagram-en.svg"><img src="media/route-diagram-en.svg" width="1200" height="560" alt="Example routing diagram: a messaging app uses the VPN while a banking app connects directly"></a><figcaption>An example of per-app routing. Your settings determine the actual paths.</figcaption></figure>
+      <figure class="frame"><a href="media/route-diagram-en.svg"><img src="media/route-diagram-en.svg" width="1200" height="560" alt="Example of per-app routing: a messaging app uses the VPN while a banking app connects directly. Your settings determine the actual paths."></a><figcaption>Example of per-app routing: a messaging app uses the VPN while a banking app connects directly. Your settings determine the actual paths.</figcaption></figure>
     </section>
-    <nav class="section-nav" aria-label="On this page"><a href="#features">Features</a><a href="#xray">Xray guide</a><a href="#rebecca">Rebecca subscriptions</a><a href="#routing">Per-app routing</a><a href="#screenshots">Screenshots</a><a href="#install">Install and connect</a><a href="#troubleshooting">Troubleshooting</a><a href="#faq">FAQ</a></nav>
+    <nav class="section-nav" aria-label="On this page"><a href="#features">Features</a><a href="#protocols">Full protocol matrix</a><a href="#xray">Xray guide</a><a href="#rebecca">Subscriptions · Rebecca</a><a href="#location">GPS &amp; time spoof</a><a href="#proxy">Local proxy &amp; LAN</a><a href="#routing">Per-app routing</a><a href="#traffic">Traffic &amp; privacy</a><a href="#screenshots">Screenshots</a><a href="#install">Install and connect</a><a href="#troubleshooting">Troubleshooting</a><a href="#faq">FAQ</a></nav>
     <section class="guide-section" aria-labelledby="features">
-      <p class="eyebrow">01</p><h2 id="features">Features</h2>
-      <div class="grid"><article class="card"><h3>Per-app split tunneling</h3><p>With compatible engines, send all apps, only selected apps, or all apps except the ones you select through the VPN.</p></article><article class="card"><h3>Profile and subscription import</h3><p>Import a compatible share link, HTTPS subscription or QR code. Compatible WireGuard, AmneziaWG and OpenVPN profiles are supported too.</p></article><article class="card"><h3>Local proxy</h3><p>Run a SOCKS5 or HTTP proxy for apps that accept proxy settings. Optional authenticated LAN/hotspot sharing lets nearby devices use a manually configured TCP proxy.</p></article><article class="card"><h3>Connection checks</h3><p>Check HTTP latency for compatible profiles and see traffic statistics. Lower latency does not guarantee faster downloads or a more reliable connection.</p></article><article class="card"><h3>Optional AvaMeshSystem management</h3><p>Open Manager to connect to a panel you operate. Access depends on your role and panel version. Regular VPN connections do not need a panel.</p></article><article class="card"><h3>Multiple protocols and modes</h3><p>In addition to WireGuard and OpenVPN, AvaRoute supports compatible VLESS, VMess, Trojan, Shadowsocks, Hysteria 2 and MASQUE profiles. IKEv2, SSTP and AnyConnect have their own requirements.</p></article></div>
+      <p class=eyebrow>01</p><h2 id="features">Features</h2>
+      <div class="grid">
+        <article class="card"><h3>One profile library</h3><p>Paste links, scan QR codes, import HTTPS subscriptions or compatible configuration files. Long-press profiles to edit or view full Xray JSON. The app preserves compatible engine settings.</p></article>
+        <article class="card"><h3>More engines and DNS tunnels</h3><p>Choose compatible Xray, native VPN, AvaSing, Cronet and DNS tunnel profiles. Engine choice and connection requirements vary; see the full matrix below.</p></article>
+        <article class="card"><h3>Location controls</h3><p>Optional GPS spoof through Android mock location, plus experimental exit time-zone adjustment. Both require explicit setup; this is not system-clock spoofing.</p></article>
+        <article class="card"><h3>Per-app routing and local proxy</h3><p>Include or exclude apps from the VPN. Optional authenticated private Wi-Fi/hotspot sharing exposes a manually configured TCP proxy, not transparent tethering.</p></article>
+        <article class="card"><h3>Connection and statistics</h3><p>Test HTTP latency for supported profiles, including mixed-core Test all. View live usage and local 60-day history, matched server comparisons and manual reports. Lower latency does not guarantee faster downloads.</p></article>
+        <article class="card"><h3>AvaMeshSystem management</h3><p>Optional Manager for an authorized login to a panel you operate. Depending on role and version, manage servers, mesh health, tunnels, port forwards and proxy lines. Normal connections do not need a panel.</p></article>
+        <article class="card"><h3>Interface, languages and Quick Settings</h3><p>Light and dark modes and themes; English, Persian, Turkish, Luri, Sorani Kurdish, Russian and Simplified Chinese. Updated RTL, responsive profile/editor layouts, reduced flicker, accessibility and toggle for supported saved connections in Android Quick Settings.</p></article>
+        <article class="card"><h3>Kill Switch</h3><p>Optional, off by default. Uses Android Always-on VPN / Block connections without VPN, with user confirmation in system settings. Lockdown may leave excluded apps or a deliberately disconnected device offline; some devices cannot report the state.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="protocols">
+      <p class=eyebrow>AvaRoute 3.0.1</p><h2 id="protocols">Full protocol matrix</h2>
+      <p class="intro">All names below are supported profile families or special modes, not a guarantee of connectivity. An importable profile is not proof of a reachable server or correct settings. Some combinations, Android versions and ABIs require specific engines or compatible exports.</p>
+<div class="matrix-wrap" tabindex="0" role="region" aria-labelledby="protocols"><table class="matrix"><thead><tr><th scope=col>Engine / family</th><th scope=col>Profiles, modes and compatible combinations</th><th scope=col>Requirements and limitations</th></tr></thead><tbody>
+          <tr><th scope="row" dir="ltr">Xray / V2Ray</th><td dir="ltr" class="protocol-names">VLESS · VMess · Trojan · Shadowsocks (SS) · SOCKS / SOCKS5 · Hysteria 2 (Hy2) · MASQUE · WireGuard (Xray)</td><td>Templates must match server configuration. Xray and native WireGuard are separate profiles. Rebecca/rb-panel MASQUE uses verified HTTP/2; other imports retain their own ALPN.</td></tr>
+          <tr><th scope="row" dir="ltr">Xray — transport / security</th><td dir="ltr" class="protocol-names">TCP/RAW · WebSocket (WS) · gRPC · XHTTP/SplitHTTP · HTTP Upgrade · HTTP/2 · mKCP · TLS · REALITY</td><td>These transports and security modes are not interchangeable; the combinations depend on the protocol and server.</td></tr>
+          <tr><th scope="row" dir="ltr">WireGuard / AmneziaWG</th><td dir="ltr" class="protocol-names">WireGuard (native) · AmneziaWG</td><td>Independent engines; use the profile that matches the server.</td></tr>
+          <tr><th scope="row" dir="ltr">Hysteria 2</th><td dir="ltr" class="protocol-names">Hysteria 2 (native) · Salamander</td><td>Independent client with TLS validation; compatible pinned certificates, Salamander and port hopping are retained.</td></tr>
+          <tr><th scope="row" dir="ltr">AvaSing</th><td dir="ltr" class="protocol-names">AnyTLS · TUIC · ShadowTLS + Shadowsocks carrier · Mieru · TrustTunnel H2/H3 · ShadowQUIC · Sudoku</td><td>ShadowTLS requires its carrier. TUIC and ShadowQUIC were not reliably demonstrated on the tested Android cellular path; H2/H3 and server settings must match.</td></tr>
+          <tr><th scope="row" dir="ltr">NaiveProxy</th><td dir="ltr" class="protocol-names">NaiveProxy · Cronet HTTPS · TCP</td><td>Native Cronet HTTPS engine; TCP only, DNS through tunneled TCP.</td></tr>
+          <tr><th scope="row" dir="ltr">WSTunnel / Stunnel / Stealth</th><td dir="ltr" class="protocol-names">WSTunnel · Stunnel/Stealth · TCP</td><td>Compatible TLS-verified TCP SOCKS bridges with complete inner configuration; no arbitrary inner tunnel or non-DNS UDP fallback.</td></tr>
+          <tr><th scope="row" dir="ltr">DNS tunnels</th><td dir="ltr" class="protocol-names">DNSTT · VayDNS · SlipStream · MasterDNS / StormDNS · CottenDNS / CottenMax · Soar · WhiteDNS v1</td><td>Independent engines; WhiteDNS v1 Base64URL JSON import for CottenDNS, MasterDNS and Soar, including explicit resolver, cipher, transport and engine settings. DNSTT, VayDNS and SlipStream have lab validation, not equivalent live Rebecca gateway verification.</td></tr>
+          <tr><th scope="row" dir="ltr">OpenVPN</th><td dir="ltr" class="protocol-names">OpenVPN TCP / UDP · TUN</td><td>Compatible self-contained inline .ovpn profiles; TUN only, not TAP.</td></tr>
+          <tr><th scope="row" dir="ltr">IKEv2 / L2TP</th><td dir="ltr" class="protocol-names">IKEv2/IPsec · L2TP/IPsec</td><td>System IKEv2 (EAP-MSCHAPv2, certificate validation) requires Android 11+ and platform support. L2TP/IPsec is a distinct experimental direct IKEv1/PSK engine (Android 8+); a representative real gateway was verified, wider compatibility varies.</td></tr>
+          <tr><th scope="row" dir="ltr">SSTP / SoftEther</th><td dir="ltr" class="protocol-names">SSTP · SoftEther (SSTP)</td><td>SSTP over validated TLS. SoftEther is supported through compatible SSTP, not its native protocol.</td></tr>
+          <tr><th scope="row" dir="ltr">AnyConnect</th><td dir="ltr" class="protocol-names">Cisco AnyConnect / OpenConnect · CSTP</td><td>Compatible CSTP over HTTPS; not Cisco SDK, no browser SSO or client-certificate login.</td></tr>
+          <tr><th scope="row" dir="ltr">SSH</th><td dir="ltr" class="protocol-names">OpenSSH IP TUN · SSH SOCKS + UDPGW</td><td>OpenSSH TUN or separate SOCKS+UDPGW for complete standalone and Rebecca/MMD profiles; independent host-key verification required (Android 8+).</td></tr>
+          <tr><th scope="row" dir="ltr">DNS / Telegram</th><td dir="ltr" class="protocol-names">Just DNS · SmartDNS · MTProto · PPTP</td><td>Just DNS and SmartDNS are DNS-only; MTProto is Telegram-only, not a device VPN. PPTP is not supported.</td></tr>
+</tbody></table></div><aside class="callout">ARM64 physical-device smoke tests verified the updated UI and AnyTLS HTTP traffic through local proxy; CottenMax, MasterDNS, Soar, representative native VPN protocols and L2TP also passed real device testing. Not every gateway, network or ABI was live-tested.</aside><p class="hint"><a href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">3.0.1 release notes and downloads</a> · <a href="https://github.com/soheil819/avaroute/blob/main/RELEASE-3.0.1.md">Full protocol details and limitations</a></p>
     </section>
     <section class="guide-section" aria-labelledby="xray">
-      <p class="eyebrow">Xray</p><h2 id="xray">How to use Xray on Android</h2>
-      <p class="intro">AvaRoute uses the Xray engine to connect to a server you already have. Xray is the connection engine; VLESS, VMess and Trojan are profile protocols. Your profile settings must match the server.</p>
-      <div class="grid">
-        <article class="card"><h3>Compatible Xray profiles</h3><p>Supported profiles include VLESS, VMess, Trojan, Shadowsocks, Hysteria 2 and MASQUE. Support for REALITY, TLS, WebSocket, gRPC or XHTTP depends on the exact protocol and server configuration.</p></article>
-        <article class="card"><h3>Import an Xray profile</h3><p>Tap + and import a compatible share link, HTTPS subscription or QR code. AvaRoute also accepts compatible Xray outbound JSON. Check the profile name and protocol before connecting.</p></article>
-        <article class="card"><h3>Choose how traffic is routed</h3><p>On compatible Xray connections, choose which apps use the VPN. For finer control, you can also set direct, proxy or blocked routes by domain or IP.</p></article>
-      </div>
-      <p class="hint">AvaRoute is an independent client, not the official Xray project or a provider of servers or subscriptions.</p>
+      <p class=eyebrow>03</p><h2 id="xray">Xray guide</h2>
+      <p class="intro">Xray is the connection engine, not a subscription provider. Compatible server settings (protocol, transport, TLS or REALITY) must match. AvaRoute is independent of the official Xray project.</p>
+<div class="grid">
+        <article class="card"><h3>Import</h3><p>Tap + and import a compatible share link, HTTPS subscription, QR or Xray outbound JSON; check the selected profile before connecting.</p></article>
+        <article class="card"><h3>Advanced routing</h3><p>On compatible Xray connections, set direct, proxy or blocked routes by domain/IP and use per-app selection.</p></article>
+</div>
     </section>
     <section class="guide-section" aria-labelledby="rebecca">
-      <p class="eyebrow">AvaRoute 3.0.1</p><h2>More protocols, configuration editing and GPS spoofing</h2><p>Long-press a profile to edit it, including full Xray JSON. The new DNS tunnel engines support user-selected resolvers that persist through subscription refreshes. Optional GPS spoofing requires Android mock-location setup; experimental exit time-zone sync requires local Wireless debugging over Wi-Fi. Kill Switch and LAN proxy sharing are optional and off by default.</p><div class="grid"><article class="card"><h3>Expanded native protocols</h3><p>AnyTLS, TUIC, ShadowTLS, Mieru, TrustTunnel, ShadowQUIC, Sudoku, NaiveProxy (Cronet), WSTunnel, Stunnel/Stealth, SoftEther through SSTP, SSH SOCKS+UDPGW and MASQUE.</p></article><article class="card"><h3>DNS tunnel engines</h3><p>DNSTT, VayDNS, SlipStream, MasterDNS/StormDNS, CottenDNS/CottenMax and Soar; WhiteDNS profile v1 support.</p></article><article class="card"><h3>Refined UI and proxy sharing</h3><p>Improved editor, RTL, settings stability, per-app routing and local SOCKS5/HTTP CONNECT. Share an authenticated TCP proxy over a private LAN/hotspot; manually configure the second device.</p></article></div><p><a href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">3.0.1 release notes and downloads</a> · <a href="https://github.com/soheil819/avaroute/blob/main/RELEASE-3.0.1.md">Full protocol details and limitations</a></p><p class="eyebrow">Rebecca / rb-panel</p><h2 id="rebecca">Rebecca Panel subscriptions</h2>
-      <p class="intro">Add one HTTPS subscription link from Rebecca Panel to import profiles from both <b>Configurations</b> and <b>VPN Files</b>. Already added it? Update AvaRoute, then refresh that subscription once.</p>
-      <div class="grid">
-        <article class="card"><h3>One link, multiple protocols</h3><p>Choose from compatible VLESS, Shadowsocks, WireGuard, OpenVPN, IKEv2 and Cisco AnyConnect profiles, as well as Hysteria 2 and MASQUE. AvaRoute includes experimental direct L2TP/IPsec import for compatible Rebecca profiles. The experimental L2TP engine was tested through a real gateway on Android; TUIC and ShadowQUIC may time out on some network paths.</p></article>
-        <article class="card"><h3>Hysteria 2 and MASQUE</h3><p>Hysteria 2 keeps supported Salamander and port-hopping settings. AvaRoute can use Rebecca’s matching Xray export when it contains a certificate pin. MASQUE profiles with compatible settings are selectable without turning off certificate verification.</p></article>
-        <article class="card"><h3>Switch profiles after a failed connection</h3><p>When you choose a different profile after a connection fails, Home and the Connect button now use the new choice rather than retrying the previous profile.</p></article>
-      </div>
-      <p class="hint">A profile appearing in the list does not guarantee that its server is reachable or that its settings are valid for your device.</p>
-      <div class="actions"><a class="cta secondary" href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">See 3.0.1 release notes and downloads</a></div>
+      <p class=eyebrow>04</p><h2 id="rebecca">Subscriptions · Rebecca</h2>
+      <p class="intro">Import compatible standalone profiles or panel subscriptions. Rebecca / rb-panel can provide Configurations and VPN Files via a single HTTPS subscription, including raw/Base64/JSON and /info parsing. SSH and L2TP can also be imported from complete MMD-compatible profiles. Refresh an existing subscription after updating AvaRoute.</p>
+<div class="grid">
+        <article class="card"><h3>Editable configurations</h3><p>Long-press a standalone or subscription profile to edit its name, endpoint, port or compatible full configuration. Full Xray JSON supports DNS, routes, outbounds and loopback inbounds; protected VPN, statistics and logging controls stay managed by the app.</p></article>
+        <article class="card"><h3>Refresh behavior</h3><p>Ordinary local subscription edits reset on refresh. User-selected DNS tunnel resolver and transport overrides persist. WhiteDNS v1 preserves compatible explicit engine parameters.</p></article>
+        <article class="card"><h3>Connection and import checks</h3><p>Incomplete and unsupported entries are marked rather than silently connected. Test all queues compatible profiles across mixed engines; after failed connections, select a new profile and Connect uses that choice.</p></article>
+</div>
     </section>
-    <section class="guide-section" aria-labelledby="traffic">
-      <p class="eyebrow">AvaRoute 1.6.22</p><h2 id="traffic">Live traffic comparison and subscription identity</h2>
-      <p class="intro">Compare actual supported engine traffic on your device with server reported usage in Settings → Debug. Select any range in the last 60 days; overlapping charts and percentage differences help you understand accounting, not prove overbilling.</p>
-      <div class="grid"><article class="card"><h3>Live and historical reports</h3><p>Two series show phone and server usage for matched observations; missing observations are identified rather than counted as zero.</p></article><article class="card"><h3>Manual reports</h3><p>Enter server usage manually if no comparable counter is available.</p></article><article class="card"><h3>Privacy-preserving HWID</h3><p>Compatible subscription servers receive a scoped pseudonymous installation ID, never your IMEI, serial or Android ID.</p></article></div>
+    <section class="guide-section" aria-labelledby="location">
+      <p class=eyebrow>05</p><h2 id="location">GPS &amp; time spoof</h2>
+      <p class="intro">GPS spoof and time spoof are independent, optional controls; neither guarantees that every other app accepts simulated location or time-zone information.</p>
+<div class="grid">
+        <article class="card"><h3>GPS spoof / exit location</h3><p>Optionally synchronize Android mock GPS with the VPN exit. In Developer options choose AvaRoute as mock-location app and grant required permissions. The app does not change location unless enabled.</p></article>
+        <article class="card"><h3>Time spoof / exit time-zone sync (experimental)</h3><p>Changes only Android time-zone ID and automatic-zone setting, not clock or date. Set up local, explicit Wireless debugging pairing over Wi-Fi and verify the normal connection port (different from pairing port). Wi-Fi and debugging must stay enabled. Cellular-only automation is unsupported; if local access disappears before restoration, restore the previous time zone in Android settings.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/TIMEZONE-KILL-PROXY-PREVIEW.md">GPS, time zone, Kill Switch and proxy setup</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="proxy">
+      <p class=eyebrow>06</p><h2 id="proxy">Local proxy &amp; LAN</h2>
+      <p class="intro">Settings → App traffic → Local proxy: configurable SOCKS5 and HTTP/HTTP CONNECT on 127.0.0.1. Apps that accept proxy settings can use them. The generic non-Xray proxy requires Android 11+ and a verified app-owned VPN, DNS and routes; it fails closed if they are unavailable. Xray routing rules still apply. Just DNS is excluded.</p>
+<div class="grid">
+        <article class="card"><h3>Private LAN / hotspot</h3><p>Optional and off by default. On an eligible private Wi-Fi/hotspot interface the app displays a local address, ports and per-session username/password. Configure those manually on the other device. Authentication is not encrypted on the local network: use only trusted Wi-Fi/hotspots.</p></article>
+        <article class="card"><h3>No transparent tethering</h3><p>TCP proxy only, no UDP relay or automatic hotspot route; availability varies by device. Include AvaRoute in your app filter and cover destinations/DNS with VPN routes. If VPN ownership or routing cannot be verified, connection fails safely. Physical two-device hotspot validation is not yet complete.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/LAN-PROXY.md">LAN proxy setup and safety</a></p>
     </section>
     <section class="guide-section" aria-labelledby="routing">
-      <p class="eyebrow">02</p><h2 id="routing">Per-app routing</h2>
-      <p class="intro">To send only your messaging app through the VPN, choose the selected-apps-only mode and add that app. Leave your banking app unselected so AvaRoute does not route it through the VPN.</p>
-      <div class="grid"><article class="card"><h3>All apps</h3><p>App traffic goes through the VPN.</p></article><article class="card"><h3>Selected apps only</h3><p>Only the apps you add go through the VPN.</p></article><article class="card"><h3>All except selected apps</h3><p>The apps you select stay outside the VPN.</p></article></div>
-      <aside class="callout">Availability depends on the connection engine. If Android’s “Block connections without VPN” is on, excluded apps may have no connection rather than a direct one. Review the security impact before changing that setting.</aside>
+      <p class=eyebrow>07</p><h2 id="routing">Per-app routing</h2>
+      <p class="intro">For a messaging app only, select the selected-apps mode and include it, leaving the banking app outside. Availability depends on engine.</p>
+<div class="grid">
+        <article class="card"><h3>All apps</h3><p>All app traffic uses VPN routes.</p></article>
+        <article class="card"><h3>Selected apps only</h3><p>Only apps you include use VPN routes.</p></article>
+        <article class="card"><h3>All except selected apps</h3><p>Apps you exclude stay outside the VPN.</p></article>
+</div><aside class="callout">Android system IKEv2 cannot provide custom app filters; AvaRoute rejects that combination. When Block connections without VPN is enabled, excluded apps may have no connection rather than a direct one.</aside>
+    </section>
+    <section class="guide-section" aria-labelledby="traffic">
+      <p class=eyebrow>08</p><h2 id="traffic">Traffic &amp; privacy</h2>
+      <p class="intro">In Settings → Debug compare supported engine traffic measured on the device with server-reported usage. Choose any date range from the last 60 days; matched observations, overlays and percentage differences aid understanding, not a billing audit.</p>
+<div class="grid">
+        <article class="card"><h3>Live and historical reports</h3><p>Missing observations are not counted as zero. Reset the matched baseline without deleting on-device or manual history.</p></article>
+        <article class="card"><h3>Manual reports</h3><p>Enter server usage if a comparable counter is unavailable.</p></article>
+        <article class="card"><h3>Privacy-preserving HWID</h3><p>Compatible subscription server receives a stable pseudonymous installation ID scoped to that server, not IMEI, serial or Android ID.</p></article>
+</div>
     </section>
     <section class="guide-section" aria-labelledby="screenshots">
-      <p class="eyebrow">03</p><h2 id="screenshots">Screenshots</h2>
-      <p class="intro">The illustration explains the workflow. The settings screenshot shows the real English interface. Neither image contains personal profiles or subscription links.</p>
-      <div class="gallery">
-        <figure class="frame"><a href="media/app-screen-en.svg"><img src="media/app-screen-en.svg" width="760" height="790" alt="Illustration of the AvaRoute home screen and per-app VPN selection" loading="lazy" decoding="async"></a><figcaption>Illustration: selecting a connection profile and the apps that use it.</figcaption></figure>
-        <figure class="frame"><a href="media/app-settings-en.jpg"><img src="media/app-settings-en.jpg" width="270" height="552" alt="Actual screenshot of AvaRoute settings in English" loading="lazy" decoding="async"></a><figcaption>Actual settings screen in English. Appearance may vary by release.</figcaption></figure>
-      </div>
+      <p class=eyebrow>09</p><h2 id="screenshots">Screenshots</h2>
+      <p class="intro">Illustration explains the workflow. Actual settings screenshot is in English and may vary by release. Neither image contains personal profiles or subscription links.</p>
+<div class="gallery"><figure class="frame"><a href="media/app-screen-en.svg"><img src="media/app-screen-en.svg" width="760" height="790" alt="Illustration: selecting a connection profile and the apps that use it." loading="lazy" decoding="async"></a><figcaption>Illustration: selecting a connection profile and the apps that use it.</figcaption></figure><figure class="frame"><a href="media/app-settings-en.jpg"><img src="media/app-settings-en.jpg" width="270" height="552" alt="Actual settings screen in English." loading="lazy" decoding="async"></a><figcaption>Actual settings screen in English.</figcaption></figure></div>
     </section>
     <section class="guide-section" aria-labelledby="install">
-      <p class="eyebrow">04</p><h2 id="install">Install and connect</h2>
-      <ol class="steps"><li><h3>Download a matching APK</h3><p>Use the official GitHub Releases page. If you do not know your device architecture, choose the Universal APK.</p></li><li><h3>Install or update</h3><p>Open the APK and review Android’s install prompt. If you already have the official app, install the update in place. Uninstalling can remove settings and profiles.</p></li><li><h3>Import your profile</h3><p>Tap + and import a compatible link, subscription or profile from a source you trust. Keep subscription URLs, QR codes and keys private.</p></li><li><h3>Connect and test both paths</h3><p>Select the profile and review Android’s VPN prompt. After setting up split tunneling, test one app inside the VPN and one outside it.</p></li></ol>
-      <div class="actions"><a class="cta primary" href="https://github.com/soheil819/avaroute/releases/latest">Download the latest release</a><a class="cta secondary" href="https://github.com/soheil819/avaroute/releases">All releases</a></div>
+      <p class=eyebrow>10</p><h2 id="install">Install and connect</h2>
+      <p class="intro">Android 7.0 (API 24) minimum; individual engines and features have their own requirements. Choose APK by operating system ABI, not marketing CPU specification.</p>
+<ol class="steps"><li><h3>Download matching APK</h3><p>ARM (armeabi-v7a), ARM64 (arm64-v8a), x86, x86_64 or Universal from official GitHub Releases. Choose Universal if unsure.</p></li><li><h3>Install or update</h3><p>Android release 1.6.23 and later can update normally in place. Versions 1.6.22 and older require migration: back up subscription URLs, profiles, credentials and settings before uninstalling, install current release, then re-import. Do not remove an existing app before backing up.</p></li><li><h3>Import your profile</h3><p>Tap +, enter a compatible trusted link/subscription or file. Keep subscription URLs, QR and keys private.</p></li><li><h3>Connect and test both routes</h3><p>Select profile and accept Android VPN prompt. After split tunneling, test one app inside VPN and one outside.</p></li></ol><div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">Download official APK</a><a href="https://github.com/soheil819/avaroute/releases" class="cta secondary">All releases</a></div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/docs/ANDROID-COMPATIBILITY.md">Android compatibility</a> · <a href="https://github.com/soheil819/avaroute/blob/main/macos/README.md">Separate macOS preview (local proxy, not Android VPN)</a></p>
     </section>
     <section class="guide-section" aria-labelledby="troubleshooting">
-      <p class="eyebrow">05</p><h2 id="troubleshooting">Troubleshooting</h2>
-      <dl class="diagnostics"><div><dt>The APK will not install</dt><dd>Check the device architecture and Android version. If you are unsure, try Universal. If a test build conflicts with the official APK, back up your profiles before removing anything.</dd></div><div><dt>The profile will not import</dt><dd>Check the URL, subscription validity and protocol compatibility. OpenVPN supports compatible TUN profiles, not TAP.</dd></div><div><dt>The profile is present but will not connect</dt><dd>Check your internet connection without the VPN first, test the profile, and verify that the server and profile are still active.</dd></div><div><dt>An excluded app has no connection</dt><dd>Check the routing mode and Android’s Always-on VPN and Block connections without VPN options.</dd></div></dl>
+      <p class=eyebrow>11</p><h2 id="troubleshooting">Troubleshooting</h2>
+      <dl class="diagnostics"><div><dt>APK will not install</dt><dd>Check OS ABI, Android version and migration warning; try Universal if unsure.</dd></div><div><dt>Profile will not import</dt><dd>Check valid URL, protocol, subscription and complete server settings; OpenVPN uses TUN, not TAP.</dd></div><div><dt>Profile connects but has no traffic</dt><dd>Check internet without VPN, test another compatible profile, verify active server and route; network blocking and mobile QUIC may affect connectivity.</dd></div><div><dt>Excluded app has no connection</dt><dd>Check routing mode, Always-on VPN and Block connections without VPN.</dd></div><div><dt>Time zone does not change or restore</dt><dd>Re-enable Wireless debugging on Wi-Fi and verify the new connection port. Restore time zone manually if access is lost.</dd></div><div><dt>LAN proxy not reachable</dt><dd>Check eligible private interface, credentials, manually configured proxy, app inclusion and Android 11+ VPN ownership. No transparent hotspot forwarding.</dd></div></dl>
     </section>
     <section class="guide-section" aria-labelledby="faq">
-      <p class="eyebrow">06</p><h2 id="faq">FAQ</h2>
-      <details><summary>Does AvaRoute provide a VPN subscription?</summary><p>No. Bring a compatible profile or subscription from a source you trust.</p></details><details><summary>Do I need an AvaMeshSystem panel to use the VPN?</summary><p>No. Manager is for administering your own servers and is separate from regular connections.</p></details><details><summary>Is Just DNS a full VPN?</summary><p>No. It changes DNS only and does not send normal app traffic through a VPN relay.</p></details><details><summary>What if the old version is called AvaClient?</summary><p>AvaClient is the former name. To update an official installation, use the official AvaRoute APK without uninstalling first.</p></details><details><summary>How do I report a bug?</summary><p>Include your device model, Android version, AvaRoute version and protocol. Remove private addresses, subscription links and credentials.</p></details>
-      <details><summary>Does every Xray or V2Ray profile work with AvaRoute?</summary><p>No. AvaRoute accepts compatible profiles. The protocol, transport, and TLS or REALITY settings must match the server and be supported by your app version.</p></details>
-      <p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.md">Official project guide</a> · <a href="https://github.com/soheil819/avaroute/issues">Report an issue</a></p>
+      <p class=eyebrow>12</p><h2 id="faq">FAQ</h2>
+      <details><summary>Does AvaRoute provide a VPN subscription?</summary><p>No. Bring your own compatible profile or subscription.</p></details>
+<details><summary>Do I need an AvaMeshSystem panel?</summary><p>No. Manager is optional and separate from VPN use.</p></details>
+<details><summary>Is Just DNS or SmartDNS a full VPN?</summary><p>No, DNS-only. MTProto only serves Telegram.</p></details>
+<details><summary>Does every Xray / V2Ray profile work?</summary><p>No. Only compatible combinations and matching gateway settings.</p></details>
+<details><summary>What if an old app is called AvaClient?</summary><p>AvaClient is the former name. Review the migration notice before updating old installations.</p></details>
+<details><summary>How do I report a bug?</summary><p>Include device model, Android version, AvaRoute version and protocol; remove private endpoints, links and credentials.</p></details>
+<p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.md">Official project guide</a> · <a href="https://github.com/soheil819/avaroute/issues">Report an issue</a></p>
     </section>
   </main>
   <footer><div class="wrap"><a href="https://github.com/soheil819/avaroute">Source code</a> · <a href="https://soheil819.github.io/avameshsystem/">Related project: AvaMeshSystem</a></div></footer>

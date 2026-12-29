@@ -1,5 +1,73 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://soheil819.github.io/avaroute/</loc></url>
-  <url><loc>https://soheil819.github.io/avaroute/fa/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://soheil819.github.io/avaroute/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/" />
+    <xhtml:link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/" />
+    <xhtml:link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/" />
+  </url>
+  <url><loc>https://soheil819.github.io/avaroute/fa/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/" />
+    <xhtml:link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/" />
+    <xhtml:link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/" />
+  </url>
+  <url><loc>https://soheil819.github.io/avaroute/tr/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/" />
+    <xhtml:link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/" />
+    <xhtml:link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/" />
+  </url>
+  <url><loc>https://soheil819.github.io/avaroute/lrc/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/" />
+    <xhtml:link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/" />
+    <xhtml:link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/" />
+  </url>
+  <url><loc>https://soheil819.github.io/avaroute/ckb/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/" />
+    <xhtml:link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/" />
+    <xhtml:link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/" />
+  </url>
+  <url><loc>https://soheil819.github.io/avaroute/ru/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/" />
+    <xhtml:link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/" />
+    <xhtml:link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/" />
+  </url>
+  <url><loc>https://soheil819.github.io/avaroute/zh-Hans/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/" />
+    <xhtml:link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/" />
+    <xhtml:link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/" />
+  </url>
 </urlset>

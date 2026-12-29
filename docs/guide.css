@@ -32,3 +32,19 @@ summary{cursor:pointer;padding:.55rem .1rem;font-weight:650}
 details p{padding-inline:1rem .25rem;color:var(--quiet)}
 @media(max-width:46rem){.hero,.gallery,.diagnostics,.steps{grid-template-columns:1fr}}
 @media(max-width:26rem){.section-nav{gap:.15rem .5rem}.section-nav a{font-size:.9rem}}
+
+/* The protocol matrix and seven-language navigation remain usable on small screens. */
+html[lang=lrc] body,html[lang=ckb] body{font-family:Vazirmatn,system-ui,sans-serif;line-height:1.9}
+.topnav{padding-block:.6rem}
+.topnav>div.languages{flex-wrap:wrap;gap:.15rem .65rem;min-width:0}
+.languages a[aria-current=page]{font-weight:750;color:var(--ink);text-decoration:none}
+.matrix-wrap{overflow:auto;max-inline-size:100%;margin-block:1.25rem;border:1px solid var(--line);border-radius:.8rem;background:var(--panel)}
+.matrix{width:100%;border-collapse:collapse;line-height:1.6}
+.matrix :is(th,td){text-align:start;vertical-align:top;padding:.8rem .85rem;border-block-end:1px solid var(--line);overflow-wrap:anywhere;}
+.matrix thead th{color:var(--accent);background:#152a38}
+.matrix tbody tr:last-child>*{border-block-end:0}
+.matrix tbody th{font-weight:700;width:18%;}
+.matrix tbody td.protocol-names{color:var(--ink);width:36%;}
+.matrix tbody td:last-child{color:var(--quiet)}
+.matrix-wrap:focus-visible{outline:3px solid #fff;outline-offset:4px}
+@media(max-width:46rem){.topnav>div.languages{width:100%;gap:.1rem .7rem}.matrix{min-width:39rem}}

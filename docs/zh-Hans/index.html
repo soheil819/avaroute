@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-Hans" dir="ltr">
+<head>
+  <meta charset="utf-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AvaRoute 3.0.1 | Android Xray、VPN、DNS 隧道与代理客户端</title>
+  <meta name="description" content="开源 Android VPN 客户端，支持 Xray、VLESS、VMess、Trojan、WireGuard、DNS 隧道、GPS 模拟、时区同步、本地代理与应用分流。">
+  <link rel="canonical" href="https://soheil819.github.io/avaroute/zh-Hans/">
+  <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
+  <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
+  <link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/">
+  <link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/">
+  <link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/">
+  <link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/">
+  <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="AvaRoute 3.0.1 | Android Xray、VPN、DNS 隧道与代理客户端">
+  <meta property="og:description" content="开源 Android VPN 客户端，支持 Xray、VLESS、VMess、Trojan、WireGuard、DNS 隧道、GPS 模拟、时区同步、本地代理与应用分流。">
+  <meta property="og:url" content="https://soheil819.github.io/avaroute/zh-Hans/">
+  <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
+  <meta property="og:image:alt" content="AvaRoute">
+  <link rel="icon" href="../logo.png">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳转到正文</a>
+  <header><nav class="wrap topnav" aria-label="语言与源代码">
+    <a class="brand" href="./"><img src="../logo.png" width="38" height="38" alt="">AvaRoute</a>
+    <div class="languages"><a href="https://github.com/soheil819/avaroute">GitHub</a> <a href=".././" lang="en" hreflang="en">English</a> <a href="../fa/" lang="fa" hreflang="fa">فارسی</a> <a href="../tr/" lang="tr" hreflang="tr">Türkçe</a> <a href="../lrc/" lang="lrc" hreflang="lrc">لری خرم‌آبادی</a> <a href="../ckb/" lang="ckb" hreflang="ckb">کوردیی موکریانی</a> <a href="../ru/" lang="ru" hreflang="ru">Русский</a> <a href="../zh-Hans/" lang="zh-Hans" hreflang="zh-Hans" aria-current="page">简体中文</a></div>
+  </nav></header>
+  <main class="wrap" id="main">
+    <section class="hero" aria-labelledby="heading">
+      <div>
+        <p class="eyebrow">开源 · Android 3.0.1 · 使用自己的配置</p>
+        <h1 id="heading">Android 多协议 VPN 客户端</h1>
+        <p class="lead">导入自己的兼容配置或订阅。在一个应用内使用独立连接引擎、DNS 隧道、应用分流、配置编辑、可选出口 GPS 和时区同步及本地代理共享。</p>
+        <div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">下载官方 APK</a><a href="#install" class="cta secondary">安装指南</a></div>
+        <p class="hint">需要 Android 7 或以上，部分引擎需更高版本。不附带或出售 VPN 账户、订阅或中继服务器。</p>
+
+      </div>
+      <figure class="frame"><a href="../media/route-diagram-en.svg"><img src="../media/route-diagram-en.svg" width="1200" height="560" alt="分流示例：消息应用通过 VPN，银行应用直接连接。实际路径由您的设置决定。"></a><figcaption>分流示例：消息应用通过 VPN，银行应用直接连接。实际路径由您的设置决定。</figcaption></figure>
+    </section>
+    <nav class="section-nav" aria-label="本页导航"><a href="#features">功能</a><a href="#protocols">完整协议表</a><a href="#xray">Xray 指南</a><a href="#rebecca">订阅 · Rebecca</a><a href="#location">GPS 与时区</a><a href="#proxy">本地代理和 LAN</a><a href="#routing">应用分流</a><a href="#traffic">流量与隐私</a><a href="#screenshots">应用截图</a><a href="#install">安装和连接</a><a href="#troubleshooting">故障排除</a><a href="#faq">常见问题</a></nav>
+    <section class="guide-section" aria-labelledby="features">
+      <p class=eyebrow>01</p><h2 id="features">功能</h2>
+      <div class="grid">
+        <article class="card"><h3>配置库</h3><p>导入链接、二维码、HTTPS 订阅或兼容文件。长按编辑配置或查看完整 Xray JSON，保留兼容引擎参数。</p></article>
+        <article class="card"><h3>多引擎与 DNS 隧道</h3><p>选择 Xray、原生 VPN、AvaSing、Cronet 和独立 DNS 隧道；详细要求见协议表。</p></article>
+        <article class="card"><h3>位置与时区</h3><p>可选 Android 模拟定位（GPS Spoof），实验性的出口时区同步（Time Spoof）。需明确设置，不修改系统时钟。</p></article>
+        <article class="card"><h3>应用分流和本地代理</h3><p>选择包含或排除 VPN 应用。可选带身份验证的私有 Wi-Fi/热点 TCP 代理共享，需手动设置，不是透明网络共享。</p></article>
+        <article class="card"><h3>连接测试和统计</h3><p>兼容配置的 HTTP 延迟，跨引擎 Test all，实时使用量与本地 60 天历史、匹配的服务器用量对比和手动报告。低延迟不保证下载速度。</p></article>
+        <article class="card"><h3>可选 AvaMeshSystem 管理</h3><p>在 Manager 登录自己有权限的面板；根据角色和版本管理服务器、Mesh 健康、隧道、端口转发和代理线路。普通 VPN 不需面板。</p></article>
+        <article class="card"><h3>界面、语言与快捷设置</h3><p>亮色/暗色及主题；英语、波斯语、土耳其语、卢尔语、索拉尼库尔德语、俄语和简体中文。改进 RTL、编辑器、闪烁、无障碍，支持 Android 快捷设置切换兼容已保存连接。</p></article>
+        <article class="card"><h3>Kill Switch</h3><p>可选，默认关闭。经用户确认使用 Android 系统 Always-on VPN 和 Block connections without VPN。锁定期间排除应用或主动断开 VPN 后可能无法联网；有些设备无法报告锁定状态。</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="protocols">
+      <p class=eyebrow>AvaRoute 3.0.1</p><h2 id="protocols">完整协议表</h2>
+      <p class="intro">以下为支持的配置族或特殊模式，并非连接保证。配置能导入不表示服务器可访问或设置正确。</p>
+<div class="matrix-wrap" tabindex="0" role="region" aria-labelledby="protocols"><table class="matrix"><thead><tr><th scope=col>引擎 / 协议族</th><th scope=col>配置与兼容组合</th><th scope=col>要求和限制</th></tr></thead><tbody>
+          <tr><th scope="row" dir="ltr">Xray / V2Ray</th><td dir="ltr" class="protocol-names">VLESS · VMess · Trojan · Shadowsocks (SS) · SOCKS / SOCKS5 · Hysteria 2 (Hy2) · MASQUE · WireGuard (Xray)</td><td>需匹配服务器配置；Xray WireGuard 与原生 WireGuard 为不同配置。Rebecca/rb-panel MASQUE 使用验证的 HTTP/2，其他导入保留各自的 ALPN。</td></tr>
+          <tr><th scope="row" dir="ltr">Xray — transport / security</th><td dir="ltr" class="protocol-names">TCP/RAW · WebSocket (WS) · gRPC · XHTTP/SplitHTTP · HTTP Upgrade · HTTP/2 · mKCP · TLS · REALITY</td><td>传输和安全模式取决于协议与服务器，不能任意组合。</td></tr>
+          <tr><th scope="row" dir="ltr">WireGuard / AmneziaWG</th><td dir="ltr" class="protocol-names">WireGuard (native) · AmneziaWG</td><td>独立引擎，选择与服务器匹配的配置。</td></tr>
+          <tr><th scope="row" dir="ltr">Hysteria 2</th><td dir="ltr" class="protocol-names">Hysteria 2 (native) · Salamander</td><td>独立客户端，验证 TLS；保留兼容证书固定、Salamander 和端口跳跃设置。</td></tr>
+          <tr><th scope="row" dir="ltr">AvaSing</th><td dir="ltr" class="protocol-names">AnyTLS · TUIC · ShadowTLS + Shadowsocks carrier · Mieru · TrustTunnel H2/H3 · ShadowQUIC · Sudoku</td><td>ShadowTLS 需要载体。TUIC 和 ShadowQUIC 在已测试的 Android 移动数据路径上未能稳定验证，H2/H3 与参数须匹配服务器。</td></tr>
+          <tr><th scope="row" dir="ltr">NaiveProxy</th><td dir="ltr" class="protocol-names">NaiveProxy · Cronet HTTPS · TCP</td><td>原生 Cronet HTTPS，仅 TCP，DNS 通过隧道 TCP。</td></tr>
+          <tr><th scope="row" dir="ltr">WSTunnel / Stunnel / Stealth</th><td dir="ltr" class="protocol-names">WSTunnel · Stunnel/Stealth · TCP</td><td>兼容且验证 TLS 的 TCP SOCKS 桥接，需完整内部配置；无任意内部隧道或非 DNS UDP 回退。</td></tr>
+          <tr><th scope="row" dir="ltr">DNS tunnels</th><td dir="ltr" class="protocol-names">DNSTT · VayDNS · SlipStream · MasterDNS / StormDNS · CottenDNS / CottenMax · Soar · WhiteDNS v1</td><td>独立引擎；CottenDNS、MasterDNS、Soar 支持 WhiteDNS v1 Base64URL JSON，保留显式解析器、加密、传输和引擎设置。DNSTT、VayDNS、SlipStream 仅经过实验室验证，未等效验证 Rebecca 实际网关。</td></tr>
+          <tr><th scope="row" dir="ltr">OpenVPN</th><td dir="ltr" class="protocol-names">OpenVPN TCP / UDP · TUN</td><td>兼容完整内联 .ovpn 文件，仅 TUN，不支持 TAP。</td></tr>
+          <tr><th scope="row" dir="ltr">IKEv2 / L2TP</th><td dir="ltr" class="protocol-names">IKEv2/IPsec · L2TP/IPsec</td><td>系统 IKEv2（EAP-MSCHAPv2、证书验证）需 Android 11+ 及平台支持。独立实验性 L2TP/IPsec IKEv1/PSK 引擎需 Android 8+；已验证一个真实代表性网关，兼容性仍有差异。</td></tr>
+          <tr><th scope="row" dir="ltr">SSTP / SoftEther</th><td dir="ltr" class="protocol-names">SSTP · SoftEther (SSTP)</td><td>经 TLS 验证的 SSTP；SoftEther 通过兼容 SSTP，而非其原生协议。</td></tr>
+          <tr><th scope="row" dir="ltr">AnyConnect</th><td dir="ltr" class="protocol-names">Cisco AnyConnect / OpenConnect · CSTP</td><td>兼容 HTTPS 上的 CSTP，不使用 Cisco SDK，不支持浏览器 SSO 或客户端证书登录。</td></tr>
+          <tr><th scope="row" dir="ltr">SSH</th><td dir="ltr" class="protocol-names">OpenSSH IP TUN · SSH SOCKS + UDPGW</td><td>OpenSSH TUN 或独立 SOCKS+UDPGW，需完整的单个配置或 Rebecca/MMD 配置，独立验证主机密钥（Android 8+）。</td></tr>
+          <tr><th scope="row" dir="ltr">DNS / Telegram</th><td dir="ltr" class="protocol-names">Just DNS · SmartDNS · MTProto · PPTP</td><td>Just DNS 和 SmartDNS 仅 DNS；MTProto 仅用于 Telegram，不是设备 VPN。不支持 PPTP。</td></tr>
+</tbody></table></div><aside class="callout">在 ARM64 实机验证了新界面、AnyTLS 通过本地代理的 HTTP 流量，以及 CottenMax、MasterDNS、Soar、代表性原生 VPN 协议和 L2TP。未对所有网关、网络或 ABI 进行实际测试。</aside><p class="hint"><a href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">3.0.1 发布说明与下载</a> · <a href="https://github.com/soheil819/avaroute/blob/main/RELEASE-3.0.1.md">完整协议详情和限制</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="xray">
+      <p class=eyebrow>03</p><h2 id="xray">Xray 指南</h2>
+      <p class="intro">Xray 是连接引擎，并非订阅提供方。兼容协议、传输和 TLS/REALITY 需匹配服务器。AvaRoute 独立于官方 Xray 项目。</p>
+<div class="grid">
+        <article class="card"><h3>导入</h3><p>点击 + 导入兼容链接、HTTPS 订阅、二维码或 Xray outbound JSON，连接前检查所选配置。</p></article>
+        <article class="card"><h3>高级路由</h3><p>兼容 Xray 连接可按域名/IP 设置直连、代理或阻止，也可按应用选择。</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="rebecca">
+      <p class=eyebrow>04</p><h2 id="rebecca">订阅 · Rebecca</h2>
+      <p class="intro">导入独立兼容配置和面板订阅。Rebecca/rb-panel 一条 HTTPS 订阅可导入 Configurations 与 VPN Files，支持 raw/Base64/JSON 和 /info 解析。SSH 与 L2TP 也可导入完整 MMD 兼容配置。更新 AvaRoute 后刷新已有订阅。</p>
+<div class="grid">
+        <article class="card"><h3>配置编辑</h3><p>长按独立或订阅配置编辑名称、服务器、端口或完整兼容配置。完整 Xray JSON 含 DNS、路由、outbound 和 loopback inbound；受保护的 VPN、统计与日志由应用管理。</p></article>
+        <article class="card"><h3>刷新行为</h3><p>订阅的普通本地修改刷新时重置，用户指定的 DNS 隧道解析器/传输覆盖保留；WhiteDNS v1 保留显式引擎参数。</p></article>
+        <article class="card"><h3>导入与测试</h3><p>不完整或不支持的项目会标记，不会静默连接。Test all 对兼容混合引擎配置排队测试；失败后使用新选配置。</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="location">
+      <p class=eyebrow>05</p><h2 id="location">GPS 与时区</h2>
+      <p class="intro">GPS Spoof 和 Time Spoof 是独立可选功能；不保证其他所有应用接受模拟位置或时区。</p>
+<div class="grid">
+        <article class="card"><h3>GPS Spoof / 出口定位</h3><p>可选将 Android 模拟 GPS 与 VPN 出口位置同步。在开发者选项中选择 AvaRoute 为模拟位置应用并授权。未启用不修改位置。</p></article>
+        <article class="card"><h3>Time Spoof / 出口时区同步（实验性）</h3><p>仅修改 Android 时区 ID 和自动时区设置，不修改时钟或日期。需 Wi-Fi 上明确的本地 Wireless debugging 配对，并验证普通连接端口（不同于配对端口）。Wi-Fi 与调试需保持开启。不支持仅移动网络的自动操作。如恢复前失去访问权限，在 Android 设置内手动恢复之前时区。</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/TIMEZONE-KILL-PROXY-PREVIEW.md">GPS、时区、Kill Switch 与代理设置</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="proxy">
+      <p class=eyebrow>06</p><h2 id="proxy">本地代理和 LAN</h2>
+      <p class="intro">设置 → 应用流量 → 本地代理：127.0.0.1 的 SOCKS5、HTTP/HTTP CONNECT 端口可配置。非 Xray 通用代理需要 Android 11+、经过验证的本应用 VPN 所有权、DNS 和路由；无法验证则拒绝连接。Xray 路由规则仍适用，Just DNS 除外。</p>
+<div class="grid">
+        <article class="card"><h3>私有 LAN／热点</h3><p>可选，默认关闭。合格私有 Wi-Fi/热点接口显示地址、端口及每会话用户名和密码，在另一设备手动配置。局域网身份验证未加密，只在可信网络使用。</p></article>
+        <article class="card"><h3>不是透明网络共享</h3><p>仅 TCP 代理，无 UDP 中继或自动热点路由。应用过滤须包含 AvaRoute，目标和 DNS 在 VPN 路由内。无法验证所有权或路由则安全拒绝。真实双设备热点验证尚未完成。</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/LAN-PROXY.md">LAN 代理设置与安全</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="routing">
+      <p class=eyebrow>07</p><h2 id="routing">应用分流</h2>
+      <p class="intro">如只让消息应用经过 VPN，选仅选定应用模式并包含它，银行应用不选。取决于引擎。</p>
+<div class="grid">
+        <article class="card"><h3>所有应用</h3><p>应用流量走 VPN 路由。</p></article>
+        <article class="card"><h3>仅选定应用</h3><p>只有包含的应用使用 VPN 路由。</p></article>
+        <article class="card"><h3>除选定应用外全部</h3><p>排除的应用在 VPN 之外。</p></article>
+</div><aside class="callout">Android 系统 IKEv2 不支持自定义应用过滤，AvaRoute 拒绝此组合。启用 Block connections without VPN 时，排除的应用可能无法联网，而非直接连接。</aside>
+    </section>
+    <section class="guide-section" aria-labelledby="traffic">
+      <p class=eyebrow>08</p><h2 id="traffic">流量与隐私</h2>
+      <p class="intro">设置 → Debug：比较设备支持引擎的实际流量与服务器报告。选择最近 60 天任意日期范围，匹配观测、叠加图与百分比差异用于理解流量，不是账单审计。</p>
+<div class="grid">
+        <article class="card"><h3>实时和历史</h3><p>缺失观测不计为零，可重置匹配基线而不删除设备和手动历史。</p></article>
+        <article class="card"><h3>手动报告</h3><p>没有可比较的计数器时手动输入服务器使用量。</p></article>
+        <article class="card"><h3>保护隐私的 HWID</h3><p>兼容订阅服务器收到按服务器作用域划分的稳定匿名安装标识，不是 IMEI、序列号或 Android ID。</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="screenshots">
+      <p class=eyebrow>09</p><h2 id="screenshots">应用截图</h2>
+      <p class="intro">示意图说明工作流程；真实设置截图为英文，外观可能随版本变化。均不含个人配置或订阅链接。</p>
+<div class="gallery"><figure class="frame"><a href="../media/app-screen-en.svg"><img src="../media/app-screen-en.svg" width="760" height="790" alt="示意：选择连接配置和使用 VPN 的应用。" loading="lazy" decoding="async"></a><figcaption>示意：选择连接配置和使用 VPN 的应用。</figcaption></figure><figure class="frame"><a href="../media/app-settings-en.jpg"><img src="../media/app-settings-en.jpg" width="270" height="552" alt="真实英文设置截图。" loading="lazy" decoding="async"></a><figcaption>真实英文设置截图。</figcaption></figure></div>
+    </section>
+    <section class="guide-section" aria-labelledby="install">
+      <p class=eyebrow>10</p><h2 id="install">安装和连接</h2>
+      <p class="intro">最低 Android 7（API 24），各引擎和功能有额外要求。按操作系统 ABI 而非 CPU 宣传规格选择 APK。</p>
+<ol class="steps"><li><h3>下载匹配 APK</h3><p>官方 GitHub Releases：ARM (armeabi-v7a)、ARM64 (arm64-v8a)、x86、x86_64 或 Universal；不确定请选择 Universal。</p></li><li><h3>安装或更新</h3><p>1.6.23 及以后可直接更新，1.6.22 及更旧需迁移：卸载前备份订阅 URL、配置、凭据和设置，安装新版本后重新导入。</p></li><li><h3>导入配置</h3><p>点击 +，导入可信兼容链接、订阅或文件，保护 URL、二维码与密钥。</p></li><li><h3>连接与测试</h3><p>选择配置并确认 Android VPN 请求；分流后分别测试 VPN 内外应用。</p></li></ol><div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">下载官方 APK</a><a href="https://github.com/soheil819/avaroute/releases" class="cta secondary">全部发布版本</a></div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/docs/ANDROID-COMPATIBILITY.md">Android 兼容性</a> · <a href="https://github.com/soheil819/avaroute/blob/main/macos/README.md">独立 macOS 预览版（本地代理，并非 Android VPN）</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="troubleshooting">
+      <p class=eyebrow>11</p><h2 id="troubleshooting">故障排除</h2>
+      <dl class="diagnostics"><div><dt>APK 装不上</dt><dd>检查系统 ABI、Android 版本和迁移警告，不确定选 Universal。</dd></div><div><dt>配置不能导入</dt><dd>检查链接、订阅、协议和完整服务器参数；OpenVPN 需 TUN 而非 TAP。</dd></div><div><dt>已连接但无流量</dt><dd>检查无 VPN 网络、其他兼容配置、服务器和路由；移动 QUIC 可能受限。</dd></div><div><dt>排除应用无法联网</dt><dd>检查分流、Always-on VPN 与 Block connections without VPN 设置。</dd></div><div><dt>时区未切换或恢复</dt><dd>Wi-Fi 上重新开启 Wireless debugging，验证新端口；无法访问时手动恢复。</dd></div><div><dt>LAN 代理不可达</dt><dd>检查私有接口、凭据、手动代理、AvaRoute 是否包含在过滤器和 Android 11+ VPN 所有权；无透明热点转发。</dd></div></dl>
+    </section>
+    <section class="guide-section" aria-labelledby="faq">
+      <p class=eyebrow>12</p><h2 id="faq">常见问题</h2>
+      <details><summary>是否提供 VPN 订阅？</summary><p>不提供，使用自己的兼容配置或订阅。</p></details>
+<details><summary>需要 AvaMeshSystem 面板吗？</summary><p>不需要，Manager 可选。</p></details>
+<details><summary>Just DNS 或 SmartDNS 算完整 VPN 吗？</summary><p>不是，仅 DNS；MTProto 只用于 Telegram。</p></details>
+<details><summary>所有 Xray/V2Ray 配置都可用吗？</summary><p>不是，只支持兼容的组合及匹配服务器参数。</p></details>
+<details><summary>AvaClient 是旧名称吗？</summary><p>是，更新旧版本前请阅读迁移警告。</p></details>
+<details><summary>如何报告问题？</summary><p>提供设备型号、Android 和 AvaRoute 版本及协议，移除私人地址、链接和凭据。</p></details>
+<p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.zh-Hans.md">官方项目指南</a> · <a href="https://github.com/soheil819/avaroute/issues">报告问题</a></p>
+    </section>
+  </main>
+  <footer><div class="wrap"><a href="https://github.com/soheil819/avaroute">源代码</a> · <a href="https://soheil819.github.io/avameshsystem/">相关项目：AvaMeshSystem</a></div></footer>
+</body>
+</html>

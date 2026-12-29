@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ckb" dir="rtl">
+<head>
+  <meta charset="utf-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AvaRoute 3.0.1 | کلایەنتی Xray، VPN، تۆنێلی DNS و پرۆکسی بۆ ئەندرۆید</title>
+  <meta name="description" content="کلایەنتی سەرچاوەکراوەی VPN بۆ ئەندرۆید بە Xray، WireGuard، تۆنێلی DNS، GPSی دەستکاری‌کراو، ناوچەی کات، پرۆکسی ناوخۆیی و ڕێڕەوی بەرنامەکان.">
+  <link rel="canonical" href="https://soheil819.github.io/avaroute/ckb/">
+  <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
+  <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
+  <link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/">
+  <link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/">
+  <link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/">
+  <link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/">
+  <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ckb_IQ">
+  <meta property="og:title" content="AvaRoute 3.0.1 | کلایەنتی Xray، VPN، تۆنێلی DNS و پرۆکسی بۆ ئەندرۆید">
+  <meta property="og:description" content="کلایەنتی سەرچاوەکراوەی VPN بۆ ئەندرۆید بە Xray، WireGuard، تۆنێلی DNS، GPSی دەستکاری‌کراو، ناوچەی کات، پرۆکسی ناوخۆیی و ڕێڕەوی بەرنامەکان.">
+  <meta property="og:url" content="https://soheil819.github.io/avaroute/ckb/">
+  <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
+  <meta property="og:image:alt" content="AvaRoute">
+  <link rel="icon" href="../logo.png">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">بڕۆ بۆ ناوەڕۆکی سەرەکی</a>
+  <header><nav class="wrap topnav" aria-label="زمان و کۆدی سەرچاوە">
+    <a class="brand" href="./"><img src="../logo.png" width="38" height="38" alt="">ئاواروت</a>
+    <div class="languages"><a href="https://github.com/soheil819/avaroute">GitHub</a> <a href=".././" lang="en" hreflang="en">English</a> <a href="../fa/" lang="fa" hreflang="fa">فارسی</a> <a href="../tr/" lang="tr" hreflang="tr">Türkçe</a> <a href="../lrc/" lang="lrc" hreflang="lrc">لری خرم‌آبادی</a> <a href="../ckb/" lang="ckb" hreflang="ckb" aria-current="page">کوردیی موکریانی</a> <a href="../ru/" lang="ru" hreflang="ru">Русский</a> <a href="../zh-Hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></div>
+  </nav></header>
+  <main class="wrap" id="main">
+    <section class="hero" aria-labelledby="heading">
+      <div>
+        <p class="eyebrow">سەرچاوەکراوە · ئەندرۆید 3.0.1 · پرۆفایلی خۆت</p>
+        <h1 id="heading">کلایەنتی فرەپرۆتۆکۆلی VPN بۆ ئەندرۆید</h1>
+        <p class="lead">پرۆفایل یان بەشداریی گونجاوی خۆت زیاد بکە. بزوێنەری سەربەخۆ، تۆنێلی DNS، ڕێڕەوی هەر بەرنامە، دەستکاری ڕێکخستن، GPS و ناوچەی کاتی دەرچوون بە دڵخواز و پرۆکسی ناوخۆیی.</p>
+        <div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">داگرتنی APKی فەرمی</a><a href="#install" class="cta secondary">ڕێنمایی دامەزراندن</a></div>
+        <p class="hint">ئەندرۆید ۷ یان نوێتر؛ هەندێک بزوێنەر وەشانی نوێتر دەوێت. هیچ هەژمار یان بەشداری یان سێرڤەری VPN نادرێت و نافرۆشرێت.</p>
+
+      </div>
+      <figure class="frame"><a href="../media/route-diagram-en.svg"><img src="../media/route-diagram-en.svg" width="1200" height="560" alt="نموونەی ڕێڕەو: بەرنامەی نامە گواستن لە VPN، بەرنامەی بانک ڕاستەوخۆ. ڕێکخستنەکانت ڕێڕەوی ڕاستەقینە دیاری دەکەن."></a><figcaption>نموونەی ڕێڕەو: بەرنامەی نامە گواستن لە VPN، بەرنامەی بانک ڕاستەوخۆ. ڕێکخستنەکانت ڕێڕەوی ڕاستەقینە دیاری دەکەن.</figcaption></figure>
+    </section>
+    <nav class="section-nav" aria-label="لەم پەڕەیەدا"><a href="#features">تایبەتمەندییەکان</a><a href="#protocols">خشتەی هەموو پرۆتۆکۆلەکان</a><a href="#xray">ڕێنمایی Xray</a><a href="#rebecca">بەشداری · Rebecca</a><a href="#location">GPS و ناوچەی کات</a><a href="#proxy">پرۆکسی ناوخۆیی و LAN</a><a href="#routing">ڕێڕەوی بەرنامەکان</a><a href="#traffic">ترافیک و تایبەتمەندی</a><a href="#screenshots">وێنەی بەرنامە</a><a href="#install">دامەزراندن و پەیوەندی</a><a href="#troubleshooting">چارەسەری کێشە</a><a href="#faq">پرسیارە باوەکان</a></nav>
+    <section class="guide-section" aria-labelledby="features">
+      <p class=eyebrow>01</p><h2 id="features">تایبەتمەندییەکان</h2>
+      <div class="grid">
+        <article class="card"><h3>کتێبخانەی پرۆفایل</h3><p>بەستەر، QR، بەشداریی HTTPS یان فایلی گونجاو زیاد بکە. پەنجە درێژ بگرە بۆ دەستکاری یان JSONی تەواوی Xray.</p></article>
+        <article class="card"><h3>بزوێنەر و تۆنێلی DNS</h3><p>Xray، VPNی ناوەکی، AvaSing، Cronet و تۆنێلی سەربەخۆی DNS؛ مەرجەکان لە خشتە.</p></article>
+        <article class="card"><h3>شوێن و کات</h3><p>GPS Spoof بە Mock locationی ئەندرۆید و هاوکاتکردنی ناوچەی کاتی دەرچوون بە شێوەی تاقیکردنەوە. هەڵبژاردەن، ڕێکخستنی ڕوون دەوێت؛ کاتژمێری سیستەم ناگۆڕن.</p></article>
+        <article class="card"><h3>ڕێڕەو و پرۆکسی</h3><p>بەرنامەکان تێ بخە یان لە VPN دەربکە. هاوبەشکردنی پرۆکسی TCP بە ناساندن لە Wi-Fi/هاتسپۆتی تایبەت؛ دەستی ڕێکدەخرێت نەک هاوبەشیی شەفاف.</p></article>
+        <article class="card"><h3>تاقیکردنەوە و ئامار</h3><p>پێوانەی درەنگی HTTPی گونجاو، Test allی چەند بزوێنەر، بەکارهێنانی ڕاستەوخۆ و مێژووی ناوخۆیی ۶۰ ڕۆژ، بەراوردی هاوتای سێرڤەر و ڕاپۆرتی دەستی. درەنگی کەم ضمانەتی خێرایی نییە.</p></article>
+        <article class="card"><h3>بەڕێوەبردنی دڵخواز AvaMeshSystem</h3><p>Manager بۆ پانێڵی خۆت بە مۆڵەت؛ بە پێی ڕۆڵ و وەشان سێرڤەر، تەندروستی mesh، تۆنێل، port forward و هێڵی پرۆکسی. VPNی ئاسایی پانێڵ ناوێت.</p></article>
+        <article class="card"><h3>ڕووکار و زمانەکان</h3><p>ڕوون و تاریک و تەم؛ ئینگلیزی، فارسی، تورکی، لوری، کوردیی سۆرانی، ڕووسی و چینی سادە. باشترکردنی RTL، دەستکار، کەمکردنەوەی پڕشە، دەسترسی و Quick Settings بۆ پەیوەندیی پاشەکەوتکراوی گونجاو.</p></article>
+        <article class="card"><h3>Kill Switch</h3><p>هەڵبژاردەیی، بە بنەڕەت کوژاوەیە. Always-on VPN و Block connections without VPNی ئەندرۆید بە پشتڕاستکردنەوەی بەکارهێنەر. لە دۆخی قوفڵدا بەرنامەی دەرکراو یان VPNی پچڕاو بێ ئینتەرنێت دەبێت؛ هەندێک ئامێر دۆخ ناڵێت.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="protocols">
+      <p class=eyebrow>AvaRoute 3.0.1</p><h2 id="protocols">خشتەی هەموو پرۆتۆکۆلەکان</h2>
+      <p class="intro">خشتەکە خێزانی پرۆفایل و دۆخی تایبەت پیشان دەدات، نەک ضمانەتی پەیوەندی. داخڵبوونی پرۆفایل بەڵگەی بەردەستبوونی سێرڤەر یان ڕاستیی ڕێکخستن نییە.</p>
+<div class="matrix-wrap" tabindex="0" role="region" aria-labelledby="protocols"><table class="matrix"><thead><tr><th scope=col>بزوێنەر / خێزان</th><th scope=col>پرۆفایل و تێکەڵە گونجاوەکان</th><th scope=col>مەرج و سنوور</th></tr></thead><tbody>
+          <tr><th scope="row" dir="ltr">Xray / V2Ray</th><td dir="ltr" class="protocol-names">VLESS · VMess · Trojan · Shadowsocks (SS) · SOCKS / SOCKS5 · Hysteria 2 (Hy2) · MASQUE · WireGuard (Xray)</td><td>ڕێکخستن لەگەڵ سێرڤەر بگونجێت. WireGuardی Xray و ناوەکی جیاوازن. MASQUEی Rebecca/rb-panel بە HTTP/2 پشتڕاستکراو؛ هەڵگرانی تر ALPNی خۆیان دەپارێزن.</td></tr>
+          <tr><th scope="row" dir="ltr">Xray — transport / security</th><td dir="ltr" class="protocol-names">TCP/RAW · WebSocket (WS) · gRPC · XHTTP/SplitHTTP · HTTP Upgrade · HTTP/2 · mKCP · TLS · REALITY</td><td>تێکەڵەی گواستنەوە و ئەمنیەت پەیوەستە بە پرۆتۆکۆل و سێرڤەر؛ هەموویان بە یەک ناگۆڕدرێن.</td></tr>
+          <tr><th scope="row" dir="ltr">WireGuard / AmneziaWG</th><td dir="ltr" class="protocol-names">WireGuard (native) · AmneziaWG</td><td>بزوێنەری سەربەخۆ؛ پرۆفایلی گونجاوی سێرڤەر هەڵبژێرە.</td></tr>
+          <tr><th scope="row" dir="ltr">Hysteria 2</th><td dir="ltr" class="protocol-names">Hysteria 2 (native) · Salamander</td><td>کلایەنتی سەربەخۆ بە پشتڕاستکردنی TLS؛ پینی بڕوانامە، Salamander و گۆڕینی پۆرتی گونجاو دەپارێزرێن.</td></tr>
+          <tr><th scope="row" dir="ltr">AvaSing</th><td dir="ltr" class="protocol-names">AnyTLS · TUIC · ShadowTLS + Shadowsocks carrier · Mieru · TrustTunnel H2/H3 · ShadowQUIC · Sudoku</td><td>ShadowTLS هەڵگر دەوێت. TUIC و ShadowQUIC لە ڕێڕەوی دیتای مۆبایلی تاقیکراو جێگیر نەبوون. H2/H3 و ڕێکخستن بگونجێت.</td></tr>
+          <tr><th scope="row" dir="ltr">NaiveProxy</th><td dir="ltr" class="protocol-names">NaiveProxy · Cronet HTTPS · TCP</td><td>Cronet HTTPSی ناوەکی، تەنها TCP؛ DNS بە TCPی تۆنێلکراو دەڕوات.</td></tr>
+          <tr><th scope="row" dir="ltr">WSTunnel / Stunnel / Stealth</th><td dir="ltr" class="protocol-names">WSTunnel · Stunnel/Stealth · TCP</td><td>پردی TCP SOCKSی گونجاو بە TLSی پشتڕاستکراو و ڕێکخستنی ناوخۆی تەواو؛ تۆنێلی ناوخۆی دڵخواز یان گەڕانەوەی UDP جگە لە DNS نییە.</td></tr>
+          <tr><th scope="row" dir="ltr">DNS tunnels</th><td dir="ltr" class="protocol-names">DNSTT · VayDNS · SlipStream · MasterDNS / StormDNS · CottenDNS / CottenMax · Soar · WhiteDNS v1</td><td>بزوێنەری سەربەخۆ؛ WhiteDNS v1 Base64URL JSON بۆ CottenDNS، MasterDNS و Soar و پاراستنی resolver، شفرە، گواستنەوە و ڕێکخستن. DNSTT، VayDNS و SlipStream تەنها لە تاقیگە پشتڕاستکراون، نەک gatewayی زیندووی Rebecca.</td></tr>
+          <tr><th scope="row" dir="ltr">OpenVPN</th><td dir="ltr" class="protocol-names">OpenVPN TCP / UDP · TUN</td><td>فایلی .ovpnی تەواوی inline و گونجاو؛ تەنها TUN نەک TAP.</td></tr>
+          <tr><th scope="row" dir="ltr">IKEv2 / L2TP</th><td dir="ltr" class="protocol-names">IKEv2/IPsec · L2TP/IPsec</td><td>IKEv2ی سیستەم (EAP-MSCHAPv2، پشتڕاستکردنی بڕوانامە) ئەندرۆید ۱۱+ و پشتیوانی پلاتفۆرم دەوێت. L2TP/IPsec بزوێنەری جیاوازی تاقیکاری IKEv1/PSK، ئەندرۆید ۸+؛ نموونەی gatewayی ڕاستەقینە پشتڕاستکراوە، گونجان دەگۆڕێت.</td></tr>
+          <tr><th scope="row" dir="ltr">SSTP / SoftEther</th><td dir="ltr" class="protocol-names">SSTP · SoftEther (SSTP)</td><td>SSTP بە TLSی پشتڕاستکراو؛ SoftEther لە ڕێگەی SSTPی گونجاوە نەک پرۆتۆکۆلی بنەڕەتی.</td></tr>
+          <tr><th scope="row" dir="ltr">AnyConnect</th><td dir="ltr" class="protocol-names">Cisco AnyConnect / OpenConnect · CSTP</td><td>CSTPی گونجاو بە HTTPS؛ نەک Cisco SDK، SSOی وێبگەڕ یان چوونەژوور بە بڕوانامەی کلایەنت.</td></tr>
+          <tr><th scope="row" dir="ltr">SSH</th><td dir="ltr" class="protocol-names">OpenSSH IP TUN · SSH SOCKS + UDPGW</td><td>OpenSSH TUN یان SOCKS+UDPGWی جیاواز بۆ پرۆفایلی تەکی و Rebecca/MMDی تەواو؛ پشتڕاستکردنی سەربەخۆی کلیلی خانەخوێ پێویستە (ئەندرۆید ۸+).</td></tr>
+          <tr><th scope="row" dir="ltr">DNS / Telegram</th><td dir="ltr" class="protocol-names">Just DNS · SmartDNS · MTProto · PPTP</td><td>Just DNS و SmartDNS تەنها DNS؛ MTProto تەنها بۆ Telegram نەک VPNی ئامێر. PPTP پشتیوانی ناکرێت.</td></tr>
+</tbody></table></div><aside class="callout">لە مۆبایلی ڕاستەقینەی ARM64 ڕووکار و ترافیکی HTTPی AnyTLS بە پرۆکسی ناوخۆیی، هەروەها CottenMax، MasterDNS، Soar، نموونەی VPNی ناوەکی و L2TP پشتڕاستکران. هەموو سێرڤەر و تۆڕ و ABI بە زیندوویی تاقی نەکراونەتەوە.</aside><p class="hint"><a href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">تێبینی و داگرتنی 3.0.1</a> · <a href="https://github.com/soheil819/avaroute/blob/main/RELEASE-3.0.1.md">هەموو پرۆتۆکۆل و سنوورەکان</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="xray">
+      <p class=eyebrow>03</p><h2 id="xray">ڕێنمایی Xray</h2>
+      <p class="intro">Xray بزوێنەری پەیوەندییە نەک دابینکەری بەشداری. پرۆتۆکۆل، گواستنەوە و TLS/REALITY لەگەڵ سێرڤەر بگونجێن. AvaRoute سەربەخۆیە لە پڕۆژەی فەرمی Xray.</p>
+<div class="grid">
+        <article class="card"><h3>زیادکردن</h3><p>+ دابگرە و بەستەر، HTTPS، QR یان Xray outbound JSONی گونجاو زیاد بکە؛ هەڵبژاردەکە بپشکنە.</p></article>
+        <article class="card"><h3>ڕێڕەوی پێشکەوتوو</h3><p>لە Xrayی گونجاو، ڕاستەوخۆ، پرۆکسی یان داخستن بۆ دۆمەین/IP و هەڵبژاردنی بەرنامە.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="rebecca">
+      <p class=eyebrow>04</p><h2 id="rebecca">بەشداری · Rebecca</h2>
+      <p class="intro">پرۆفایلی تەکی و بەشداریی پانێڵی گونجاو زیاد بکە. Rebecca/rb-panel لە یەک بەستەری HTTPS، Configurations و VPN Files، raw/Base64/JSON و /info دەخوێنێتەوە. SSH و L2TP لە پرۆفایلی تەواوی MMDیش. دوای نوێکردنەوە، بەشداریی هەبوو نوێ بکەوە.</p>
+<div class="grid">
+        <article class="card"><h3>دەستکاری پرۆفایل</h3><p>پەنجە درێژ بگرە لە پرۆفایلی تەکی یان بەشداری؛ ناو، سێرڤەر، پۆرت یان ڕێکخستنی تەواو. JSONی تەواوی Xray، DNS، ڕێڕەو، outbounds و loopback inbounds؛ پاراستنی VPN، ئامار و log لە بەرنامەیە.</p></article>
+        <article class="card"><h3>نوێکردنەوەی بەشداری</h3><p>دەستکارییە ئاساییە ناوخۆییەکان دەگەڕێنەوە؛ resolver و گواستنەوەی تۆنێلی DNSی هەڵبژێردراو دەمێنن. WhiteDNS v1 پارامێتەری ڕوونی بزوێنەر دەپارێزێت.</p></article>
+        <article class="card"><h3>زیادکردن و تاقیکردنەوە</h3><p>کانفیگی ناتەواو یان ناپشتیوان نیشان دەدرێت. Test all ڕیزی چەند بزوێنەر؛ دوای شکستی پەیوەندی پرۆفایلی نوێی هەڵبژێردراو بەکاردێت.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="location">
+      <p class=eyebrow>05</p><h2 id="location">GPS و ناوچەی کات</h2>
+      <p class="intro">GPS Spoof و Time Spoof هەڵبژاردەی سەربەخۆن، هیچ ضمانەت نییە هەموو بەرنامەی تر شوێن یان ناوچەی کاتی تاقیکاری قبول بکەن.</p>
+<div class="grid">
+        <article class="card"><h3>GPS Spoof / شوێنی دەرچوون</h3><p>بە دڵخواز GPSی ساختەی ئەندرۆید لەگەڵ دەرچوونی VPN هاوکات بکە. لە Developer options ئاواروت وەک Mock location هەڵبژێرە و مۆڵەت بدە؛ تا چالاک نەبێت شوێن ناگۆڕێت.</p></article>
+        <article class="card"><h3>Time Spoof / هاوکاتکردنی ناوچەی کات (تاقیکردنەوە)</h3><p>تەنها IDی ناوچەی کات و ڕێکخستنی خۆکاری دەگۆڕێت، نەک کاتژمێر و بەروار. لە Wi-Fi هاوتاکردنی Wireless debuggingی ناوخۆیی بە ڕوونی و پشتڕاستکردنی پۆرتی پەیوەندی ئاسایی (جیاواز لە پۆرتی هاوتاکردن). Wi-Fi و debugging چالاک بمێنن؛ بە تەنها دیتای مۆبایل خۆکار نییە. دەسترسی نەما، ناوچەی کاتی پێشوو دەستی بگەڕێنەوە لە ئەندرۆید.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/TIMEZONE-KILL-PROXY-PREVIEW.md">ڕێکخستنی GPS، ناوچەی کات، Kill Switch و پرۆکسی</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="proxy">
+      <p class=eyebrow>06</p><h2 id="proxy">پرۆکسی ناوخۆیی و LAN</h2>
+      <p class="intro">ڕێکخستن ← ترافیکی بەرنامەکان ← پرۆکسی ناوخۆیی: SOCKS5 و HTTP/HTTP CONNECT لە 127.0.0.1 بە پۆرتی ڕێکخراو. پرۆکسی گشتی نا Xray ئەندرۆید ۱۱+ و VPNی سەلمێنراوی خۆی، DNS و ڕێڕەو دەوێت؛ نەسەلمێنرێت ڕەتدەکرێتەوە. ڕێسای Xray دەمێنێتەوە، Just DNS جیاوازە.</p>
+<div class="grid">
+        <article class="card"><h3>LAN/هاتسپۆتی تایبەت</h3><p>دڵخواز و بە بنەڕەت کوژاوەیە. لە ڕووکاری تایبەتی گونجاو ناونیشان، پۆرت و ناوی بەکارهێنەر/تێپەڕەوشەی دانیشتن پیشان دەدرێت؛ لە ئامێری دووەم دەستی ڕێکی بخە. ناساندن لە تۆڕی ناوخۆ شفرە نەکراوە؛ تەنها تۆڕی متمانەپێکراو.</p></article>
+        <article class="card"><h3>نەک هاوبەشیی شەفاف</h3><p>تەنها پرۆکسی TCP؛ UDP relay و ڕێڕەوی خۆکاری هاتسپۆت نییە. AvaRoute لە فلتەری بەرنامەکان، مەبەست و DNS لە ڕێڕەوی VPN. نەسەلمێنرێت ڕەتدەکرێتەوە. تاقیکردنەوەی دوو ئامێری ڕاستەقینە لە هاتسپۆت هێشتا تەواو نییە.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/LAN-PROXY.md">ڕێکخستن و پاراستنی پرۆکسی LAN</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="routing">
+      <p class=eyebrow>07</p><h2 id="routing">ڕێڕەوی بەرنامەکان</h2>
+      <p class="intro">بۆ تەنها بەرنامەی نامە، دۆخی بەرنامەی هەڵبژێردراو و زیادکردنی ئەو بەرنامە، بانکی هەڵمەبژێرە؛ بە بزوێنەرەوە بەستراوە.</p>
+<div class="grid">
+        <article class="card"><h3>هەموو بەرنامەکان</h3><p>ترافیک لە ڕێڕەوی VPN دەڕوات.</p></article>
+        <article class="card"><h3>تەنها هەڵبژێردراوەکان</h3><p>تەنها زیادکراوەکان VPN بەکاردێنن.</p></article>
+        <article class="card"><h3>هەموو جگە لە هەڵبژێردراو</h3><p>بەرنامەی دەرکراو لە دەرەوەی VPN دەمێنێتەوە.</p></article>
+</div><aside class="callout">IKEv2ی سیستەمی ئەندرۆید فلتەری دڵخواز نییە؛ AvaRoute ئەو تێکەڵەیە ڕەت دەکاتەوە. Block connections without VPN چالاک بێت، بەرنامەی دەرکراو لەوانەیە بێ ئینتەرنێت بێت نەک ڕاستەوخۆ.</aside>
+    </section>
+    <section class="guide-section" aria-labelledby="traffic">
+      <p class=eyebrow>08</p><h2 id="traffic">ترافیک و تایبەتمەندی</h2>
+      <p class="intro">ڕێکخستن ← Debug، ترافیکی پێوانەکراوی بزوێنەری گونجاو لە مۆبایل بەراورد بە ڕاپۆرتی سێرڤەر. ماوەی ۶۰ ڕۆژی ڕابردوو، گرافیکی هاوتا و جیاوازی بە سەدا؛ نەک پشکنینی پسووڵە.</p>
+<div class="grid">
+        <article class="card"><h3>زیندوو و مێژوو</h3><p>نمونەی ونبوو سفر نییە؛ بنچینەی بەراورد نوێ بکەوە بێ سڕینەوەی مێژووی ئامێر و دەستی.</p></article>
+        <article class="card"><h3>ڕاپۆرتی دەستی</h3><p>ئەگەر ژمێرەری هاوبەراورد نییە، بەکارهێنانی سێرڤەر دەستی بنووسە.</p></article>
+        <article class="card"><h3>HWID و تایبەتمەندی</h3><p>ناسێنەری جێگیری دامەزراندن بە سنووری سێرڤەری بەشداری؛ نەک IMEI، ژمارەی زنجیرە یان Android ID.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="screenshots">
+      <p class=eyebrow>09</p><h2 id="screenshots">وێنەی بەرنامە</h2>
+      <p class="intro">هێڵکاری شێوازی کار ڕوون دەکاتەوە؛ وێنەی ڕاستەقینەی ڕێکخستن ئینگلیزییە و بە وەشان دەگۆڕێت. پرۆفایل یان بەستەری کەسی نییە.</p>
+<div class="gallery"><figure class="frame"><a href="../media/app-screen-en.svg"><img src="../media/app-screen-en.svg" width="760" height="790" alt="هێڵکاری: پرۆفایل و بەرنامەکانی VPN." loading="lazy" decoding="async"></a><figcaption>هێڵکاری: پرۆفایل و بەرنامەکانی VPN.</figcaption></figure><figure class="frame"><a href="../media/app-settings-en.jpg"><img src="../media/app-settings-en.jpg" width="270" height="552" alt="وێنەی ڕاستەقینەی ڕێکخستن بە ئینگلیزی." loading="lazy" decoding="async"></a><figcaption>وێنەی ڕاستەقینەی ڕێکخستن بە ئینگلیزی.</figcaption></figure></div>
+    </section>
+    <section class="guide-section" aria-labelledby="install">
+      <p class=eyebrow>10</p><h2 id="install">دامەزراندن و پەیوەندی</h2>
+      <p class="intro">کەمترین ئەندرۆید ۷ (API 24)؛ بزوێنەر و تایبەتمەندی مەرجی تایبەت هەیە. APK بە ABIی سیستەمی کارپێکردن هەڵبژێرە نەک ناوی CPU.</p>
+<ol class="steps"><li><h3>APKی گونجاو</h3><p>GitHub Releasesی فەرمی: ARM (armeabi-v7a)، ARM64 (arm64-v8a)، x86، x86_64 یان Universal. دڵنیا نیت Universal.</p></li><li><h3>دامەزراندن یان نوێکردنەوە</h3><p>1.6.23 و نوێتر بەسەر بەرنامەکە نوێ دەبنەوە. 1.6.22 و کۆنتر پێویستی گواستنەوە: پێش سڕینەوە URL، پرۆفایل، زانیاری چوونەژوور و ڕێکخستنەکان پاشەکەوت بکە؛ وەشانی نوێ دابمەزرێنە و دووبارە زیاد بکە.</p></li><li><h3>پرۆفایل زیاد بکە</h3><p>+ و بەستەر، بەشداری یان فایلی گونجاوی متمانەپێکراو؛ بەستەر، QR و کلیلی تایبەت بپارێزە.</p></li><li><h3>پەیوەندی و تاقیکردنەوە</h3><p>پرۆفایل هەڵبژێرە و داواکاری VPNی ئەندرۆید قبول بکە. دوای split tunneling هەر دوو ڕێڕەو تاقی بکەوە.</p></li></ol><div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">داگرتنی APKی فەرمی</a><a href="https://github.com/soheil819/avaroute/releases" class="cta secondary">هەموو وەشانەکان</a></div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/docs/ANDROID-COMPATIBILITY.md">گونجانی ئەندرۆید</a> · <a href="https://github.com/soheil819/avaroute/blob/main/macos/README.md">وەشانی پێشبینینی جیاوازی macOS (پرۆکسی ناوخۆیی، نەک VPNی ئەندرۆید)</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="troubleshooting">
+      <p class=eyebrow>11</p><h2 id="troubleshooting">چارەسەری کێشە</h2>
+      <dl class="diagnostics"><div><dt>APK دانامەزرێت</dt><dd>ABI، وەشانی ئەندرۆید و ئاگاداری گواستنەوە بپشکنە، Universal تاقی بکە.</dd></div><div><dt>پرۆفایل زیاد نابێت</dt><dd>URL، بەشداری، پرۆتۆکۆل و ڕێکخستنی سێرڤەر؛ OpenVPN TUN نەک TAP.</dd></div><div><dt>ترافیک نییە</dt><dd>ئینتەرنێت بێ VPN، پرۆفایلی تر، سێرڤەر و ڕێڕەو؛ QUICی مۆبایل لەوانەیە سنووردار بێت.</dd></div><div><dt>بەرنامەی دەرکراو بێ پەیوەندی</dt><dd>ڕێڕەو، Always-on VPN و Block connections without VPN بپشکنە.</dd></div><div><dt>ناوچەی کات ناگۆڕێت</dt><dd>Wireless debugging لە Wi-Fi چالاک بکە و پۆرتی نوێ بسەلمێنە؛ پێویست بێت دەستی بگەڕێنەوە.</dd></div><div><dt>پرۆکسی LAN ناگات</dt><dd>ناونیشان، تێپەڕەوشە، ڕێکخستنی دەستی، AvaRoute لە فلتەر و خاوەنداری VPNی ئەندرۆید ۱۱+؛ نەک hotspotی شەفاف.</dd></div></dl>
+    </section>
+    <section class="guide-section" aria-labelledby="faq">
+      <p class=eyebrow>12</p><h2 id="faq">پرسیارە باوەکان</h2>
+      <details><summary>بەشداری VPN دەدات؟</summary><p>نەخێر، پرۆفایل یان بەشداریی گونجاوی خۆت.</p></details>
+<details><summary>پانێڵی AvaMeshSystem پێویستە؟</summary><p>نەخێر، Manager دڵخوازە.</p></details>
+<details><summary>Just DNS / SmartDNS VPNی تەواوە؟</summary><p>نەخێر، تەنها DNS؛ MTProto تەنها Telegram.</p></details>
+<details><summary>هەموو پرۆفایلی Xray کار دەکات؟</summary><p>نەخێر، تێکەڵەی گونجاو و ڕێکخستنی هاوتای سێرڤەر.</p></details>
+<details><summary>AvaClient ناوی کۆنە؟</summary><p>بەڵێ؛ پێش نوێکردنەوە ئاگاداری گواستنەوە بخوێنەوە.</p></details>
+<details><summary>ڕاپۆرتی هەڵە؟</summary><p>مۆدێلی ئامێر، وەشانی ئەندرۆید و AvaRoute و پرۆتۆکۆل؛ ناونیشان و زانیاری تایبەت بسڕەوە.</p></details>
+<p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.ckb.md">ڕێنمایی فەرمی پڕۆژە</a> · <a href="https://github.com/soheil819/avaroute/issues">ڕاپۆرتی کێشە</a></p>
+    </section>
+  </main>
+  <footer><div class="wrap"><a href="https://github.com/soheil819/avaroute">کۆدی سەرچاوە</a> · <a href="https://soheil819.github.io/avameshsystem/">پڕۆژەی پەیوەندیدار: AvaMeshSystem</a></div></footer>
+</body>
+</html>

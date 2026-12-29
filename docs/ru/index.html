@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru" dir="ltr">
+<head>
+  <meta charset="utf-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AvaRoute 3.0.1 | Клиент Xray, VPN, DNS-туннелей и прокси для Android</title>
+  <meta name="description" content="Открытый VPN-клиент Android: Xray, VLESS, VMess, Trojan, WireGuard, DNS-туннели, подмена GPS, часовой пояс, локальный прокси и маршрутизация приложений.">
+  <link rel="canonical" href="https://soheil819.github.io/avaroute/ru/">
+  <link rel="alternate" hreflang="en" href="https://soheil819.github.io/avaroute/">
+  <link rel="alternate" hreflang="fa" href="https://soheil819.github.io/avaroute/fa/">
+  <link rel="alternate" hreflang="tr" href="https://soheil819.github.io/avaroute/tr/">
+  <link rel="alternate" hreflang="lrc" href="https://soheil819.github.io/avaroute/lrc/">
+  <link rel="alternate" hreflang="ckb" href="https://soheil819.github.io/avaroute/ckb/">
+  <link rel="alternate" hreflang="ru" href="https://soheil819.github.io/avaroute/ru/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://soheil819.github.io/avaroute/zh-Hans/">
+  <link rel="alternate" hreflang="x-default" href="https://soheil819.github.io/avaroute/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:title" content="AvaRoute 3.0.1 | Клиент Xray, VPN, DNS-туннелей и прокси для Android">
+  <meta property="og:description" content="Открытый VPN-клиент Android: Xray, VLESS, VMess, Trojan, WireGuard, DNS-туннели, подмена GPS, часовой пояс, локальный прокси и маршрутизация приложений.">
+  <meta property="og:url" content="https://soheil819.github.io/avaroute/ru/">
+  <meta property="og:image" content="https://soheil819.github.io/avaroute/logo.png">
+  <meta property="og:image:alt" content="AvaRoute">
+  <link rel="icon" href="../logo.png">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+  <a class="skip" href="#main">К основному содержимому</a>
+  <header><nav class="wrap topnav" aria-label="Язык и исходный код">
+    <a class="brand" href="./"><img src="../logo.png" width="38" height="38" alt="">AvaRoute</a>
+    <div class="languages"><a href="https://github.com/soheil819/avaroute">GitHub</a> <a href=".././" lang="en" hreflang="en">English</a> <a href="../fa/" lang="fa" hreflang="fa">فارسی</a> <a href="../tr/" lang="tr" hreflang="tr">Türkçe</a> <a href="../lrc/" lang="lrc" hreflang="lrc">لری خرم‌آبادی</a> <a href="../ckb/" lang="ckb" hreflang="ckb">کوردیی موکریانی</a> <a href="../ru/" lang="ru" hreflang="ru" aria-current="page">Русский</a> <a href="../zh-Hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></div>
+  </nav></header>
+  <main class="wrap" id="main">
+    <section class="hero" aria-labelledby="heading">
+      <div>
+        <p class="eyebrow">Открытый код · Android 3.0.1 · Ваш профиль</p>
+        <h1 id="heading">Многопротокольный VPN-клиент для Android</h1>
+        <p class="lead">Добавьте собственный совместимый профиль или подписку. Независимые движки подключения, DNS-туннели, маршрутизация приложений, редактор конфигураций, опциональный GPS и часовой пояс выхода, локальный прокси.</p>
+        <div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">Скачать официальный APK</a><a href="#install" class="cta secondary">Руководство по установке</a></div>
+        <p class="hint">Android 7 и новее; отдельные движки требуют более новой версии. VPN-аккаунты, подписки или серверы не предоставляются и не продаются.</p>
+
+      </div>
+      <figure class="frame"><a href="../media/route-diagram-en.svg"><img src="../media/route-diagram-en.svg" width="1200" height="560" alt="Пример: мессенджер работает через VPN, банковское приложение напрямую. Реальный маршрут зависит от ваших настроек."></a><figcaption>Пример: мессенджер работает через VPN, банковское приложение напрямую. Реальный маршрут зависит от ваших настроек.</figcaption></figure>
+    </section>
+    <nav class="section-nav" aria-label="На этой странице"><a href="#features">Возможности</a><a href="#protocols">Все протоколы</a><a href="#xray">Xray</a><a href="#rebecca">Подписки · Rebecca</a><a href="#location">GPS и часовой пояс</a><a href="#proxy">Локальный прокси и LAN</a><a href="#routing">Маршрутизация приложений</a><a href="#traffic">Трафик и приватность</a><a href="#screenshots">Скриншоты</a><a href="#install">Установка и подключение</a><a href="#troubleshooting">Устранение неполадок</a><a href="#faq">FAQ</a></nav>
+    <section class="guide-section" aria-labelledby="features">
+      <p class=eyebrow>01</p><h2 id="features">Возможности</h2>
+      <div class="grid">
+        <article class="card"><h3>Библиотека профилей</h3><p>Импорт ссылок, QR, HTTPS-подписок и совместимых файлов. Долгое нажатие для редактирования или просмотра полного JSON Xray.</p></article>
+        <article class="card"><h3>Движки и DNS-туннели</h3><p>Xray, нативные VPN, AvaSing, Cronet и независимые DNS-туннели. Требования приведены в таблице.</p></article>
+        <article class="card"><h3>Местоположение и время</h3><p>Опциональная подмена GPS через механизм Android mock location и экспериментальная синхронизация часового пояса выхода. Требуется явная настройка, часы системы не меняются.</p></article>
+        <article class="card"><h3>Приложения и прокси</h3><p>Включайте или исключайте приложения из VPN. Опциональный TCP-прокси с аутентификацией в частной Wi-Fi/hotspot-сети, настраивается вручную; не прозрачная раздача VPN.</p></article>
+        <article class="card"><h3>Проверка и статистика</h3><p>HTTP-задержка совместимых профилей, Test all для разных движков, текущий трафик, локальная история за 60 дней, сопоставление серверных данных и ручные отчёты. Низкая задержка не гарантирует скорость.</p></article>
+        <article class="card"><h3>Менеджер AvaMeshSystem</h3><p>Опциональный авторизованный вход в свою панель; по ролям и версии — серверы, состояние mesh, туннели, проброс портов и прокси. Для обычного VPN панель не нужна.</p></article>
+        <article class="card"><h3>Интерфейс и быстрые настройки</h3><p>Светлая/тёмная темы, английский, персидский, турецкий, лури, курдский сорани, русский и упрощённый китайский. Улучшены RTL, редактор, мерцание, доступность и переключатель совместимых сохранённых подключений в быстрых настройках Android.</p></article>
+        <article class="card"><h3>Kill Switch</h3><p>Опционально, выключено по умолчанию. Системные Always-on VPN и Block connections without VPN с подтверждением пользователя. При блокировке исключённые приложения или намеренно отключённый VPN могут остаться без сети; не все устройства сообщают состояние.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="protocols">
+      <p class=eyebrow>AvaRoute 3.0.1</p><h2 id="protocols">Все протоколы</h2>
+      <p class="intro">Это поддерживаемые семейства профилей или специальные режимы, а не гарантия связи. Успешный импорт не доказывает доступность сервера или верность настроек.</p>
+<div class="matrix-wrap" tabindex="0" role="region" aria-labelledby="protocols"><table class="matrix"><thead><tr><th scope=col>Движок / семейство</th><th scope=col>Профили и сочетания</th><th scope=col>Требования и ограничения</th></tr></thead><tbody>
+          <tr><th scope="row" dir="ltr">Xray / V2Ray</th><td dir="ltr" class="protocol-names">VLESS · VMess · Trojan · Shadowsocks (SS) · SOCKS / SOCKS5 · Hysteria 2 (Hy2) · MASQUE · WireGuard (Xray)</td><td>Настройки должны совпадать с сервером. Xray WireGuard и нативный WireGuard — отдельные профили. MASQUE Rebecca/rb-panel использует проверенный HTTP/2, прочий импорт сохраняет ALPN.</td></tr>
+          <tr><th scope="row" dir="ltr">Xray — transport / security</th><td dir="ltr" class="protocol-names">TCP/RAW · WebSocket (WS) · gRPC · XHTTP/SplitHTTP · HTTP Upgrade · HTTP/2 · mKCP · TLS · REALITY</td><td>Транспорт и защита зависят от протокола и сервера; не все сочетания возможны.</td></tr>
+          <tr><th scope="row" dir="ltr">WireGuard / AmneziaWG</th><td dir="ltr" class="protocol-names">WireGuard (native) · AmneziaWG</td><td>Независимые движки; выбирайте профиль соответствующего сервера.</td></tr>
+          <tr><th scope="row" dir="ltr">Hysteria 2</th><td dir="ltr" class="protocol-names">Hysteria 2 (native) · Salamander</td><td>Независимый клиент с проверкой TLS; сохраняются совместимые pin сертификата, Salamander и смена портов.</td></tr>
+          <tr><th scope="row" dir="ltr">AvaSing</th><td dir="ltr" class="protocol-names">AnyTLS · TUIC · ShadowTLS + Shadowsocks carrier · Mieru · TrustTunnel H2/H3 · ShadowQUIC · Sudoku</td><td>ShadowTLS требует носителя. TUIC и ShadowQUIC не получили надёжного подтверждения в проверенной мобильной сети Android. H2/H3 и параметры должны совпадать.</td></tr>
+          <tr><th scope="row" dir="ltr">NaiveProxy</th><td dir="ltr" class="protocol-names">NaiveProxy · Cronet HTTPS · TCP</td><td>Нативный Cronet HTTPS, только TCP, DNS по туннелированному TCP.</td></tr>
+          <tr><th scope="row" dir="ltr">WSTunnel / Stunnel / Stealth</th><td dir="ltr" class="protocol-names">WSTunnel · Stunnel/Stealth · TCP</td><td>Совместимые TLS-проверяемые TCP SOCKS-мосты с полной внутренней конфигурацией; нет произвольного внутреннего туннеля или UDP fallback кроме DNS.</td></tr>
+          <tr><th scope="row" dir="ltr">DNS tunnels</th><td dir="ltr" class="protocol-names">DNSTT · VayDNS · SlipStream · MasterDNS / StormDNS · CottenDNS / CottenMax · Soar · WhiteDNS v1</td><td>Независимые движки, WhiteDNS v1 Base64URL JSON для CottenDNS, MasterDNS и Soar; сохраняются заданные резолвер, шифр, транспорт и параметры движка. DNSTT, VayDNS, SlipStream проверены в лаборатории, но не эквивалентным подключением к живой Rebecca.</td></tr>
+          <tr><th scope="row" dir="ltr">OpenVPN</th><td dir="ltr" class="protocol-names">OpenVPN TCP / UDP · TUN</td><td>Совместимые самодостаточные inline .ovpn; только TUN, не TAP.</td></tr>
+          <tr><th scope="row" dir="ltr">IKEv2 / L2TP</th><td dir="ltr" class="protocol-names">IKEv2/IPsec · L2TP/IPsec</td><td>Системный IKEv2 (EAP-MSCHAPv2, проверка сертификата) требует Android 11+ и поддержки платформы. Отдельный экспериментальный L2TP/IPsec IKEv1/PSK — Android 8+; проверен реальный тестовый шлюз, общая совместимость различается.</td></tr>
+          <tr><th scope="row" dir="ltr">SSTP / SoftEther</th><td dir="ltr" class="protocol-names">SSTP · SoftEther (SSTP)</td><td>SSTP с проверенным TLS. SoftEther через совместимый SSTP, не нативный протокол.</td></tr>
+          <tr><th scope="row" dir="ltr">AnyConnect</th><td dir="ltr" class="protocol-names">Cisco AnyConnect / OpenConnect · CSTP</td><td>Совместимый CSTP по HTTPS; без Cisco SDK, входа через браузерный SSO и клиентские сертификаты.</td></tr>
+          <tr><th scope="row" dir="ltr">SSH</th><td dir="ltr" class="protocol-names">OpenSSH IP TUN · SSH SOCKS + UDPGW</td><td>OpenSSH TUN или отдельный SOCKS+UDPGW для полных одиночных и Rebecca/MMD-профилей; обязательна независимая проверка ключа хоста (Android 8+).</td></tr>
+          <tr><th scope="row" dir="ltr">DNS / Telegram</th><td dir="ltr" class="protocol-names">Just DNS · SmartDNS · MTProto · PPTP</td><td>Just DNS и SmartDNS — только DNS. MTProto только для Telegram, не VPN устройства. PPTP не поддерживается.</td></tr>
+</tbody></table></div><aside class="callout">На физическом ARM64 проверены новый интерфейс и HTTP-трафик AnyTLS через локальный прокси, а также CottenMax, MasterDNS, Soar, примеры нативных VPN и L2TP. Не все шлюзы, сети и ABI проверены вживую.</aside><p class="hint"><a href="https://github.com/soheil819/avaroute/releases/tag/v3.0.1">Заметки 3.0.1 и загрузки</a> · <a href="https://github.com/soheil819/avaroute/blob/main/RELEASE-3.0.1.md">Все протоколы и ограничения</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="xray">
+      <p class=eyebrow>03</p><h2 id="xray">Xray</h2>
+      <p class="intro">Xray — движок подключения, не поставщик подписок. Совместимые протокол, транспорт и TLS/REALITY должны совпадать с сервером. AvaRoute независим от официального проекта Xray.</p>
+<div class="grid">
+        <article class="card"><h3>Импорт</h3><p>Нажмите + и добавьте ссылку, HTTPS-подписку, QR или совместимый outbound JSON Xray. Проверьте выбранный профиль.</p></article>
+        <article class="card"><h3>Расширенные маршруты</h3><p>Для совместимого Xray задайте прямой, прокси или блокируемый маршрут по домену/IP, а также выбор приложений.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="rebecca">
+      <p class=eyebrow>04</p><h2 id="rebecca">Подписки · Rebecca</h2>
+      <p class="intro">Импорт отдельных совместимых профилей и подписок панелей. Rebecca/rb-panel позволяет из одной HTTPS-подписки получить Configurations и VPN Files; разбор raw/Base64/JSON и /info. SSH и L2TP также из полных профилей MMD. После обновления AvaRoute обновите существующую подписку.</p>
+<div class="grid">
+        <article class="card"><h3>Редактор конфигураций</h3><p>Долгое нажатие на отдельный профиль или профиль подписки: имя, сервер, порт или полная совместимая конфигурация. Полный JSON Xray содержит DNS, маршруты, outbounds и loopback inbounds; защищённые параметры VPN, статистики и логирования управляются приложением.</p></article>
+        <article class="card"><h3>Обновление подписки</h3><p>Обычные локальные правки подписки сбрасываются. Выбранные пользователем резолвер и транспорт DNS-туннеля сохраняются; WhiteDNS v1 сохраняет явные параметры движка.</p></article>
+        <article class="card"><h3>Импорт и тестирование</h3><p>Неполные и неподдерживаемые записи отмечаются. Test all ставит совместимые профили разных движков в очередь; после сбоя используется новый выбранный профиль.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="location">
+      <p class=eyebrow>05</p><h2 id="location">GPS и часовой пояс</h2>
+      <p class="intro">GPS spoof и time spoof — независимые опциональные функции. Не гарантируется, что другие приложения примут имитируемую геолокацию или часовой пояс.</p>
+<div class="grid">
+        <article class="card"><h3>GPS spoof / местоположение выхода</h3><p>Опционально синхронизируйте Android mock GPS с VPN-выходом. В настройках разработчика выберите AvaRoute приложением mock location и выдайте разрешения. Без включения местоположение не меняется.</p></article>
+        <article class="card"><h3>Time spoof / часовой пояс выхода (экспериментально)</h3><p>Меняет лишь ID часового пояса и настройку автоматического пояса Android, не часы и дату. Требуется явное локальное сопряжение Wireless debugging по Wi-Fi и проверка обычного порта соединения (не порта сопряжения). Wi-Fi и отладка должны оставаться включёнными. Автоматизация только по мобильной сети не поддерживается. При потере доступа восстановите пояс в Android вручную.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/TIMEZONE-KILL-PROXY-PREVIEW.md">Настройка GPS, пояса, Kill Switch и прокси</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="proxy">
+      <p class=eyebrow>06</p><h2 id="proxy">Локальный прокси и LAN</h2>
+      <p class="intro">Настройки → Трафик приложений → Локальный прокси: SOCKS5 и HTTP/HTTP CONNECT на 127.0.0.1 с настраиваемыми портами. Общий прокси не-Xray требует Android 11+ и подтверждённые VPN, DNS и маршруты приложения; при отсутствии подтверждения связь отклоняется. Правила Xray сохраняются, Just DNS исключён.</p>
+<div class="grid">
+        <article class="card"><h3>Частный LAN/hotspot</h3><p>Опционально и выключено изначально. На подходящем частном интерфейсе показаны адрес, порты и логин/пароль сессии. Настройте второй прибор вручную. Аутентификация в локальной сети не шифруется — только доверенная сеть.</p></article>
+        <article class="card"><h3>Не прозрачная раздача</h3><p>Только TCP-прокси, нет UDP-ретрансляции и автоматического маршрута точки доступа. AvaRoute должен входить в фильтр, DNS и назначения — в маршруты VPN. При отсутствии проверки владельца/маршрута соединение отклоняется. Проверка физической точки доступа с двумя устройствами ещё не завершена.</p></article>
+</div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/LAN-PROXY.md">LAN-прокси: настройка и безопасность</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="routing">
+      <p class=eyebrow>07</p><h2 id="routing">Маршрутизация приложений</h2>
+      <p class="intro">Чтобы только мессенджер использовал VPN, включите режим выбранных приложений и добавьте его, не добавляя банковское. Зависит от движка.</p>
+<div class="grid">
+        <article class="card"><h3>Все приложения</h3><p>Трафик идёт через маршруты VPN.</p></article>
+        <article class="card"><h3>Только выбранные</h3><p>VPN используют только добавленные приложения.</p></article>
+        <article class="card"><h3>Все кроме выбранных</h3><p>Исключённые приложения остаются вне VPN.</p></article>
+</div><aside class="callout">Системный IKEv2 Android не поддерживает пользовательские фильтры приложений; AvaRoute отклоняет такое сочетание. При Block connections without VPN исключённые приложения могут остаться без связи вместо прямого маршрута.</aside>
+    </section>
+    <section class="guide-section" aria-labelledby="traffic">
+      <p class=eyebrow>08</p><h2 id="traffic">Трафик и приватность</h2>
+      <p class="intro">Настройки → Debug: сравнение трафика поддерживаемого движка на телефоне с отчётами сервера. Выберите период за 60 дней, графики совпадающих наблюдений и процент разницы. Это не аудит счетов.</p>
+<div class="grid">
+        <article class="card"><h3>Текущие и исторические отчёты</h3><p>Пропущенные измерения не равны нулю. Сброс базы сравнения не удаляет историю телефона и ручные отчёты.</p></article>
+        <article class="card"><h3>Ручной отчёт</h3><p>Введите расход сервера вручную, если нет сопоставимого счётчика.</p></article>
+        <article class="card"><h3>HWID с приватностью</h3><p>Стабильный псевдоним установки, ограниченный сервером подписки; не IMEI, серийный номер или Android ID.</p></article>
+</div>
+    </section>
+    <section class="guide-section" aria-labelledby="screenshots">
+      <p class=eyebrow>09</p><h2 id="screenshots">Скриншоты</h2>
+      <p class="intro">Схема объясняет работу, реальный скриншот настроек на английском может отличаться по версии. Личных профилей и ссылок подписки нет.</p>
+<div class="gallery"><figure class="frame"><a href="../media/app-screen-en.svg"><img src="../media/app-screen-en.svg" width="760" height="790" alt="Схема: выбор профиля и приложений VPN." loading="lazy" decoding="async"></a><figcaption>Схема: выбор профиля и приложений VPN.</figcaption></figure><figure class="frame"><a href="../media/app-settings-en.jpg"><img src="../media/app-settings-en.jpg" width="270" height="552" alt="Реальный экран настроек на английском." loading="lazy" decoding="async"></a><figcaption>Реальный экран настроек на английском.</figcaption></figure></div>
+    </section>
+    <section class="guide-section" aria-labelledby="install">
+      <p class=eyebrow>10</p><h2 id="install">Установка и подключение</h2>
+      <p class="intro">Минимум Android 7 (API 24); у движков свои требования. Выбирайте APK по ABI ОС, а не рекламе процессора.</p>
+<ol class="steps"><li><h3>Выберите APK</h3><p>Официальный GitHub Releases: ARM (armeabi-v7a), ARM64 (arm64-v8a), x86, x86_64 или Universal; если не уверены — Universal.</p></li><li><h3>Установка / обновление</h3><p>С 1.6.23 обновление поверх приложения. Для 1.6.22 и старее миграция: сохраните URL подписки, профили, учётные данные и настройки до удаления; установите новый APK и импортируйте снова.</p></li><li><h3>Добавьте профиль</h3><p>+ и совместимая доверенная ссылка, подписка или файл; URL, QR и ключи не публикуйте.</p></li><li><h3>Подключение и проверка</h3><p>Выберите профиль и подтвердите VPN в Android. После split tunneling проверьте приложения внутри и вне VPN.</p></li></ol><div class="actions"><a href="https://github.com/soheil819/avaroute/releases/latest" class="cta primary">Скачать официальный APK</a><a href="https://github.com/soheil819/avaroute/releases" class="cta secondary">Все релизы</a></div><p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/docs/ANDROID-COMPATIBILITY.md">Совместимость Android</a> · <a href="https://github.com/soheil819/avaroute/blob/main/macos/README.md">Отдельная версия macOS preview (локальный прокси, не Android VPN)</a></p>
+    </section>
+    <section class="guide-section" aria-labelledby="troubleshooting">
+      <p class=eyebrow>11</p><h2 id="troubleshooting">Устранение неполадок</h2>
+      <dl class="diagnostics"><div><dt>APK не устанавливается</dt><dd>Проверьте ABI ОС, Android и миграцию; попробуйте Universal.</dd></div><div><dt>Профиль не импортируется</dt><dd>Проверьте URL, подписку, протокол и настройки; OpenVPN TUN, не TAP.</dd></div><div><dt>Соединение без трафика</dt><dd>Проверьте интернет без VPN, другой профиль, сервер и маршруты; возможны сетевые ограничения QUIC.</dd></div><div><dt>Исключённое приложение без связи</dt><dd>Проверьте режим маршрутизации, Always-on VPN и Block connections without VPN.</dd></div><div><dt>Пояс не меняется</dt><dd>Включите Wireless debugging по Wi-Fi, проверьте новый порт. Восстановите пояс вручную при потере доступа.</dd></div><div><dt>LAN-прокси недоступен</dt><dd>Проверьте частный интерфейс, пароль, ручной прокси, включение AvaRoute в фильтр и владение VPN на Android 11+; нет прозрачной раздачи.</dd></div></dl>
+    </section>
+    <section class="guide-section" aria-labelledby="faq">
+      <p class=eyebrow>12</p><h2 id="faq">FAQ</h2>
+      <details><summary>Предоставляется подписка VPN?</summary><p>Нет, добавьте собственный совместимый профиль.</p></details>
+<details><summary>Обязательна панель AvaMeshSystem?</summary><p>Нет, Manager опционален.</p></details>
+<details><summary>Just DNS или SmartDNS — VPN?</summary><p>Нет, только DNS. MTProto только для Telegram.</p></details>
+<details><summary>Любой профиль Xray/V2Ray работает?</summary><p>Нет, только поддерживаемые сочетания и настройки сервера.</p></details>
+<details><summary>AvaClient — старое название?</summary><p>Да, прочитайте предупреждение о миграции.</p></details>
+<details><summary>Как сообщить об ошибке?</summary><p>Укажите модель, Android, версию AvaRoute и протокол. Удалите приватные адреса, URL и учётные данные.</p></details>
+<p class="hint"><a href="https://github.com/soheil819/avaroute/blob/main/README.ru.md">Официальное руководство</a> · <a href="https://github.com/soheil819/avaroute/issues">Сообщить о проблеме</a></p>
+    </section>
+  </main>
+  <footer><div class="wrap"><a href="https://github.com/soheil819/avaroute">Исходный код</a> · <a href="https://soheil819.github.io/avameshsystem/">Связанный проект: AvaMeshSystem</a></div></footer>
+</body>
+</html>
