@@ -55,11 +55,14 @@ export const HomeMap=React.memo(function HomeMap({palette:p,country,approximate=
   const tx=x-span*(place ? .66 : .50),ty=y-viewHeight*(place&&referenceMode ? .47 : .50);
   const target=React.useMemo(()=>[tx,ty,span,viewHeight],[tx,ty,span,viewHeight]);
   const cameraRef=React.useRef(target);
+  const measuredRef=React.useRef(false);
   const [camera,setCamera]=React.useState(target);
   const reduce=useReduceMotion();
   React.useEffect(()=>{
+    if(size.width<=0||size.height<=0)return;
     const from=cameraRef.current;
-    if(reduce||from[3]<=0||target[3]<=0){
+    if(!measuredRef.current||reduce||from[3]<=0||target[3]<=0){
+      measuredRef.current=true;
       cameraRef.current=target;setCamera(target);return;
     }
     const start=Date.now();

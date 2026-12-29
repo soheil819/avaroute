@@ -41,7 +41,7 @@ export const TrafficRateChart=React.memo(function TrafficRateChart({language,pal
     {legend(language,p)}
     {!last ? <Text style={[styles.small,fa&&styles.rtlText,{color:p.muted}]}>{latest}</Text> : <>
       <View style={styles.axis}><Text style={[styles.small,{color:p.muted}]}>{formatRate(scale,language)}</Text><Text style={[styles.small,{color:p.muted}]}>{unit}</Text></View>
-      <View accessible accessibilityLabel={title+'؛ '+latest} style={styles.svg}>
+      <View accessible accessibilityLabel={title+(fa?'؛ ':'; ')+latest} style={styles.svg}>
         <Svg width="100%" height="100%" viewBox="0 0 320 108" preserveAspectRatio="none" accessible={false}>
           {[12,53,94].map(y=><Line key={y} x1={10} x2={310} y1={y} y2={y} stroke={p.muted} strokeOpacity={y===94?.6:.29} strokeWidth={1}/>)}
           <Path d={buildRatePath(points,'rx',from,to,scale)} fill="none" stroke={p.accent} strokeWidth={2.25} strokeLinejoin="round" />
@@ -67,9 +67,9 @@ export function TrafficVolumeChart({language,palette:p,buckets}:{buckets:{label:
     {buckets.map(b=><View key={b.label} style={styles.volumeGroup}>
       <View style={[styles.axis,fa&&styles.rtl]}>
         <Text style={[styles.small,{color:p.ink}]}>{b.label}</Text>
-        <Text style={[styles.small,{color:p.muted}]}>↓ {format(b.rx,language)} · ↑ {format(b.tx,language)}</Text>
+        <Text style={[styles.small,{color:p.muted,writingDirection:'ltr'}]}>↓ {format(b.rx,language)} · ↑ {format(b.tx,language)}</Text>
       </View>
-      <View accessible accessibilityLabel={b.label+'؛ '+((adminUi(language,'دریافت','Received')+' '))+format(b.rx,language)+' · '+((adminUi(language,'ارسال','Sent')+' '))+format(b.tx,language)}
+      <View accessible accessibilityLabel={b.label+(fa?'؛ ':'; ')+((adminUi(language,'دریافت','Received')+' '))+format(b.rx,language)+' · '+((adminUi(language,'ارسال','Sent')+' '))+format(b.tx,language)}
         style={[styles.bar,{backgroundColor:p.line}]}>
         <View style={{width:`${b.rx/scale*100}%`,height:'100%',backgroundColor:p.accent}} />
         <View style={{width:`${b.tx/scale*100}%`,height:'100%',backgroundColor:p.ink}} />

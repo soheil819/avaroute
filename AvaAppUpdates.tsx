@@ -3,7 +3,7 @@ import {AppState, NativeModules, Platform, Pressable, StyleSheet, View} from 're
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {isRtlLanguage, ui, type AppLanguage} from './AppLanguage';
 import {Text} from './AvaText';
-import type {LayoutPalette} from './AvaTheme';
+import type {ActiveLayoutPalette, LayoutPalette} from './AvaTheme';
 
 type Release = {version: string; canDownload: boolean; prepared: boolean};
 type NativeUpdater = {
@@ -106,16 +106,17 @@ export function useAvaAppUpdates(visible: boolean) {
 }
 
 type UpdaterState = ReturnType<typeof useAvaAppUpdates>;
-type DisplayProps = {updater: UpdaterState; palette: LayoutPalette; language: AppLanguage};
+type DisplayProps = {updater: UpdaterState; palette: LayoutPalette | ActiveLayoutPalette; language: AppLanguage};
 
-function Action({name, onPress, disabled, palette}: {
-  name:string; onPress:()=>void; disabled?:boolean; palette:LayoutPalette;
+function Action({name, onPress, disabled, palette, primary=false}: {
+  name:string; onPress:()=>void; disabled?:boolean; palette:LayoutPalette | ActiveLayoutPalette; primary?:boolean;
 }) {
+  const actionInk = 'actionInk' in palette ? palette.actionInk : '#ffffff';
   return <Pressable accessibilityRole="button" disabled={disabled}
-    onPress={onPress} style={({pressed})=>[styles.action,{borderColor:palette.line,
-      backgroundColor:pressed?palette.raised:palette.panelAlt,
-      borderRadius:palette.controlRadius,opacity:disabled ? 0.5 : 1}]}>
-    <Text textBreakStrategy="simple" numberOfLines={1} style={{color:palette.ink,fontWeight:'600',fontSize:13,textAlign:'center'}}>{name}</Text>
+    onPress={onPress} style={({pressed})=>[styles.action,{borderColor:primary?palette.accent:palette.line,
+      backgroundColor:primary?palette.accent:pressed?palette.raised:palette.panelAlt,
+      borderRadius:palette.controlRadius,opacity:disabled ? 0.5 : pressed ? 0.84 : 1}]}>
+    <Text textBreakStrategy="simple" numberOfLines={1} style={{color:primary?actionInk:palette.ink,fontWeight:'600',fontSize:13,textAlign:'center'}}>{name}</Text>
   </Pressable>;
 }
 
@@ -123,13 +124,13 @@ export function AvaAppUpdateBanner({updater,language,palette,onView}: DisplayPro
   if (!updater.banner || !updater.release) return null;
   const rtl = isRtlLanguage(language);
   const label = ui(language, 'نسخهٔ جدید آواروت موجود است', 'A new AvaRoute version is available');
-  return <View style={[styles.banner,{backgroundColor:palette.panel,borderColor:palette.line,borderRadius:palette.surfaceRadius}]}>
+  return <View style={styles.bannerWrap}><View style={[styles.banner,{backgroundColor:palette.panel,borderColor:palette.line,borderRadius:palette.surfaceRadius}]}>
     <Text accessibilityLiveRegion="polite" style={[styles.text,{color:palette.ink},rtl&&styles.rtl]}>{label}</Text>
     <View style={[styles.row,rtl&&styles.rowRtl]}>
-      <Action name={ui(language,'دیدن به‌روزرسانی','View update')} palette={palette} onPress={onView} />
+      <Action primary name={ui(language,'دیدن به‌روزرسانی','View update')} palette={palette} onPress={onView} />
       <Action name={ui(language,'بعداً','Not now')} palette={palette} onPress={updater.dismiss} />
     </View>
-  </View>;
+  </View></View>;
 }
 
 export function AvaAppUpdateSettings({updater,language,palette}: DisplayProps) {
@@ -158,25 +159,27 @@ export function AvaAppUpdateSettings({updater,language,palette}: DisplayProps) {
   };
   return <View style={[styles.panel,{backgroundColor:palette.panel,borderColor:palette.line,borderRadius:palette.surfaceRadius}]}>
     <Text accessibilityRole="header" style={[styles.text,{color:palette.ink},rtl&&styles.rtl]}>{tr('به‌روزرسانی برنامه','App updates')}</Text>
-    {v ? <Text style={[{color:palette.ink},rtl&&styles.rtl]}>{tr('نسخهٔ جدید','New version')}: {v}</Text> : null}
+    {v ? <Text style={[styles.note,{color:palette.ink},rtl&&styles.rtl]}>{tr('نسخهٔ جدید','New version')}: {v}</Text> : null}
     {v && !updater.release?.canDownload ?
-      <Text style={[{color:palette.muted},rtl&&styles.rtl]}>{tr('APK قابل‌بررسی برای این دستگاه پیدا نشد. صفحهٔ ریلیز را ببین.', 'No verifiable APK for this device. See the release page.')}</Text> : null}
-    {note[updater.status] ? <Text accessibilityLiveRegion="polite" style={[{color:updater.status==='error'?palette.danger:palette.muted},rtl&&styles.rtl]}>{note[updater.status]}</Text> : null}
+      <Text style={[styles.note,{color:palette.muted},rtl&&styles.rtl]}>{tr('APK قابل‌بررسی برای این دستگاه پیدا نشد. صفحهٔ ریلیز را ببین.', 'No verifiable APK for this device. See the release page.')}</Text> : null}
+    {note[updater.status] ? <Text accessibilityLiveRegion="polite" style={[styles.note,{color:updater.status==='error'?palette.danger:palette.muted},rtl&&styles.rtl]}>{note[updater.status]}</Text> : null}
     <View style={[styles.row,rtl&&styles.rowRtl]}>
       {updater.release?.prepared ?
-        <Action name={tr('نصب به‌روزرسانی','Install update')} palette={palette} disabled={updater.busy} onPress={()=>void updater.install()} /> :
+        <Action primary name={tr('نصب به‌روزرسانی','Install update')} palette={palette} disabled={updater.busy} onPress={()=>void updater.install()} /> :
         updater.release?.canDownload ?
-        <Action name={tr('دانلود به‌روزرسانی','Download update')} palette={palette} disabled={updater.busy} onPress={()=>void updater.download()} /> : null}
-      <Action name={tr('بررسی نسخهٔ جدید','Check for updates')} palette={palette} disabled={updater.busy} onPress={()=>void updater.check(true)} />
+        <Action primary name={tr('دانلود به‌روزرسانی','Download update')} palette={palette} disabled={updater.busy} onPress={()=>void updater.download()} /> : null}
+      <Action primary={!updater.release?.prepared && !updater.release?.canDownload} name={tr('بررسی نسخهٔ جدید','Check for updates')} palette={palette} disabled={updater.busy} onPress={()=>void updater.check(true)} />
       <Action name={tr('صفحهٔ GitHub','GitHub releases')} palette={palette} disabled={updater.busy} onPress={()=>void updater.openRelease()} />
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  banner:{marginHorizontal:16,marginBottom:8,padding:12,borderWidth:1,gap:8},
+  bannerWrap:{width:'100%',maxWidth:540,alignSelf:'center',paddingHorizontal:16,paddingTop:8},
+  banner:{marginBottom:8,padding:12,borderWidth:1,gap:8},
   panel:{padding:16,borderWidth:1,gap:12},
   text:{fontSize:15,lineHeight:22,fontWeight:'600'},
+  note:{fontSize:13.5,lineHeight:21},
   rtl:{textAlign:'right',writingDirection:'rtl'},
   row:{direction:'ltr',flexDirection:'row',flexWrap:'wrap',gap:8},
   rowRtl:{flexDirection:'row-reverse'},

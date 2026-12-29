@@ -22,6 +22,7 @@ type Props = ThemeSettingsProps & {
   onClose: () => void;
   language?: AppLanguage;
   initialSection?: 'connection' | 'apps' | 'appearance' | 'language' | 'debug';
+  onSectionChange?: (section: 'connection' | 'apps' | 'appearance' | 'language' | 'debug') => void;
   onSelectLanguage?: (language: AppLanguage) => void;
   children?: React.ReactNode;
   appearanceExtras?: React.ReactNode;
@@ -35,7 +36,7 @@ const layouts = [
   { id: 'glass', fa: 'شیشه‌ای', en: 'Glass', subFa: 'تیره و نیمه‌شفاف', subEn: 'Frosted glass' },
 ] as const;
 
-export default function SharedSettings({ visible, onClose, layoutTheme, colorScheme = defaultColorScheme, onSelectTheme, language = 'fa', onSelectLanguage, children, initialSection, appearanceExtras, appTraffic, debugPanel }: Props) {
+export default function SharedSettings({ visible, onClose, layoutTheme, colorScheme = defaultColorScheme, onSelectTheme, language = 'fa', onSelectLanguage, children, initialSection, onSectionChange, appearanceExtras, appTraffic, debugPanel }: Props) {
   const rtl = isRtlLanguage(language);
   const reduce = useReduceMotion();
   const { width, fontScale } = useWindowDimensions();
@@ -50,7 +51,16 @@ export default function SharedSettings({ visible, onClose, layoutTheme, colorSch
     ...(debugPanel ? ['debug' as const] : []),
   ];
   const scroll = React.useRef<ScrollView>(null);
-  React.useEffect(() => { if (visible && initialSection) { setSection(initialSection); scroll.current?.scrollTo({y:0,animated:false}); } }, [visible, initialSection]);
+  React.useEffect(() => {
+    if (visible && initialSection) {
+      setSection(initialSection);
+      onSectionChange?.(initialSection);
+      scroll.current?.scrollTo({y:0,animated:false});
+    }
+  }, [visible, initialSection]);
+  React.useEffect(() => {
+    if (visible) onSectionChange?.(section);
+  }, [visible, section]);
   const theme = getLayoutTokens(layoutTheme, colorScheme);
   const isDefaultColor = colorScheme === defaultColorScheme;
   // Settings uses opaque surface fallbacks so theme and connection controls stay legible.
@@ -78,7 +88,7 @@ export default function SharedSettings({ visible, onClose, layoutTheme, colorSch
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         {sections.length > 1 && <View accessibilityRole="tablist" style={[styles.sections,rtl && styles.rowRtl,{backgroundColor:theme.nav,borderColor:theme.line}]}>
           {sections.map(key => <Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:section===key}}
-            onPress={() => {Keyboard.dismiss();setSection(key);scroll.current?.scrollTo({y:0,animated:false});}}
+            onPress={() => {Keyboard.dismiss();setSection(key);onSectionChange?.(key);scroll.current?.scrollTo({y:0,animated:false});}}
             style={({pressed}) => [...choiceStyle(section===key, pressed), styles.tabChoice, twoByTwoTabs && styles.tabChoiceGrid]}>
             <ControlLabel numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}
               style={{color:section===key?theme.accent:theme.ink,fontWeight:section===key?'600':'500',fontSize:13.5}}>
@@ -165,10 +175,10 @@ export default function SharedSettings({ visible, onClose, layoutTheme, colorSch
                 </Pressable>;
               })}
             </View>
-            <Pressable accessibilityRole="button" accessibilityState={{disabled:isDefaultColor}} disabled={isDefaultColor}
+            <Pressable accessibilityRole="button" accessibilityState={{selected:false,disabled:isDefaultColor}} disabled={isDefaultColor}
               onPress={() => onSelectTheme(layoutTheme, defaultColorScheme)}
               style={({pressed}) => [...choiceStyle(false, pressed), isDefaultColor && styles.disabled]}>
-              <Text style={{color: isDefaultColor ? theme.muted : theme.accent, fontWeight: '600'}}>{tr('بازگشت به رنگ پایه', 'Reset color')}</Text>
+              <ControlLabel style={{color: isDefaultColor ? theme.muted : theme.accent, fontWeight: '600'}}>{tr('بازگشت به رنگ پایه', 'Reset color')}</ControlLabel>
             </Pressable>
             {appearanceExtras}
           </View>

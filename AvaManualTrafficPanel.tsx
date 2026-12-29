@@ -34,10 +34,11 @@ export default function AvaManualTrafficPanel({from,to,phone,language,layoutThem
   const plot:PlotRow[]=dailyCompared.flatMap(({e,c})=>c?[{day:e.from,phone:c.phone,server:c.server,intervals:1,gaps:c.gaps}]:[]);
   const bytes=manualBytes(input,unit);
   const fmt=(n:number)=>n.toLocaleString(formatLocale(language))+' B ('+(n/1e9).toFixed(3)+' GB)';
-  const textStyle={color:p.ink,textAlign:rtl?'right' as const:'left' as const};
+  const rowDir=rtl?'row-reverse' as const:'row' as const;
+  const textStyle={color:p.ink,textAlign:rtl?'right' as const:'left' as const,writingDirection:rtl?'rtl' as const:'ltr' as const};
   const note={...textStyle,color:p.muted,fontSize:12,lineHeight:20};
   const button=(label:string,action:()=>void,disabled=false,active=false)=><Pressable accessibilityRole="button" accessibilityState={{disabled,selected:active}} disabled={disabled} onPress={action}
-    style={[styles.button,{backgroundColor:active?p.accent:p.panelAlt,borderColor:p.line,borderRadius:p.controlRadius,opacity:disabled?.45:1}]}><Text style={{color:active?p.page:p.ink,textAlign:'center'}}>{label}</Text></Pressable>;
+    style={({pressed})=>[styles.button,{backgroundColor:active?p.accent:pressed&&!disabled?p.raised:p.panelAlt,borderColor:active?p.accent:p.line,borderRadius:p.controlRadius,opacity:disabled?.45:1}]}><Text style={{color:active?p.actionInk:p.ink,fontWeight:'600',textAlign:'center'}}>{label}</Text></Pressable>;
   const read=async()=>{
     if(!bridge?.manualReport)return;
     const rows=await bridge.manualReport(from,to);
@@ -74,26 +75,26 @@ export default function AvaManualTrafficPanel({from,to,phone,language,layoutThem
     <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('مصرف دستی سرور','Manual server usage')}</Text>
     <Text style={note}>{t('اگر پنل آمار خودکار نمی‌دهد، مصرف ارسال و دریافت همان روز یا کل بازه را وارد کن؛ نه حجم باقیمانده یا شمارندهٔ تجمعی حساب. مقادیر دستی جایگزین گزارش خودکار نمی‌شوند.','If the panel does not report usage, enter combined upload and download for the exact day or range, not the remaining quota or lifetime account counter. Manual values do not replace automatic reports.')}</Text>
     {!ready?<Text style={note}>{t('ثبت دستی در این بیلد در دسترس نیست.','Manual entry is unavailable in this build.')}</Text>:<>
-    <View style={styles.row}>
+    <View style={[styles.row,{flexDirection:rowDir}]}>
       {button(t('ثبت روزانه','Per day'),()=>setMode('day'),busy,mode==='day')}
       {from!==to&&button(t('کل بازه','Entire range'),()=>setMode('range'),busy,mode==='range')}
     </View>
-    {mode==='day'?button(t('روز','Day')+': '+chosen,()=>void pick(),busy):<Text style={textStyle}>{from+' → '+to}</Text>}
-    <View style={[styles.row,{alignItems:'center'}]}>
+    {mode==='day'?button(t('روز','Day')+': '+chosen,()=>void pick(),busy):<Text style={[textStyle,{writingDirection:'ltr'}]}>{from+' → '+to}</Text>}
+    <View style={[styles.row,{flexDirection:rowDir,alignItems:'center'}]}>
       <TextInput accessibilityLabel={t('مصرف سرور','Server usage')} value={input} onChangeText={v=>{setInput(v);setSaved(false);}} keyboardType="decimal-pad" editable={!busy} maxLength={28}
-        placeholder={t('مثلاً ۱۲.۵','e.g. 12.5')} placeholderTextColor={p.muted} style={[styles.input,{color:p.ink,backgroundColor:p.panelAlt,borderColor:p.line,borderRadius:p.controlRadius}]}/>
+        placeholder={t('مثلاً ۱۲.۵','e.g. 12.5')} placeholderTextColor={p.muted} style={[styles.input,{color:p.ink,backgroundColor:p.panelAlt,borderColor:p.line,borderRadius:p.controlRadius,writingDirection:'ltr',textAlign:'left'}]}/>
       {(['B','MB','GB'] as ManualUnit[]).map(u=><View key={u}>{button(u,()=>{setUnit(u);setSaved(false);},busy,u===unit)}</View>)}
     </View>
     <Text style={note}>{bytes===null?t('مقدار عددی غیرمنفی وارد کن؛ هر MB برابر ۱٬۰۰۰٬۰۰۰ بایت است.','Enter a nonnegative value; 1 MB = 1,000,000 bytes.'):fmt(bytes)}</Text>
-    <View style={[styles.row,{alignItems:'center'}]}>
-      <Switch accessibilityLabel={t('تأیید یکسان بودن بازه و حساب','Confirm matching period and account')} disabled={busy} value={sameScope} onValueChange={v=>{setScope(v);setSaved(false);}}/>
+    <View style={[styles.row,{flexDirection:rowDir,alignItems:'center'}]}>
+      <Switch accessibilityLabel={t('تأیید یکسان بودن بازه و حساب','Confirm matching period and account')} disabled={busy} value={sameScope} onValueChange={v=>{setScope(v);setSaved(false);}} trackColor={{false:p.line,true:p.accentSoft}} thumbColor={sameScope?p.accent:p.muted}/>
       <Text style={[note,{flex:1}]}>{t('تأیید می‌کنم عدد فقط مصرف همان حساب و همان بازهٔ محلی گوشی است و مجموع مصرف ثبت‌شدهٔ گوشی در این بازه مربوط به همان حساب است.','I confirm this is usage for the same account and local date period, and all recorded phone traffic in that period belongs to that account.')}</Text>
     </View>
-    <View style={styles.row}>
+    <View style={[styles.row,{flexDirection:rowDir}]}>
       {button(t('ذخیرهٔ مقدار دستی','Save manual value'),()=>{if(bytes!==null)void run(()=>bridge!.saveManual!(start,end,bytes,sameScope));},busy||bytes===null)}
       {!!selected&&button(t('حذف مقدار','Delete value'),remove,busy)}
     </View>
-    {!!error&&<Text accessibilityLiveRegion="polite" style={note}>{error}</Text>}{saved&&<Text accessibilityLiveRegion="polite" style={note}>{t('ذخیره شد.','Saved.')}</Text>}
+    {!!error&&<Text accessibilityLiveRegion="polite" style={[note,{color:p.danger}]}>{error}</Text>}{saved&&<Text accessibilityLiveRegion="polite" style={[note,{color:p.success,fontWeight:'600'}]}>{t('ذخیره شد.','Saved.')}</Text>}
     {rangeEntry&&<View style={[styles.daily,{borderColor:p.line}]}>
       <Text style={[textStyle,{fontWeight:'600'}]}>{t('کل بازه (دستی)','Entire range (manual)')}: {fmt(rangeEntry.server)}</Text>
       {compare?<><Text style={note}>{t('مصرف ثبت‌شدهٔ گوشی','Recorded phone usage')}: {fmt(compare.phone)}</Text>
@@ -116,4 +117,4 @@ export default function AvaManualTrafficPanel({from,to,phone,language,layoutThem
     </>}
   </View>;
 }
-const styles=StyleSheet.create({card:{borderWidth:1,padding:12,gap:10},heading:{fontSize:16,fontWeight:'600'},row:{flexDirection:'row',flexWrap:'wrap',gap:8},button:{flexGrow:1,minHeight:42,borderWidth:1,padding:8,justifyContent:'center'},input:{flexGrow:1,minWidth:100,minHeight:44,borderWidth:1,paddingHorizontal:10},daily:{borderTopWidth:1,paddingTop:8,gap:4}});
+const styles=StyleSheet.create({card:{borderWidth:1,padding:12,gap:10},heading:{fontSize:16,fontWeight:'600'},row:{direction:'ltr',flexDirection:'row',flexWrap:'wrap',gap:8},button:{flexGrow:1,minHeight:44,borderWidth:1,padding:8,justifyContent:'center'},input:{flexGrow:1,minWidth:100,minHeight:44,borderWidth:1,paddingHorizontal:10},daily:{borderTopWidth:1,paddingTop:8,gap:4}});

@@ -39,6 +39,7 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
   const [hasSavedSlot,setHasSavedSlot] = useState(false);
   const [storageBusy,setStorageBusy] = useState(id==='openvpn' && !initialOpenVpn && Boolean(openVpnStorage?.loadSavedProfile));
   const [storageMessage,setStorageMessage] = useState('');
+  const [focusedKey,setFocusedKey] = useState<keyof ExtraInputs|null>(null);
   const importing = useRef(false);
   const storageLocked = useRef(storageBusy);
   const live = useRef(true);
@@ -160,7 +161,7 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
     try { await onConnect(matchingSecret ? [...args,'use-openvpn-saved'] : args); }
     finally { if (live.current) setValues(v=>({...v,password:'',psk:'',privateKey:'',config:id==='openvpn' ? args[0] : '',username:id==='openvpn'?args[1]:v.username})); }
   };
-  const note = {color:palette.muted,lineHeight:22,textAlign:rtl?'right' as const:'left' as const};
+  const note = {color:palette.muted,lineHeight:22,textAlign:rtl?'right' as const:'left' as const,writingDirection:rtl?'rtl' as const:'ltr' as const};
   const field = (key:keyof ExtraInputs,label:string,opts:{secret?:boolean;multiple?:boolean;max?:number;number?:boolean}={}) => <View style={styles.group}>
     <Text style={note}>{label}</Text>
     <TextInput value={values[key]} onChangeText={value=>{
@@ -170,9 +171,10 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
     }}
       accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} importantForAutofill="no"
       textContentType="none" secureTextEntry={!!opts.secret} editable={!locked} spellCheck={false}
+      onFocus={()=>setFocusedKey(key)} onBlur={()=>setFocusedKey(c=>c===key?null:c)}
       keyboardType={opts.number?'number-pad':'default'} multiline={!!opts.multiple} maxLength={opts.max??1024}
-      style={[styles.field,{color:palette.ink,backgroundColor:palette.field,borderColor:palette.line,
-        borderRadius:palette.controlRadius},opts.multiple&&styles.multiline,(['host','config','sshPort','hostKey','localCidr','localIpv6Cidr','dns','remoteTun','privateKey'] as Array<keyof ExtraInputs>).includes(key)&&styles.technicalInput,id==='openvpn'&&key==='config'&&styles.technicalConfig]}/>
+      style={[styles.field,{color:palette.ink,backgroundColor:palette.field,borderColor:focusedKey===key?palette.accent:palette.line,
+        borderWidth:focusedKey===key?1.5:1,borderRadius:palette.controlRadius},opts.multiple&&styles.multiline,(['host','config','sshPort','hostKey','localCidr','localIpv6Cidr','dns','remoteTun','privateKey'] as Array<keyof ExtraInputs>).includes(key)&&styles.technicalInput,id==='openvpn'&&key==='config'&&styles.technicalConfig]}/>
   </View>;
   const button = (label:string,action:()=>void,primary=false,danger=false) => <Pressable accessibilityRole="button"
     accessibilityState={{disabled:locked}} disabled={locked} onPress={action}
@@ -226,7 +228,9 @@ export default function ExtraVpnPanel({id,palette,busy,onConnect,onSavedChanged,
       {hasSavedSlot && button(t("حذف پروفایل ذخیره‌شدهٔ OpenVPN"),()=>void forget(),false,true)}
       {!!storageMessage && <Text accessibilityLiveRegion="polite" style={note}>{storageMessage}</Text>}
     </>}
-    {!!error && <Text accessibilityLiveRegion="polite" style={[note,{color:palette.danger}]}>{error}</Text>}
+    {!!error && <View style={[styles.errorBanner,{backgroundColor:palette.dangerSoft,borderColor:palette.danger,borderRadius:palette.controlRadius}]}>
+      <Text accessibilityLiveRegion="polite" style={[note,{color:palette.danger}]}>{error}</Text>
+    </View>}
     {button(busy?t("در حال شروع…"):t("اتصال"),()=>void submit(),true)}
   </View>;
 }
@@ -238,5 +242,6 @@ const styles = StyleSheet.create({
   remember:{direction:'ltr',minHeight:48,gap:12,alignItems:'center',paddingHorizontal:12,paddingVertical:8,borderWidth:1},
   checkbox:{width:20,height:20,borderRadius:6,borderWidth:1.5,alignItems:'center',justifyContent:'center',flexShrink:0},
   action:{minHeight:48,borderWidth:1,padding:12,alignItems:'center',justifyContent:'center'},
+  errorBanner:{borderWidth:1,paddingHorizontal:12,paddingVertical:10},
   pressed:{opacity:.78},
 });

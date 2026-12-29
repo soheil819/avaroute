@@ -188,7 +188,7 @@ function ProtocolCard({item, palette, rtl, selection, selectedLabel, unavailable
       styles.card,
       square && styles.squareCard,
       {backgroundColor:base,borderColor:line,borderRadius:palette.surfaceRadius,borderWidth:selected||focused?1.5:1},
-      focused && {borderWidth:2,padding:10},
+      focused && {borderWidth:2},
       pressed && !disabled && {backgroundColor:palette.raised || cardAlt.backgroundColor,opacity:0.86},
       disabled && !selected && styles.disabled,
     ]}
@@ -196,7 +196,7 @@ function ProtocolCard({item, palette, rtl, selection, selectedLabel, unavailable
     {!!topHighlight && <View pointerEvents="none" style={[styles.glassHighlight,{backgroundColor:topHighlight}]} />}
     {selected && item.available !== false && <SelectedBadge accent={palette.accent} actionInk={palette.actionInk} rtl={rtl} />}
     <Icon id={item.id} color={iconColor} size={square ? 34 : 38} />
-    <Text accessible={false} style={[styles.title,square&&styles.squareTitle,{color:palette.ink},item.id==='ikev2'&&{fontFamily:'sans-serif'}]} numberOfLines={2}>{item.title}</Text>
+    <Text accessible={false} style={[styles.title,square&&styles.squareTitle,{color:palette.ink},((/^[\x20-\x7E]+$/.test(item.title)&&/\d/.test(item.title))||item.id==='ikev2')&&{fontFamily:'sans-serif'}]} numberOfLines={2}>{item.title}</Text>
     <View pointerEvents="none" style={[styles.subtitleRow,{flexDirection:rtl ? 'row-reverse' : 'row'}]}>
       <Text accessible={false} numberOfLines={item.available===false?2:square?1:2} style={[styles.subtitle,{color:selected && item.available !== false ? palette.accent : palette.muted,fontWeight:selected && item.available !== false ? '600' : '400',writingDirection:rtl ? 'rtl' : 'ltr'}]}>{subtitle}</Text>
     </View>
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   card:{flex:1,minWidth:0,minHeight:128,paddingHorizontal:12,paddingVertical:14,borderWidth:1,
     overflow:'hidden',alignItems:'center',justifyContent:'center',gap:6},
   glassHighlight:{position:'absolute',top:0,left:0,right:0,height:1},
-  squareCard:{aspectRatio:1,minHeight:148,paddingHorizontal:10,paddingVertical:12,gap:4},
+  squareCard:{minHeight:152,paddingHorizontal:10,paddingVertical:12,gap:4},
   checkBadge:{position:'absolute',top:10,width:20,height:20,borderRadius:10,alignItems:'center',justifyContent:'center'},
   badgeRight:{right:10},
   badgeLeft:{left:10},

@@ -92,10 +92,14 @@ export default function AndroidVpnSetup({theme, colorScheme, compact = false, la
     </>}
     {(!settings?.batteryExempt || settings.backgroundRestricted) && <>
       <Text style={[styles.note,textDirection, {color: palette.muted}]}>{t("در اطلاعات برنامه ← باتری، «اجرای پس‌زمینه» (Run in background / Allow background usage) را روشن کن و حالت باتری را روی «بدون محدودیت» (Unrestricted) بگذار.")}</Text>
-      {settings?.backgroundRestricted && <Text accessibilityLiveRegion="polite" style={[styles.note,textDirection, {color: palette.danger}]}>{t("اندروید الان اجرای برنامه در پس‌زمینه را محدود کرده.")}</Text>}
+      {settings?.backgroundRestricted && <View style={[styles.errorBanner,{backgroundColor:palette.dangerSoft,borderColor:palette.danger,borderRadius:palette.controlRadius}]}>
+        <Text accessibilityLiveRegion="polite" style={[styles.note,textDirection, {color: palette.danger}]}>{t("اندروید الان اجرای برنامه در پس‌زمینه را محدود کرده.")}</Text>
+      </View>}
       {button(t("تنظیم باتری و اجرای پس‌زمینه"), () => void open('battery'))}
     </>}
-    {!!message && <Text accessibilityLiveRegion="polite" style={[styles.note,textDirection, {color: palette.danger}]}>{message}</Text>}
+    {!!message && <View style={[styles.errorBanner,{backgroundColor:palette.dangerSoft,borderColor:palette.danger,borderRadius:palette.controlRadius}]}>
+      <Text accessibilityLiveRegion="polite" style={[styles.note,textDirection, {color: palette.danger}]}>{message}</Text>
+    </View>}
   </View>;
 }
 
@@ -106,6 +110,7 @@ const styles = StyleSheet.create({
   title: {fontSize: 15, lineHeight: 22, fontWeight: '600', textAlign: 'right'},
   note: {fontSize: 13, lineHeight: 21, textAlign: 'right'},
   button: {minHeight: 44, padding: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center'},
+  errorBanner: {paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1},
   pressed: {opacity: 0.78},
   faded: {opacity: 0.6},
 });

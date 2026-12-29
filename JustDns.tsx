@@ -37,6 +37,7 @@ export default function JustDns({language,palette:p,status,blocked,busy,toggle,h
   const align=rtl?'right':'left';
   const dir=rtl?'rtl':'ltr';
   const [message,setMessage]=useState<keyof typeof copy|null>(null);
+  const [focused,setFocused]=useState(false);
   const on=status.phase==='connected';
   const waiting=busy || status.phase==='connecting'||status.phase==='stopping';
   const disabled=waiting||(!on&&(blocked||!status.supported||!host.trim()));
@@ -62,9 +63,10 @@ export default function JustDns({language,palette:p,status,blocked,busy,toggle,h
     <Text style={[styles.label,{textAlign:align,writingDirection:dir,color:p.muted}]}>{t('input')}</Text>
     <TextInput value={on?(status.resolver??host):host} editable={!on&&!waiting} maxLength={259}
       onChangeText={value=>{setHost(value);setMessage(null);}}
+      onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
       returnKeyType="go" onSubmitEditing={()=>{if(!disabled)void submit();}}
       accessibilityLabel={t('input')} placeholder="1.1.1.1" placeholderTextColor={p.muted} autoCapitalize="none" autoCorrect={false} keyboardType="url"
-      style={[styles.input,{borderRadius:p.controlRadius,borderColor:p.line,backgroundColor:p.field,color:p.ink}]}/>
+      style={[styles.input,{borderRadius:p.controlRadius,borderColor:focused&&!on&&!waiting?p.accent:p.line,borderWidth:focused&&!on&&!waiting?1.5:1,backgroundColor:p.field,color:p.ink}]}/>
     <Pressable onPress={()=>void submit()} accessibilityRole="button" accessibilityLabel={t(waiting?'working':on?'stop':'start')} disabled={disabled}
       accessibilityState={{disabled,busy:waiting}}
       style={({pressed})=>[styles.button,{borderRadius:p.controlRadius,backgroundColor:on?p.panelAlt:p.accent,borderWidth:on?1:0,borderColor:p.line},pressed&&!disabled&&styles.pressed,disabled&&styles.faded]}>

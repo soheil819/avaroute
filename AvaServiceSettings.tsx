@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Keyboard,Pressable,StyleSheet,View} from 'react-native';
+import {Keyboard,Pressable,StyleSheet,View,type TextStyle} from 'react-native';
 import Svg,{Path} from 'react-native-svg';
 import {nativeQr} from './XrayQrPreview';
 import {isAvaIssuedLink as isLink,isAvaMmdLink,queryAvaAccount,type AvaAccount as Account,type AvaImportResult} from './AvaServiceAccount';
@@ -17,13 +17,14 @@ const translated:Record<string,[string,string]> = {
 export default function AvaServiceSettings({visible,language,layoutTheme,colorScheme,saved,loadSaved,importLink}:Props) {
   const [expanded,setExpanded]=useState(false),[link,setLink]=useState(''),[id,setId]=useState<string>(),[account,setAccount]=useState<Account|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[picker,setPicker]=useState(false);
+  const [focused,setFocused]=useState(false);
   const epoch=useRef(0);
   const palette=getLayoutTokens(layoutTheme,colorScheme);
   const rtl=isRtlLanguage(language),isFa=language==='fa';
   const t=(fa:string,en:string)=>isFa?fa:en;
   const state=(key:string)=>translated[key]?.[isFa?0:1]||t('نامشخص','Unknown');
-  const alignment={textAlign:rtl?'right' as const:'left' as const};
-  const text=[alignment,{color:palette.ink}];
+  const alignment={textAlign:rtl?'right' as const:'left' as const,writingDirection:rtl?'rtl' as const:'ltr' as const};
+  const text: TextStyle[]=[alignment,{color:palette.ink,fontSize:13.5,lineHeight:21,fontVariant:['tabular-nums']}];
   const control={backgroundColor:palette.panelAlt,borderColor:palette.line,borderRadius:palette.controlRadius};
   useEffect(()=>{
     if(!visible){epoch.current++;setExpanded(false);setLink('');setId(undefined);setAccount(null);setBusy(false);setError('');setPicker(false);}
@@ -114,18 +115,21 @@ export default function AvaServiceSettings({visible,language,layoutTheme,colorSc
     {expanded&&<>
       <Text style={[alignment,{color:palette.muted,fontSize:13,lineHeight:20,writingDirection:rtl?'rtl':'ltr'}]}>{t('لینک اختصاصی صادرشده از AvaMeshSystem را وارد کن.','Enter your link issued by AvaMeshSystem.')}</Text>
       <TextInput value={link} editable={!busy} onChangeText={value=>{epoch.current++;setBusy(false);setLink(value);setId(undefined);setAccount(null);setError('');}}
+        onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
         accessibilityLabel={t('لینک اختصاصی ساب','Private subscription link')} placeholder="https://…/ava/sub/…"
         placeholderTextColor={palette.muted} autoCapitalize="none" autoCorrect={false} autoComplete="off"
-        keyboardType="url" maxLength={8192} onSubmitEditing={()=>{if(!busy&&link.trim())void get();}} style={[styles.input,control,{backgroundColor:palette.field,color:palette.ink,writingDirection:'ltr',textAlign:'left',fontFamily:'sans-serif'}]}/>
+        keyboardType="url" maxLength={8192} onSubmitEditing={()=>{if(!busy&&link.trim())void get();}} style={[styles.input,control,{borderColor:focused?palette.accent:palette.line,borderWidth:focused?1.5:1,backgroundColor:palette.field,color:palette.ink,writingDirection:'ltr',textAlign:'left',fontFamily:'sans-serif'}]}/>
       {nativeQr&&action(t('اسکن QR با دوربین','Scan QR with camera'),()=>void scan(false),busy)}
       {nativeQr?.scanImage&&action(t('خواندن QR از تصویر','Scan QR from image'),()=>void scan(true),busy)}
       {!!saved.length&&action(t('انتخاب از ساب‌های ذخیره‌شده','Choose a saved subscription'),()=>setPicker(!picker),busy)}
-      {picker&&saved.map(item=><React.Fragment key={item.id}>{action(item.label,()=>void choose(item.id),busy)}</React.Fragment>)}
-      {action(busy?t('در حال بررسی…','Checking…'):isAvaMmdLink(link.trim())?t('دریافت کانفیگ‌ها','Import configurations'):t('نمایش وضعیت سرویس','Check service status'),()=>void get(),busy||!link.trim(),true)}
+      {picker&&!!saved.length&&<View style={[styles.pickerList,{borderColor:palette.line,backgroundColor:palette.panelAlt,borderRadius:palette.controlRadius}]}>
+        {saved.map(item=><React.Fragment key={item.id}>{action(item.label,()=>void choose(item.id),busy)}</React.Fragment>)}
+      </View>}
+      {action(busy?t('در حال بررسی…','Checking…'):isAvaMmdLink(link.trim())?t('دریافت کانفیگ‌ها','Import configurations'):t('نمایش وضعیت سرویس','Check service status'),()=>void get(),busy||!link.trim(),!account)}
       {!!error&&<View style={[styles.errorBanner,{backgroundColor:palette.dangerSoft,borderColor:palette.danger,borderRadius:palette.controlRadius}]}>
         <Text accessibilityLiveRegion="polite" style={[alignment,{color:palette.danger,lineHeight:20,writingDirection:rtl?'rtl':'ltr'}]}>{error}</Text>
       </View>}
-      {account&&<View style={styles.info}>
+      {account&&<View style={[styles.info,{backgroundColor:palette.panelAlt,borderColor:palette.line,borderRadius:palette.controlRadius}]}>
         <Text style={text}>{t('وضعیت: ','Status: ')+state(account.status)}</Text>
         <Text style={text}>{t('مصرف: ','Used: ')+amount(account.used_bytes)}</Text>
         <Text style={text}>{t('ماندهٔ حجم: ','Remaining: ')+(account.limit_bytes===0?t('نامحدود','Unlimited'):
@@ -147,5 +151,6 @@ const styles=StyleSheet.create({
   pressed:{opacity:.78},
   input:{minHeight:48,borderWidth:1,paddingHorizontal:12,textAlign:'left',writingDirection:'ltr'},
   errorBanner:{paddingHorizontal:12,paddingVertical:10,borderWidth:1},
-  info:{gap:8},
+  pickerList:{padding:8,borderWidth:1,gap:8},
+  info:{gap:8,padding:12,borderWidth:1},
 });

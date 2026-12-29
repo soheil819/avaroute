@@ -1,7 +1,7 @@
 import {isRtlLanguage, type AppLanguage} from './AppLanguage';
 import {componentText, componentLocale, type ComponentLabel} from './ComponentTranslations';
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert, Keyboard, NativeModules, Pressable, StyleSheet, View} from 'react-native';
+import {Alert, AppState, Keyboard, NativeModules, Pressable, StyleSheet, View} from 'react-native';
 import {Text,TextInput} from './AvaText';
 import type {ActiveLayoutPalette} from './AvaTheme';
 
@@ -59,6 +59,7 @@ export default function WireGuardClientPanel({palette,available,busy,phase,onCon
   const [metrics,setMetrics]=useState<Metrics|null>(null);
   const [working,setWorking]=useState(false);
   const [message,setMessage]=useState('');
+  const [focusedField,setFocusedField]=useState<'label'|'config'|null>(null);
   const lock=useRef(false);
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
@@ -73,15 +74,19 @@ export default function WireGuardClientPanel({palette,available,busy,phase,onCon
     if(!live||!wg?.metrics){setMetrics(null);return;}
     let current=true, fetching=false;
     const poll=async()=>{
-      if(fetching)return;
+      if(fetching||AppState.currentState!=='active')return;
       fetching=true;
-      try{const snapshot=await wg.metrics();if(current)setMetrics(snapshot);}
+      try{
+        const snapshot=await wg.metrics();
+        if(current)setMetrics(prev=>prev&&snapshot&&prev.latestHandshakeMs===snapshot.latestHandshakeMs&&prev.rxBytes===snapshot.rxBytes&&prev.txBytes===snapshot.txBytes?prev:snapshot);
+      }
       catch{if(current)setMetrics(null);}
       finally{fetching=false;}
     };
     void poll();
     const timer=setInterval(poll,2300);
-    return()=>{current=false;clearInterval(timer);};
+    const sub=AppState.addEventListener('change',state=>{if(state==='active')void poll();});
+    return()=>{current=false;clearInterval(timer);sub.remove();};
   },[live]);
   const change=(next:SessionProfile[])=>{ cache=next; setProfiles(next); };
   const editor=async(supply:()=>Promise<string|{config:string;token:string}|null>,errorText:string)=>{
@@ -189,8 +194,8 @@ export default function WireGuardClientPanel({palette,available,busy,phase,onCon
     </View>}
     {!statusOnly&&!live&&draft&&<View style={[wgStyles.card,{backgroundColor:palette.panel,borderColor:palette.line,borderRadius:palette.surfaceRadius}]}>
       <Text style={[wgStyles.heading,{color:palette.ink,textAlign:align,writingDirection:dir}]}>{draft.id===null?t("کانفیگ جدید"):t("ویرایش کانفیگ")}</Text>
-      <TextInput value={draft.label} maxLength={70} onChangeText={label=>setDraft({...draft,label})} accessibilityLabel={t("نام پروفایل")} placeholder={t("نام پروفایل")} placeholderTextColor={palette.muted} style={[wgStyles.field,{borderColor:palette.line,borderRadius:palette.controlRadius,color:palette.ink,backgroundColor:palette.field,textAlign:align,writingDirection:dir}]} />
-      {!draft.linkedOnly&&<TextInput value={draft.config} onChangeText={config=>setDraft({...draft,config,fileToken:undefined})} maxLength={262144} accessibilityLabel={t("متن کانفیگ WireGuard")} placeholder="[Interface]" placeholderTextColor={palette.muted} style={[wgStyles.field,wgStyles.config,{borderColor:palette.line,borderRadius:palette.controlRadius,color:palette.ink,backgroundColor:palette.field}]} multiline autoCorrect={false} autoComplete="off" autoCapitalize="none" spellCheck={false} importantForAutofill="no" />}
+      <TextInput value={draft.label} maxLength={70} onChangeText={label=>setDraft({...draft,label})} onFocus={()=>setFocusedField('label')} onBlur={()=>setFocusedField(f=>f==='label'?null:f)} accessibilityLabel={t("نام پروفایل")} placeholder={t("نام پروفایل")} placeholderTextColor={palette.muted} style={[wgStyles.field,{borderColor:focusedField==='label'?palette.accent:palette.line,borderWidth:focusedField==='label'?1.5:1,borderRadius:palette.controlRadius,color:palette.ink,backgroundColor:palette.field,textAlign:align,writingDirection:dir}]} />
+      {!draft.linkedOnly&&<TextInput value={draft.config} onChangeText={config=>setDraft({...draft,config,fileToken:undefined})} onFocus={()=>setFocusedField('config')} onBlur={()=>setFocusedField(f=>f==='config'?null:f)} maxLength={262144} accessibilityLabel={t("متن کانفیگ WireGuard")} placeholder="[Interface]" placeholderTextColor={palette.muted} style={[wgStyles.field,wgStyles.config,{borderColor:focusedField==='config'?palette.accent:palette.line,borderWidth:focusedField==='config'?1.5:1,borderRadius:palette.controlRadius,color:palette.ink,backgroundColor:palette.field}]} multiline autoCorrect={false} autoComplete="off" autoCapitalize="none" spellCheck={false} importantForAutofill="no" />}
       <View style={[wgStyles.row,{flexDirection:rowDir}]}>
         {!draft.linkedOnly&&button(draft.fileToken?t("پیوند و اتصال"):t("افزودن و اتصال"),()=>void save(true),locked||!draft.config.trim(),true)}
         {button(draft.linkedOnly?t("تغییر نام"):draft.fileToken?t("پیوند فایل"):t("تأیید پروفایل"),()=>void save(false),locked||(!draft.linkedOnly&&!draft.config.trim()))}

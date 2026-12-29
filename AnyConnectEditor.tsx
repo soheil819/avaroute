@@ -47,6 +47,7 @@ function EditorForm({onClose, onSaved, layoutTheme, colorScheme, language='fa'}:
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [focusedField, setFocusedField] = useState<'server'|'username'|'password'|null>(null);
   const busy = useRef(false);
   const mounted = useRef(false);
 
@@ -115,18 +116,26 @@ function EditorForm({onClose, onSaved, layoutTheme, colorScheme, language='fa'}:
           <Text style={[styles.label, descriptionColor]}>{t("آدرس HTTPS سرور")}</Text>
           <TextInput value={server} onChangeText={value => {setServer(value); setError('');}}
             accessibilityLabel={t("آدرس HTTPS سرور AnyConnect")} autoCapitalize="none" autoCorrect={false}
-            importantForAutofill="no" textContentType="none" editable={!saving} maxLength={1024} keyboardType="url" style={[inputStyle,{fontFamily:'monospace',textAlign:'left',writingDirection:'ltr'}]} />
+            importantForAutofill="no" textContentType="none" editable={!saving} maxLength={1024} keyboardType="url"
+            onFocus={() => setFocusedField('server')} onBlur={() => setFocusedField(c => c === 'server' ? null : c)}
+            style={[inputStyle,{borderColor:focusedField==='server'?palette.accent:palette.line,fontFamily:'monospace',textAlign:'left',writingDirection:'ltr'}]} />
           <Text style={[styles.label, descriptionColor]}>{t("نام کاربری")}</Text>
           <TextInput value={username} onChangeText={value => {setUsername(value); setError('');}}
             accessibilityLabel={t("نام کاربری AnyConnect")} autoCapitalize="none" autoCorrect={false}
-            importantForAutofill="no" textContentType="none" editable={!saving} maxLength={256} style={inputStyle} />
+            importantForAutofill="no" textContentType="none" editable={!saving} maxLength={256}
+            onFocus={() => setFocusedField('username')} onBlur={() => setFocusedField(c => c === 'username' ? null : c)}
+            style={[inputStyle,{borderColor:focusedField==='username'?palette.accent:palette.line}]} />
           <Text style={[styles.label, descriptionColor]}>{t("گذرواژهٔ جدید")}</Text>
           <TextInput value={password} onChangeText={value => {setPassword(value); setError('');}}
             accessibilityLabel={t("گذرواژهٔ جدید AnyConnect")} autoCapitalize="none" autoCorrect={false}
-            secureTextEntry importantForAutofill="no" textContentType="none" editable={!saving} maxLength={1024} style={inputStyle} />
+            secureTextEntry importantForAutofill="no" textContentType="none" editable={!saving} maxLength={1024}
+            onFocus={() => setFocusedField('password')} onBlur={() => setFocusedField(c => c === 'password' ? null : c)}
+            style={[inputStyle,{borderColor:focusedField==='password'?palette.accent:palette.line}]} />
           <Text style={[styles.label, descriptionColor]}>{t("اگر آدرس و نام کاربری تغییر نکرده، می‌تونی گذرواژه رو خالی بذاری. با تغییر هر کدوم، گذرواژه رو دوباره وارد کن.")}</Text>
         </>}
-        {!!error && <Text accessibilityLiveRegion="polite" style={[styles.label, textDirection, {color: palette.danger}]}>{error}</Text>}
+        {!!error && <View style={[styles.errorBox,{backgroundColor:palette.dangerSoft,borderColor:palette.danger,borderRadius:palette.controlRadius}]}>
+          <Text accessibilityLiveRegion="polite" style={[styles.label, textDirection, {color: palette.danger}]}>{error}</Text>
+        </View>}
         <View style={[styles.actions,{flexDirection:rtl?'row-reverse':'row'}]}>
           <Pressable onPress={close} disabled={saving} accessibilityRole="button"
             accessibilityState={{disabled: saving}} style={({pressed})=>[styles.action, {backgroundColor: palette.panelAlt, borderColor: palette.line, borderRadius: palette.controlRadius}, pressed && !saving && styles.pressed]}>
@@ -152,6 +161,7 @@ const styles = StyleSheet.create({
   field: {minHeight: 48, borderWidth: 1, paddingHorizontal: 12, textAlign: 'left'},
   actions: {direction: 'ltr', flexDirection: 'row', gap: 12, marginTop: 4},
   action: {flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderWidth: 1},
+  errorBox: {borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10},
   pressed: {opacity: 0.78},
   dim: {opacity: 0.55},
   bold: {fontWeight: '600'},

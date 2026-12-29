@@ -25,8 +25,8 @@ const copy:Record<AppLanguage,Copy>={
   'zh-Hans':['Ava 服务','剩余时间','剩余流量','天','已过期','永不过期','不限量','未知','正在检查订阅…','上次获取的信息','无法获取订阅信息','正常','已停用','受限','等待中'],
 };
 
-export default function AvaAccountStrip({url,language,palette,ordinary,translucent=true,enabled=true}:{
-  url:string;language:AppLanguage;palette:ActiveLayoutPalette;ordinary?:{header:string|null;checking:boolean;failed:boolean;checkedAt?:number|null;hwidError?:HwidError|null};translucent?:boolean;enabled?:boolean;
+export default function AvaAccountStrip({url,language,palette,ordinary,translucent=true,enabled=true,inset=true}:{
+  url:string;language:AppLanguage;palette:ActiveLayoutPalette;ordinary?:{header:string|null;checking:boolean;failed:boolean;checkedAt?:number|null;hwidError?:HwidError|null};translucent?:boolean;enabled?:boolean;inset?:boolean;
 }){
   const [snapshot,setSnapshot]=React.useState<{key:string;account:AvaAccount|null;failed:boolean;checkedAt:number|null}|null>(null);
   const {width,fontScale,height}=useWindowDimensions();
@@ -66,7 +66,8 @@ export default function AvaAccountStrip({url,language,palette,ordinary,transluce
   const align=rtl?'right':'left';
   const row=rtl?'row-reverse':'row';
   const compact=height<420;
-  const stacked=!compact&&width/fontScale<278;
+  const stacked=!compact&&width/fontScale<320;
+  const frameInset=inset?width<=375?16:20:0;
   const cardSurface=resolveCardSurface(palette,{translucent});
   const metricSurface=resolveCardSurface(palette,{translucent,alt:true});
   const [name,time,data,dayUnit,expired,noExpiry,unlimited,unknown,looking,outdated,unavailable,active,disabled,limited,onHold]=copy[language];
@@ -110,7 +111,7 @@ export default function AvaAccountStrip({url,language,palette,ordinary,transluce
         </View>}
       </View>
     </View>;
-  return <View style={styles.frame} testID={readOnly?"ordinary-subscription-card":"ava-account-card"}>
+  return <View style={[styles.frame,!inset?styles.frameFlush:{paddingHorizontal:frameInset}]} testID={readOnly?"ordinary-subscription-card":"ava-account-card"}>
     <View style={[styles.card,{backgroundColor:cardSurface.backgroundColor,borderColor:cardSurface.borderColor,borderRadius:palette.surfaceRadius},compact&&styles.compactCard]}>
       {!!cardSurface.topHighlight&&<View pointerEvents="none" style={[styles.glassHighlight,{backgroundColor:cardSurface.topHighlight}]}/>}
       <View style={[styles.header,{flexDirection:row}]}>
@@ -127,7 +128,7 @@ export default function AvaAccountStrip({url,language,palette,ordinary,transluce
         {metric('time',time,days,remaining?.days===0?palette.danger:palette.ink)}
         {metric('data',data,bytes,ratio===0?palette.danger:palette.accent)}
       </View>}
-      {!!ordinary?.hwidError&&<Text accessibilityLiveRegion="polite" style={[styles.label,{color:palette.danger,textAlign:align}]}>{hwidErrorMessage(ordinary.hwidError,language)}</Text>}
+      {!!ordinary?.hwidError&&<Text accessibilityLiveRegion="polite" style={[styles.label,{color:palette.danger,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>{hwidErrorMessage(ordinary.hwidError,language)}</Text>}
       {!!checkedAt&&<Text style={[styles.label,{color:palette.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>
         {updatedLabel}: {new Date(checkedAt).toLocaleTimeString(formatLocale(language),{hour:'2-digit',minute:'2-digit'})}
       </Text>}
@@ -140,6 +141,7 @@ export default function AvaAccountStrip({url,language,palette,ordinary,transluce
 }
 const styles=StyleSheet.create({
   frame:{width:'100%',maxWidth:540,alignSelf:'center',paddingHorizontal:16,paddingTop:8,paddingBottom:8},
+  frameFlush:{paddingHorizontal:0,paddingTop:0,paddingBottom:0},
   card:{direction:'ltr',gap:12,paddingHorizontal:16,paddingVertical:12,borderWidth:1,overflow:'hidden'},
   glassHighlight:{position:'absolute',top:0,left:0,right:0,height:1},
   compactCard:{gap:8,padding:8},

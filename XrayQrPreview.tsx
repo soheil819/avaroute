@@ -1,9 +1,10 @@
 import {isRtlLanguage, type AppLanguage} from './AppLanguage';
 import {componentText, type ComponentLabel} from './ComponentTranslations';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, NativeModules, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Modal, NativeModules, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import {Text} from './AvaText';
 import {useReduceMotion} from './AvaConnectionOrb';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, {Path, Rect} from 'react-native-svg';
 import { getLayoutTokens, type ColorScheme, type LayoutTheme } from './AvaTheme';
@@ -61,7 +62,9 @@ export default function XrayQrPreview({data, onClose, layoutTheme, colorScheme, 
   };
   const reduce = useReduceMotion();
   return <Modal visible={!!data} onRequestClose={hide} animationType={reduce ? 'none' : 'slide'}>
-    <SafeAreaView style={[styles.root,{backgroundColor:palette.page}]}>
+    <SafeAreaView style={[styles.root,{backgroundColor:Platform.OS==='android'?palette.hero:palette.page}]} edges={['top']}>
+      <SafeAreaView style={[styles.root,{backgroundColor:palette.page}]} edges={['left','right','bottom']}>
+      <StatusBar style={Platform.OS==='android' || palette.isDark ? 'light' : 'dark'} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={[styles.title,textDirection,{color:palette.ink,writingDirection:rtl?'rtl':'ltr'}]}>{data?.kind === 'subscription' ? t("QR لینک ساب") : t("QR کانفیگ تکی")}</Text>
         <Text style={[styles.note,textDirection,{color:palette.muted,writingDirection:rtl?'rtl':'ltr'}]}>{t("این تصویر اطلاعات اتصال رو داره. فقط برای کسی بفرست که می‌خوای بهش دسترسی بدی.")}</Text>
@@ -81,6 +84,7 @@ export default function XrayQrPreview({data, onClose, layoutTheme, colorScheme, 
           <Text style={{color:palette.ink,fontWeight:'600'}}>{t("بستن")}</Text>
         </Pressable>
       </ScrollView>
+      </SafeAreaView>
     </SafeAreaView>
   </Modal>;
 }

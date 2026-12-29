@@ -102,7 +102,7 @@ export default function AvaNeonDashboard(o:Props){
   const dark=o.palette.isDark??o.palette.isNeon;
   const colors=dashboardColors(o.palette,!!o.opaqueFallback);
   const failed=!!o.failed&&!o.connected&&!o.connecting;
-  const textColor=o.connected?colors.mint:o.connecting?colors.cyan:failed?colors.danger:dark?colors.ink:colors.ink;
+  const textColor=o.connected?colors.mint:o.connecting?colors.cyan:failed?colors.danger:colors.ink;
   const dotColor=o.connected?colors.mint:o.connecting?colors.cyan:failed?colors.danger:colors.sub;
   const metrics=(['down','up'] as const).map(key=>{
     const name=key==='down'?o.downLabel:o.upLabel;
@@ -141,7 +141,7 @@ export default function AvaNeonDashboard(o:Props){
           style={[styles.status,compact&&styles.statusCompact,{color:textColor,writingDirection:o.rtl?'rtl':'ltr'}]}>{o.status}</Text>
       </View>
       <View style={styles.metaSlot}>
-        {!!o.meta&&(o.onProbe?<Pressable accessibilityRole="button" accessibilityLabel={o.probeLabel} onPress={o.onProbe}
+        {!!o.meta&&(o.onProbe?<Pressable accessibilityRole="button" accessibilityLabel={o.probeLabel} accessibilityState={{busy:!!o.latencyPending}} onPress={o.onProbe}
           hitSlop={8} style={({pressed})=>[styles.metaPressable,pressed&&styles.pressedFeedback]}>
           {meta}
         </Pressable>:meta)}
@@ -180,7 +180,7 @@ export default function AvaNeonDashboard(o:Props){
         <Pressable testID="ava-neon-choose-config" disabled={!o.onChoose&&!o.onEdit} onPress={o.onChoose} onLongPress={o.onEdit}
           accessibilityActions={o.onEdit?[{name:"longpress",label:o.editLabel}]:undefined} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==="longpress")o.onEdit?.();}}
           accessibilityRole="button" accessibilityLabel={o.pickLabel+': '+o.serverName}
-          style={({pressed})=>[styles.serverText,{flexDirection:direction},pressed&&o.onChoose&&styles.pressedFeedback]}>
+          style={({pressed})=>[styles.serverText,{flexDirection:direction},pressed&&(o.onChoose||o.onEdit)&&styles.pressedFeedback]}>
           <View style={styles.serverCopy}>
             <View style={[styles.serverMetaRow,{flexDirection:direction}]}>
               <Text style={[styles.serverLabel,{textAlign:o.rtl?'right':'left',writingDirection:o.rtl?'rtl':'ltr',color:colors.sub}]}>{o.serverLabel}</Text>

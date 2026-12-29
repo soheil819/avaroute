@@ -139,7 +139,7 @@ export function useAvaDebug(engine:string|null,phase:string,subscription:string,
     start,stop:()=>sample(true),clear:()=>setEvents([])};
 }
 type Debug=ReturnType<typeof useAvaDebug>;
-export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:Debug;language:AppLanguage;layoutTheme:LayoutTheme;colorScheme?:ColorScheme}){
+export function AvaDebugPanel({debug,language,layoutTheme,colorScheme,active=true}:{debug:Debug;language:AppLanguage;layoutTheme:LayoutTheme;colorScheme?:ColorScheme;active?:boolean}){
   const p=getLayoutTokens(layoutTheme,colorScheme),rtl=isRtlLanguage(language),t=(fa:string,en:string)=>ui(language,fa,en);
   const [manualStart,setManualStart]=useState(''),[manualEnd,setManualEnd]=useState('');
   const [manual,setManual]=useState(false);
@@ -153,18 +153,18 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
   const fmt=(n:number)=>n.toLocaleString(formatLocale(language));
   const size=(n:number)=>fmt(n)+' B ('+(n/1e6).toFixed(3)+' MB)';
   const time=(at:number)=>new Date(at).toLocaleTimeString(formatLocale(language));
-  const textStyle={color:p.ink,textAlign:rtl?'right' as const:'left' as const};
+  const textStyle={color:p.ink,textAlign:rtl?'right' as const:'left' as const,writingDirection:rtl?'rtl' as const:'ltr' as const};
   const noteStyle={...textStyle,color:p.muted,fontSize:12,lineHeight:20};
   const btn=(name:string,action:()=>void,disabled=false)=><Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled}
-    onPress={action} style={[styles.button,{backgroundColor:p.panelAlt,borderColor:p.line,borderRadius:p.controlRadius,opacity:disabled ? .45 : 1}]}><Text style={{color:p.ink,textAlign:'center'}}>{name}</Text></Pressable>;
-  const metric=(label:string,value:string)=><View style={[styles.metric,{borderColor:p.line}]}><Text style={noteStyle}>{label}</Text><Text selectable style={[textStyle,{fontSize:15,fontWeight:'600',writingDirection:'ltr'}]}>{value}</Text></View>;
+    onPress={action} style={({pressed})=>[styles.button,{backgroundColor:pressed&&!disabled?p.raised:p.panelAlt,borderColor:p.line,borderRadius:p.controlRadius,opacity:disabled ? .45 : 1}]}><Text style={{color:p.ink,textAlign:'center',fontWeight:'600'}}>{name}</Text></Pressable>;
+  const metric=(label:string,value:string)=><View style={[styles.metric,{borderColor:p.line}]}><Text style={noteStyle}>{label}</Text><Text selectable style={[textStyle,{fontSize:15,fontWeight:'600',writingDirection:'ltr',fontVariant:['tabular-nums']}]}>{value}</Text></View>;
   const card={backgroundColor:p.panel,borderColor:p.line,borderRadius:p.surfaceRadius};
   const running=r?.status==='running';
   const phaseLabel:Record<string,string>={connected:t('وصل','Connected'),connecting:t('در حال اتصال','Connecting'),reconnecting:t('اتصال مجدد','Reconnecting'),disconnected:t('قطع','Disconnected'),failed:t('ناموفق','Failed'),unknown:t('نامشخص','Unknown'),unsupported:t('پشتیبانی نمی‌شود','Unsupported')};
   const serverReason=(reason:ServerReadError|null)=>reason==='no-account'?t('حساب اتصال مشخص نیست؛ برای مقایسهٔ خودکار اتصال را از داخل همین ساب برقرار کن.','The connected account is unknown; connect from this subscription in the app.'):reason==='no-usage'?t('سرور شمارندهٔ معتبر مصرف نفرستاد.','The server did not return valid usage counters.'):reason==='network'?t('خواندن مصرف سرور پس از دو تلاش ناموفق بود.','Could not read server usage after two attempts.'):reason==='tls'?t('اعتبار گواهی سرور تأیید نشد.','Server certificate verification failed.'):reason==='rejected'?t('درخواست آمار سرور ناموفق بود.','Server usage request failed.'):t('دریافت خودکار در دسترس نیست.','Automatic usage is unavailable.');
   const eventText=(e:Event)=>e.kind==='server'?t('خطای خواندن مصرف سرور: ','Server usage error: ')+serverReason(e.detail.split(':')[1] as ServerReadError):e.kind==='phase'?(phaseLabel[e.detail]??e.detail):e.kind==='notice'?e.detail:e.kind==='start'?t('شروع رصد','Capture started'):e.kind==='stop'?t('پایان رصد','Capture stopped'):t('رصد ناقص: اتصال یا شمارنده تغییر کرد','Incomplete capture: connection/counter changed');
   return <View style={styles.stack}>
-    <AvaLiveTrafficPanel engine={debug.engine} connected={debug.connected} supported={debug.supported} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme}/>
+    <AvaLiveTrafficPanel engine={debug.engine} connected={debug.connected} supported={debug.supported} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} active={active}/>
     <View style={[styles.card,card]}>
       <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('رصد حجم واقعی گوشی','On-device traffic monitor')}</Text>
       <Text style={noteStyle}>{t('اختلاف شمارندهٔ تجمعی موتور VPN، نه تخمین سرعت یا کل مصرف اینترنت گوشی. ابتدا VPN را وصل کن.','Delta of the VPN engine’s cumulative counters, not a speed estimate or whole-device data. Connect the VPN first.')}</Text>
@@ -204,11 +204,11 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
       {r?.status==='finished'&&!diff&&<Text style={noteStyle}>{t('برای مقایسه، دو مقدار معتبر از یک حساب لازم است. ریست یا کاهش شمارنده قابل مقایسه نیست.','Comparison requires two valid totals from the same account. Reset or decreased counters are not comparable.')}</Text>}
       <Text style={noteStyle}>{t('تأخیر ثبت مصرف سرور، دستگاه‌های دیگر روی همان ساب و سربار پروتکل می‌توانند اختلاف ایجاد کنند.','Server reporting delay, other devices on the same subscription and protocol overhead can create differences.')}</Text>
     </View>
-    <AvaTrafficHistoryPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />
+    <AvaTrafficHistoryPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} active={active} />
     <View style={[styles.card,card]}>
       <Text accessibilityRole="header" style={[textStyle,styles.heading]}>{t('لاگ برنامه','App logs')}</Text>
       <Text style={noteStyle}>{t('۲۰۰ رویداد آخر اتصال، خطاهای رابط و رصد؛ فقط در حافظهٔ گوشی، بدون ثبت رمز، لینک ساب یا محتوای ترافیک.','Last 200 connection, UI-error and capture events; in memory on this phone only, without passwords, subscription links or traffic content.')}</Text>
-      <View style={styles.actions}>{btn(t('اشتراک گزارش','Share report'),()=>void Share.share({message:[
+      <View style={[styles.actions,{flexDirection:rtl?'row-reverse':'row'}]}>{btn(t('اشتراک گزارش','Share report'),()=>void Share.share({message:[
         'AvaRoute debug',...debug.events.map(e=>new Date(e.at).toISOString()+' '+(engineLabels[e.engine]??'')+' '+eventText(e)),
         ...(r&&local?['Traffic '+r.status+' '+(engineLabels[r.engine]??'')+' '+local.up+' B up / '+local.down+' B down / '+local.total+' B total; sampled duration '+(local.elapsedMs/1000).toFixed(1)+' s; '+new Date(r.started).toISOString()+' → '+new Date(r.ended).toISOString(),...(diff?['Server delta '+diff.server+' B; difference '+diff.difference+' B; percentage relative to phone '+formatTrafficPercent(diff.percent)]:[])]:[])
       ].join('\n')}).catch(()=>undefined),!debug.events.length&&!r)}
@@ -218,4 +218,4 @@ export function AvaDebugPanel({debug,language,layoutTheme,colorScheme}:{debug:De
     </View>
   </View>;
 }
-const styles=StyleSheet.create({stack:{gap:12},card:{borderWidth:1,padding:14,gap:10},heading:{fontSize:17,fontWeight:'600'},metric:{borderTopWidth:StyleSheet.hairlineWidth,paddingTop:8,gap:4},button:{minHeight:44,borderWidth:1,justifyContent:'center',paddingHorizontal:12,paddingVertical:8},actions:{flexDirection:'row',flexWrap:'wrap',gap:8},field:{borderWidth:1,borderRadius:8,minHeight:44,paddingHorizontal:10}});
+const styles=StyleSheet.create({stack:{gap:12},card:{borderWidth:1,padding:14,gap:10},heading:{fontSize:17,fontWeight:'600'},metric:{borderTopWidth:StyleSheet.hairlineWidth,paddingTop:8,gap:4},button:{minHeight:44,borderWidth:1,justifyContent:'center',paddingHorizontal:12,paddingVertical:8},actions:{direction:'ltr',flexDirection:'row',flexWrap:'wrap',gap:8},field:{borderWidth:1,borderRadius:8,minHeight:44,paddingHorizontal:10}});

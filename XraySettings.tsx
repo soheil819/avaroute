@@ -1,7 +1,7 @@
 import {isRtlLanguage, ui, type AppLanguage} from './AppLanguage';
 import {componentText, componentLocale, type ComponentLabel} from './ComponentTranslations';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, NativeModules, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, NativeModules, Pressable, StyleSheet, Switch, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import {ControlLabel, Text, TextInput} from './AvaText';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -144,6 +144,7 @@ export function XraySettingsPanel({layoutTheme, colorScheme, language='fa'}: {la
   const {mtu, setMtu, dns, setDns, ipv6, setIpv6, probeUrl, setProbeUrl, probeTimeout, setProbeTimeout, probeMethod, setProbeMethod, probeMode, setProbeMode, routeDirect, setRouteDirect, routeProxy, setRouteProxy, routeBlocked, setRouteBlocked, routeOrder, setRouteOrder, domainStrategy, setDomainStrategy} = useXraySettings();
   const [routeOpen, setRouteOpen] = useState(false);
   const [open, setOpen] = useState(false);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
 
   const p = getLayoutTokens(layoutTheme, colorScheme);
   const align = rtl ? 'right' as const : 'left' as const;
@@ -155,9 +156,10 @@ export function XraySettingsPanel({layoutTheme, colorScheme, language='fa'}: {la
     </Pressable>;
   const field = (label: string, value: string, change: (v:string) => void, max: number, numeric=false, naturalDir=false) => <View style={{gap:4}}>
     <Text style={[xrayStyles.note,{color:p.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>{label}</Text>
-    <TextInput style={[xrayStyles.input,{color:p.ink,backgroundColor:p.field,borderColor:p.line,borderRadius:p.controlRadius},
+    <TextInput style={[xrayStyles.input,{color:p.ink,backgroundColor:p.field,borderColor:focusedField===label?p.accent:p.line,borderWidth:focusedField===label?1.5:1,borderRadius:p.controlRadius},
       naturalDir?{textAlign:align,writingDirection:rtl?'rtl':'ltr',fontFamily:undefined}:null]}
       accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} importantForAutofill="no" value={value}
+      onFocus={()=>setFocusedField(label)} onBlur={()=>setFocusedField(curr=>curr===label?null:curr)}
       keyboardType={numeric?'number-pad':'default'} onChangeText={value=>change(numeric?value.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)-(d>='۰'?0x06f0:0x0660))):value)} maxLength={max} />
   </View>;
   return <View style={[xrayStyles.card,{backgroundColor:p.panel,borderRadius:p.surfaceRadius,borderColor:p.line}]}>
@@ -173,7 +175,12 @@ export function XraySettingsPanel({layoutTheme, colorScheme, language='fa'}: {la
       <Text accessibilityRole="header" style={[xrayStyles.sectionTitle,{color:p.ink,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>{t("شبکه و تست اتصال")}</Text>
       {field(t("اندازهٔ MTU (۱۲۸۰ تا ۱۵۰۰)"), mtu, setMtu, 4, true)}
       {field(t("DNS تونل (IP؛ با ویرگول جدا کنید)"), dns, setDns, 180)}
-      {control(ipv6 ? t("IPv6: روشن") : t("IPv6: خاموش"), () => setIpv6(!ipv6))}
+      <Pressable accessibilityRole="switch" accessibilityState={{checked: ipv6}} onPress={() => setIpv6(!ipv6)}
+        style={({pressed})=>[xrayStyles.toggleRow,{flexDirection:rowDir,borderColor:ipv6?p.accent:p.line,borderWidth:ipv6?1.5:1,borderRadius:p.controlRadius,backgroundColor:ipv6?p.accentSoft:pressed?p.raised:p.panelAlt}]}>
+        <Text style={[xrayStyles.engineLabel,{color:p.ink,textAlign:align,writingDirection:rtl?'rtl':'ltr',flex:1}]}>{ipv6 ? t("IPv6: روشن") : t("IPv6: خاموش")}</Text>
+        <Switch value={ipv6} onValueChange={setIpv6} accessibilityLabel={ipv6 ? t("IPv6: روشن") : t("IPv6: خاموش")}
+          trackColor={{false:p.line,true:p.accentSoft}} thumbColor={ipv6?p.accent:p.muted}/>
+      </Pressable>
       {field(t("آدرس تست تأخیر"), probeUrl, setProbeUrl, 1024)}
       {field(t("مهلت تست (۵ تا ۱۵ ثانیه)"), probeTimeout, setProbeTimeout, 2, true)}
       <Text style={[xrayStyles.note,{color:p.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>{t("نوع درخواست از داخل پروکسی")}</Text>
@@ -205,6 +212,8 @@ export function XrayAppTrafficPanel({layoutTheme, colorScheme, language='fa'}: {
   const [searchFocused,setSearchFocused]=useState(false);
   const [page,setPage]=useState(0);
   const [appIcons,setAppIcons]=useState<Record<string,string>>({});
+  const appIconsRef=useRef<Record<string,string>>({});
+  appIconsRef.current=appIcons;
   const [error,setError]=useState('');
   const attemptedLoad=useRef(false);
   const p=getLayoutTokens(layoutTheme,colorScheme);
@@ -235,10 +244,14 @@ export function XrayAppTrafficPanel({layoutTheme, colorScheme, language='fa'}: {
     if(appMode!=='all'&&!apps.length&&!loadingApps&&!attemptedLoad.current)void loadApps();
   },[appMode,apps.length,loadingApps]);
   useEffect(()=>{
-    setAppIcons({});
     if(appMode==='all'||!appBridge?.appIcons||!visibleApps.length)return;
+    const missing=visibleApps.filter(a=>!(a.id in appIconsRef.current)).map(a=>a.id);
+    if(!missing.length)return;
     let active=true;
-    const run=setTimeout(()=>{void appBridge.appIcons(visibleApps.map(a=>a.id)).then(result=>{if(active)setAppIcons(result);}).catch(()=>undefined);},100);
+    const run=setTimeout(()=>{void appBridge.appIcons(missing).then(result=>{
+      if(!active||!result||!Object.keys(result).length)return;
+      setAppIcons(curr=>({...curr,...result}));
+    }).catch(()=>undefined);},100);
     return()=>{active=false;clearTimeout(run);};
   },[appMode,visibleApps]);
   if(!appTrafficReady)return <View style={[xrayStyles.card,{backgroundColor:p.panel,borderRadius:p.surfaceRadius,borderColor:p.line,alignItems:'center'}]}><ActivityIndicator color={p.accent}/></View>;
@@ -291,7 +304,7 @@ export function XrayAppTrafficPanel({layoutTheme, colorScheme, language='fa'}: {
         return <Pressable key={a.id} accessibilityRole="checkbox" accessibilityLabel={a.name} accessibilityState={{checked}}
           style={({pressed})=>[xrayStyles.subRow,xrayStyles.appRow,{flexDirection:rowDir,borderRadius:p.controlRadius,borderWidth:checked?1.5:1,borderColor:checked?p.accent:p.line,backgroundColor:checked?p.accentSoft:pressed?p.raised:p.panelAlt}]}
           onPress={()=>setPackages(curr=>({...curr,[appMode]:checked?curr[appMode].filter(id=>id!==a.id):[...curr[appMode],a.id]}))}>
-          {appIcons[a.id]?<Image accessible={false} importantForAccessibility="no" source={{uri:appIcons[a.id]}} style={xrayStyles.appIcon}/>:<View accessible={false} style={[xrayStyles.appIcon,{backgroundColor:p.accentSoft,alignItems:'center',justifyContent:'center'}]}><Text style={[xrayStyles.engineLabel,{color:p.ink}]}>{a.name.slice(0,1)}</Text></View>}
+          {appIcons[a.id]?<Image accessible={false} importantForAccessibility="no" source={{uri:appIcons[a.id]}} style={xrayStyles.appIcon}/>:<View accessible={false} style={[xrayStyles.appIcon,{backgroundColor:p.accentSoft,alignItems:'center',justifyContent:'center'}]}><Text style={[xrayStyles.engineLabel,{color:p.ink}]}>{a.name.trim().slice(0,1)||'?'}</Text></View>}
           <View style={xrayStyles.appCopy}>
             <Text style={[xrayStyles.engineLabel,{color:p.ink,textAlign:align,writingDirection:'auto'}]} numberOfLines={1}>{a.name}</Text>
             <Text style={[xrayStyles.small,{color:p.muted,textAlign:align,writingDirection:'ltr'}]} numberOfLines={1}>{a.id}</Text>
@@ -331,7 +344,8 @@ const xrayStyles = StyleSheet.create({
   loadingRow: {paddingVertical:20, alignItems:'center', justifyContent:'center'},
   emptyText: {fontSize:13, lineHeight:21, textAlign:'center', paddingVertical:16},
   engines: {direction:'ltr', gap:8, flexWrap:'wrap'},
-  engine: {minHeight:44, flexGrow:1, flexBasis:0, minWidth:84, paddingHorizontal:12, paddingVertical:8, alignItems:'center', justifyContent:'center', borderWidth:1},
+  engine: {minHeight:44, flexGrow:1, flexBasis:0, minWidth:100, paddingHorizontal:12, paddingVertical:8, alignItems:'center', justifyContent:'center', borderWidth:1},
+  toggleRow: {direction:'ltr', minHeight:48, paddingHorizontal:12, paddingVertical:8, alignItems:'center', justifyContent:'space-between', borderWidth:1, gap:10},
   engineLabel: {fontSize:13.5, fontWeight:'600'},
   subRow: {minHeight:44, padding:12, borderWidth:1, justifyContent:'center'},
   appRow: {direction:'ltr', alignItems:'center', gap:12, minHeight:56},

@@ -228,6 +228,17 @@ const messages: Record<string,Choices> = {
   'Connected to':['Bağlı:','وصل به','پەیوەست بە','Подключено к','已连接至'],
   'Language':['Dil','زوون','زمان','Язык','语言'],
   'Switch to VPN client':['VPN istemcisine geç','برو به کلاینت VPN','بڕۆ بۆ کلایەنتی VPN','Перейти к клиенту VPN','切换至 VPN 客户端'],
+  'Neon':['Neon','نئون','نیۆن','Неон','霓虹'],
+  'Atlas':['Atlas','اطلس','ئەتڵەس','Атлас','地图册'],
+  'Glass':['Glass','شیشه‌ای','شووشەیی','Стекло','玻璃'],
+  'Dark operational':['Koyu ve net','تیره و زنده','تاریک و ڕوون','Тёмная тема','深色主题'],
+  'Warm paper':['Açık kâğıt','کاغذی و روشن','کاغەزی ڕۆشن','Светлая бумага','浅色纸张'],
+  'Frosted glass':['Buzlu cam','تیره و نیمه‌شفاف','شووشەیی نیمچەڕوون','Матовое стекло','磨砂玻璃'],
+  'Debug':['Hata ayıklama','دیباگ','دیباگ','Отладка','调试'],
+  'Glass uses frosted translucent cards over calm backdrops, with readable opaque fallbacks for inputs and sheets.':['Glass, sakin arka planlar üzerinde buzlu yarı saydam kartlar ve girişler için okunaklı opak yüzeyler kullanır.','شیشه‌ای رو پس‌زمینهٔ آروم کارتای نیمه‌شفاف داره و واسه ورودی‌یا از سطحای خوانا و کدر استفاده می‌کنه.','شێوازی شووشەیی کارتی نیمچەڕوون لەسەر پاشبنەمای ئارام پیشان دەدا و بۆ خانەکانی نووسین ڕووی ڕوون بەکار دێنێ.','Тема «Стекло» использует полупрозрачные карточки и непрозрачные читаемые поля ввода.','玻璃主题在柔和背景上采用半透明卡片，并在输入框和弹窗中使用清晰的实色背景。'],
+  'B':['B','بایت','بایت','Б','字节'],
+  's':['sn','ثانیه','چرکە','с','秒'],
+  'Server':['Sunucu','سرور','سێرڤەر','Сервер','服务器'],
 };
 export function adminUi(language: AppLanguage, fa:string, en:string):string {
   const index = (['tr','lrc','ckb','ru','zh-Hans'] as const).findIndex(value => value === language);

@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Image, Linking, Modal, NativeModules, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AvaNeonDashboard from './AvaNeonDashboard';
+import {useReduceMotion} from './AvaConnectionOrb';
 import {exitLocationPreference,flagCountry,profileFragment} from './AvaMapHints';
 import {HomeMap,mappableCountry,serverCountryName,useExitCountry} from './AvaHomeMap';
 import {ControlLabel, Text, TextInput} from './AvaText';
@@ -449,8 +450,9 @@ function LibraryAction({label,onPress,icon,primary=false,selected=false,danger=f
 export default function VpnWorkspace({ visible = true, onOpenManager, layoutTheme, colorScheme, onSelectTheme, language = 'fa', onSelectLanguage }: { visible?: boolean; onOpenManager: () => void; language?:AppLanguage; onSelectLanguage?:(language:AppLanguage)=>void } & ThemeSettingsProps) {
   const rtl = isRtlLanguage(language);
   const {width:screenWidth,fontScale}=useWindowDimensions();
-  const compactToolbar=screenWidth < 405 || fontScale > 1.3;
-  const stackLibraryControls=screenWidth<348||fontScale>1.3;
+  const reduce = useReduceMotion();
+  const compactToolbar=screenWidth < 420 || fontScale > 1.25;
+  const stackLibraryControls=screenWidth<356||fontScale>1.25;
   const [mapBackground,setMapBackground]=useState(true);
   const styles = React.useMemo(() => makeStyles(layoutTheme, colorScheme, rtl, mapBackground), [layoutTheme, colorScheme, rtl, mapBackground]);
   const palette = React.useMemo(()=>getLayoutTokens(layoutTheme, colorScheme),[layoutTheme,colorScheme]);
@@ -471,6 +473,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [activeLatency,setActiveLatency] = useState<number|'loading'|'unavailable'|null>(null);
   const activeProbeToken = useRef(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<'connection' | 'apps' | 'appearance' | 'language' | 'debug'>('connection');
   const [settingsFromUpdate,setSettingsFromUpdate] = useState(false);
   const updates = useAvaAppUpdates(visible);
   // Wait for a successful preference read before making any exit IP request.
@@ -520,7 +523,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [qrOutput,setQrOutput] = useState<XrayQrOutput|null>(null);
   const [qrBusy,setQrBusy] = useState(false);
   const [qrNotice,setQrNotice] = useState<{text:string;error?:boolean}|null>(null);
-  const settingsButton = <Pressable accessibilityRole="button" accessibilityLabel={tr("تنظیمات برنامه")} onPress={() => { Keyboard.dismiss(); setSettingsOpen(true); }} style={({pressed})=>[styles.compact,pressed&&styles.pressed]}>{compactToolbar ? <Svg width={19} height={19} viewBox="0 0 24 24" accessible={false}><Path d="M4 7h16M4 17h16m-11-3v6m6-16v6" stroke={palette.ink} fill="none" strokeWidth={2} strokeLinecap="round"/></Svg> : <Text style={styles.compactText}>{tr("تنظیمات")}</Text>}</Pressable>;
+  const settingsButton = <Pressable accessibilityRole="button" accessibilityLabel={tr("تنظیمات برنامه")} onPress={() => { Keyboard.dismiss(); setSettingsOpen(true); }} style={({pressed})=>[styles.compact,pressed&&styles.pressed]}>{compactToolbar ? <Svg width={19} height={19} viewBox="0 0 24 24" accessible={false}><Path d="M4 7h16M4 17h16m-11-3v6m6-16v6" stroke={palette.ink} fill="none" strokeWidth={2} strokeLinecap="round"/></Svg> : <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={styles.compactText}>{tr("تنظیمات")}</Text>}</Pressable>;
   const viewport = useRef<ScrollView>(null);
   const [cap, setCap] = useState<Record<RuntimeEngine, boolean>>(initialCaps);
   const [checking, setChecking] = useState(true);
@@ -665,12 +668,14 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     };
     void init();
     let inPoll = false;
+    const sameStates = (prev: Record<RuntimeEngine, Phase>, next: Record<RuntimeEngine, Phase>) =>
+      (Object.keys(next) as RuntimeEngine[]).every(key => prev[key] === next[key]);
     const poll = async () => {
       if (inPoll || lock.current || !visibleRef.current || AppState.currentState !== 'active') return;
       inPoll = true;
       try {
         const next = await fetchStatuses();
-        if (active && !lock.current) setStates(next);
+        if (active && !lock.current) setStates(prev => sameStates(prev, next) ? prev : next);
       } finally { inPoll = false; }
     };
     const id = setInterval(() => void poll(), 2300);
@@ -681,24 +686,35 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   useEffect(() => {
     if (!visible) return;
     let active=true;
-    void fetchStatuses().then(next => { if (active && !lock.current) setStates(next); });
+    void fetchStatuses().then(next => {
+      if (active && !lock.current) setStates(prev => (Object.keys(next) as RuntimeEngine[]).every(k => prev[k] === next[k]) ? prev : next);
+    });
     return () => {active=false;};
   },[visible]);
 
   const [dns,setDns]=useState(initialDns);
   const [dnsDraft,setDnsDraft]=useState('');
-  const refreshDns=async()=> {
-    const current=await dnsNative?.dnsVpnStatus().catch(()=>null);
-    if(current) {
-      setDns(current);
-      if(current.resolver) setDnsDraft(current.resolver);
-    }
+  const sameDns = (prev: typeof initialDns, next: typeof initialDns) =>
+    prev.phase === next.phase && prev.resolver === next.resolver && prev.failure === next.failure && prev.supported === next.supported;
+  const dnsPollInFlight = useRef(false);
+  const refreshDns=async(allowBackground=false)=> {
+    if(dnsPollInFlight.current || (!allowBackground && AppState.currentState !== 'active')) return;
+    dnsPollInFlight.current = true;
+    try {
+      const current=await dnsNative?.dnsVpnStatus().catch(()=>null);
+      if(current) {
+        setDns(prev => sameDns(prev, current) ? prev : current);
+        if(current.resolver && (current.phase === 'connected' || current.phase === 'connecting' || current.phase === 'stopping')) {
+          setDnsDraft(prev => prev === current.resolver ? prev : current.resolver!);
+        }
+      }
+    } finally { dnsPollInFlight.current = false; }
   };
   useEffect(()=>{
     if(!visible) return;
-    void refreshDns();
+    void refreshDns(true);
     const id=setInterval(()=>void refreshDns(),1500);
-    const sub=AppState.addEventListener('change',state=>{if(state==='active') void refreshDns();});
+    const sub=AppState.addEventListener('change',state=>{if(state==='active') void refreshDns(true);});
     return ()=>{clearInterval(id);sub.remove();};
   },[visible]);
   const dnsLive=dns.phase==='connected'||dns.phase==='connecting'||dns.phase==='stopping';
@@ -714,7 +730,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         await dnsNative.startDnsVpn(ip);
         quickVpn?.recordQuickVpn?.('dns', ip, null);
       }
-    } finally {await refreshDns();lock.current=false;setPending(false);}
+    } finally {await refreshDns(true);lock.current=false;setPending(false);}
   };
   const activeEngine = runtimeEngineIds.find(id => states[id] === 'connected' || states[id] === 'connecting' || states[id] === 'reconnecting');
   const localProxyConnected = !!activeEngine && states[activeEngine] === 'connected';
@@ -1590,8 +1606,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const eligibleExitSession=exitLocation&&mapConnected&&exitSession&&
     exitSession.engine===activeEngine&&exitSession.safe?exitSession.id:null;
   const verifiedSession = gpsSession(isConnected && !pending, dnsLive, activeEngine, exitSession);
-  const gps = useExitGps(verifiedSession, visible && settingsOpen, language === 'fa');
-  const zoneSync = useExitTimeZone(verifiedSession, visible && settingsOpen);
+  const gps = useExitGps(verifiedSession, visible && settingsOpen && settingsSection === 'connection', language === 'fa');
+  const zoneSync = useExitTimeZone(verifiedSession, visible && settingsOpen && settingsSection === 'connection');
   const verifiedCountry=useExitCountry(eligibleExitSession);
   const xrayFlag=()=>{
     if(source==='subscription'){
@@ -1711,7 +1727,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     ? libraryEntries.reduce((stats,{row})=>({total:stats.total+Number(row.kind!=='INFO'),available:stats.available+Number(selectSubscriptionDefault([row],cap)!==null)}),{total:0,available:0})
     : {total:0,available:0};
   const librarySelectedIndex=selectedNative??selected;
-  const librarySelection=librarySelectedIndex!==null&&rows[librarySelectedIndex]?subscriptionProtocolLabel(rows[librarySelectedIndex].kind):null;
+  const librarySelection=librarySelectedIndex!==null&&rows[librarySelectedIndex]?`${subscriptionProtocolLabel(rows[librarySelectedIndex].kind)} · ${profileSubtitle(rows[librarySelectedIndex])}`:null;
   const sortedLibraryRows=pickingProfile||screen==='library'
     ? [...libraryEntries].sort((a,b)=>sort==='name'?a.row.name.localeCompare(b.row.name):
       sort==='delay'?(delayFor(a.i)??Infinity)-(delayFor(b.i)??Infinity)||a.i-b.i:a.i-b.i).slice(0,visibleRows)
@@ -1768,7 +1784,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       testID:'ava-pick-profile-'+i,
     };
   }):[];
-  const singleColumnLibrary = screenWidth < 340 || fontScale > 1.3;
+  const singleColumnLibrary = screenWidth < 356 || fontScale > 1.25;
   const bulkRespondedCount = bulkResultsCurrent
     ? Object.values(probeBulk.results).filter(result => result.status === 'success').length
     : 0;
@@ -1795,8 +1811,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const dashboardHome=screen==='home';
   const dashboardConnecting=!isConnected&&(pending||currentPhase==='connecting'||currentPhase==='reconnecting'||dns.phase==='connecting');
   const dashboardFailed=currentPhase==='failed'&&!isConnected&&!dashboardConnecting;
-  const dashboardStatus=checking?displayState:isConnected?tx('متصل','CONNECTED'):dashboardConnecting?tx('در حال اتصال…','CONNECTING…'):
-    dashboardFailed?displayState:tx('قطع است','DISCONNECTED');
+  const dashboardStatus=checking?displayState:isConnected?tx('متصل','Connected'):dashboardConnecting?tx('در حال اتصال…','Connecting…'):
+    dashboardFailed?displayState:tx('قطع است','Disconnected');
   const dashboardCountry=mapConnected&&country?serverCountryName(language,country):'';
   const dashboardMeta=isConnected?[
     dnsLive?'Just DNS':dashboardCountry,
@@ -1838,7 +1854,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     {visible && dashboardHome && <AvaAppUpdateBanner updater={updates} palette={palette} language={language}
       onView={()=>{setSettingsFromUpdate(true);setSettingsOpen(true);}} />}
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-    <ScrollView ref={viewport} onLayout={dashboardHome?e=>setDashboardViewport(e.nativeEvent.layout.height):undefined} contentContainerStyle={[styles.page, screen === 'home' && styles.homePage,dashboardHome&&styles.dashboardScroll]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={!dashboardHome}>
+    <ScrollView ref={viewport} onLayout={dashboardHome?e=>{const h=Math.round(e.nativeEvent.layout.height);setDashboardViewport(prev=>Math.abs(prev-h)<1?prev:h);}:undefined} contentContainerStyle={[styles.page, screen === 'home' && styles.homePage,dashboardHome&&styles.dashboardScroll]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={!dashboardHome}>
       {screen !== 'home' && <View style={styles.screenHeading}>
         <View style={styles.fill}>
           <Text accessibilityRole="header" style={styles.title}>{screen === 'dns' ? 'Just DNS' : screen === 'protocols' ? tr("نوع اتصال") : screen === 'add' ? tx('افزودن لینک یا کانفیگ','Add link or profile') : screen === 'subscriptions' ? tx('اشتراک‌ها','Subscriptions') : screen === 'library' ? (pickingProfile?tx('انتخاب کانفیگ','Choose profile'):tx('کانفیگ‌ها و اشتراک‌ها','Profiles and subscriptions')) : (activeLabel || tr("تنظیم اتصال"))}</Text>
@@ -1854,6 +1870,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             else {setDraft(null);setQrNotice(null);setError('');go(screen === 'dns' && !dnsLive ? dnsOrigin : 'home');}
           }}/>
       </View>}
+      {!dashboardHome&&notices}
       {screen==='add'&&!!native.xray&&<View style={styles.card}>
         <Text accessibilityRole="header" style={styles.cardTitle}>{tx('ورود سریع لینک','Quick link import')}</Text>
         <Text style={styles.note}>{tx('لینک ساب یا کانفیگ تکی رو اینجا بچسبون. نوع لینک خودکار تشخیص داده می‌شه.','Paste a subscription or a single-profile link. Its type is detected automatically.')}</Text>
@@ -1867,9 +1884,9 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             <Path d={quickKind?'M5 13l4 4L19 7':'M12 8v5m0 3.5h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z'}
               fill="none" stroke={quickKind?palette.accent:palette.danger} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"/>
           </Svg>
-          {quickProfile ? <View style={{flex:1,minWidth:0}}>
-            <Text style={[styles.detectText,styles.detectValidText,{flex:0}]}>{subscriptionProtocolLabel(quickProfile.kind)}</Text>
-            <Text style={[styles.note,{textAlign:rtl?'right':'left',writingDirection:'auto'}]} numberOfLines={2}>{profileSubtitle(quickProfile)}</Text>
+          {quickProfile ? <View style={{flex:1,minWidth:0,gap:2}}>
+            <Text style={[styles.detectText,styles.detectValidText,{flex:0,fontSize:14,fontWeight:'700'}]}>{subscriptionProtocolLabel(quickProfile.kind)}</Text>
+            <Text style={[styles.small,{textAlign:rtl?'right':'left',writingDirection:'auto',color:palette.ink}]} numberOfLines={2}>{profileSubtitle(quickProfile)}</Text>
           </View> : <Text style={[styles.detectText,quickKind?styles.detectValidText:styles.error]}>
             {quickKind?.kind==='subscription'?providerLabel(quickKind.provider):quickKind?.kind==='profile'?tx('کانفیگ تکی','Single profile'):tx('لینک یا کانفیگ معتبر نیست.','This link or profile is not valid.')}
           </Text>}
@@ -1893,7 +1910,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           <LibraryAction icon="saved" label={tx('بازگشت به اشتراک‌ها','Back to subscriptions')} onPress={()=>setStoredAccount(null)}/>
         </View>
         <Text accessibilityRole="header" style={styles.cardTitle}>{storedAccount.label}</Text>
-        <AvaAccountStrip key={storedAccount.id} url={storedAccount.url} language={language} palette={palette}/>
+        <AvaAccountStrip key={storedAccount.id} url={storedAccount.url} language={language} palette={palette} inset={false}/>
       </>}
       {screen==='subscriptions'&&!storedAccount&&<View style={styles.card}>
         <View style={[styles.libraryActions,stackLibraryControls&&styles.libraryStack]}>
@@ -1945,7 +1962,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                 style={({pressed})=>[styles.compact,styles.subscriptionButton,stackLibraryControls&&styles.subscriptionButtonStacked,
                   action.primary&&styles.subscriptionPrimary,action.accent&&styles.subscriptionAction,
                   pressed&&!action.disabled&&styles.pressed,action.disabled&&styles.disabled]}>
-                <ControlLabel style={[styles.compactText,styles.subscriptionButtonLabel,action.primary&&styles.subscriptionPrimaryText]}>{action.label}</ControlLabel>
+                <ControlLabel numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={[styles.compactText,styles.subscriptionButtonLabel,action.primary&&styles.subscriptionPrimaryText]}>{action.label}</ControlLabel>
               </Pressable>)}
             </View>
             <View style={[styles.subscriptionUtilities,stackLibraryControls&&styles.libraryStack]}>
@@ -1954,7 +1971,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                 onPress={action.run} disabled={action.disabled}
                 style={({pressed})=>[styles.compact,styles.subscriptionUtility,stackLibraryControls&&styles.subscriptionButtonStacked,
                   action.danger&&styles.dangerAction,pressed&&!action.disabled&&styles.pressed,action.disabled&&styles.disabled]}>
-                <ControlLabel style={[styles.compactText,styles.subscriptionButtonLabel,action.danger&&styles.dangerActionText]}>{action.label}</ControlLabel>
+                <ControlLabel numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={[styles.compactText,styles.subscriptionButtonLabel,action.danger&&styles.dangerActionText]}>{action.label}</ControlLabel>
               </Pressable>)}
             </View>
           </View>;
@@ -1963,10 +1980,9 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           disabled={inFlight} onPress={()=>setVisibleSubscriptions(n=>n+40)}/>}
         {!!qrNotice&&<Text accessibilityLiveRegion="polite" style={qrNotice.error?styles.error:styles.note}>{qrNotice.text}</Text>}
       </View>}
-      {!dashboardHome&&notices}
       {screen === 'dns' && <JustDns language={language} palette={palette} status={dns} host={dnsDraft} setHost={setDnsDraft} blocked={!!activeEngine || !!recentlySubmitted.current} busy={pending||checking} toggle={toggleDns}/>}
       {dashboardHome&&<>
-        <View onLayout={e=>setDashboardPreludeHeight(e.nativeEvent.layout.height)}>
+        <View onLayout={e=>{const h=Math.round(e.nativeEvent.layout.height);setDashboardPreludeHeight(prev=>Math.abs(prev-h)<1?prev:h);}}>
           {!!refetchUrl&&source==='subscription'&&<View testID="ava-dashboard-top-account">
             <AvaAccountStrip key={activeSaved||'subscription'} url={refetchUrl} language={language} palette={palette} translucent={mapBackground} enabled={visible}
               ordinary={!isAvaIssuedLink(refetchUrl)?ordinaryUsage:undefined}/>
@@ -2042,11 +2058,11 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                     disabled={savedBusy || pending || qrBusy || loadingSub || probeBulk.running}
                     onPress={() => void openSaved(item)}
                     style={[styles.engine,styles.compact,styles.savedCompact,source === 'subscription' && activeSaved === item.id && styles.selected]}>
-                    <ControlLabel style={styles.compactText}>{source === 'subscription' && activeSaved === item.id ? tr("انتخاب شد") : tr("انتخاب")}</ControlLabel>
+                    <ControlLabel numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={styles.compactText}>{source === 'subscription' && activeSaved === item.id ? tr("انتخاب شد") : tr("انتخاب")}</ControlLabel>
                   </Pressable>}
-                  <Pressable accessibilityRole="button" accessibilityLabel={tr("ویرایش ") + item.label} disabled={savedBusy} onPress={() => void openSaved(item, true)} style={[styles.engine,styles.compact,styles.savedCompact]}><ControlLabel style={styles.compactText}>{tr("ویرایش")}</ControlLabel></Pressable>
-                  {nativeQr && <Pressable accessibilityRole="button" accessibilityLabel={'QR ' + item.label} disabled={qrBusy || savedBusy || probeBulk.running || pending || testing} onPress={() => void savedQr(item)} style={[styles.engine,styles.compact,styles.savedCompact]}><ControlLabel style={styles.compactText}>QR</ControlLabel></Pressable>}
-                  <Pressable accessibilityRole="button" accessibilityLabel={tr("حذف ") + item.label} disabled={savedBusy} onPress={() => deleteSaved(item)} style={[styles.engine,styles.compact,styles.savedCompact,styles.dangerAction]}><ControlLabel style={[styles.compactText,styles.dangerActionText]}>{tr("حذف")}</ControlLabel></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr("ویرایش ") + item.label} disabled={savedBusy} onPress={() => void openSaved(item, true)} style={[styles.engine,styles.compact,styles.savedCompact]}><ControlLabel numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={styles.compactText}>{tr("ویرایش")}</ControlLabel></Pressable>
+                  {nativeQr && <Pressable accessibilityRole="button" accessibilityLabel={'QR ' + item.label} disabled={qrBusy || savedBusy || probeBulk.running || pending || testing} onPress={() => void savedQr(item)} style={[styles.engine,styles.compact,styles.savedCompact]}><ControlLabel numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={styles.compactText}>QR</ControlLabel></Pressable>}
+                  <Pressable accessibilityRole="button" accessibilityLabel={tr("حذف ") + item.label} disabled={savedBusy} onPress={() => deleteSaved(item)} style={[styles.engine,styles.compact,styles.savedCompact,styles.dangerAction]}><ControlLabel numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={[styles.compactText,styles.dangerActionText]}>{tr("حذف")}</ControlLabel></Pressable>
                 </View>
               </View>)}
             </View>}
@@ -2163,7 +2179,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                       const a11yStatus = [entryIsConnected ? tx('متصل','Connected') : '', delayText || unavailableReason].filter(Boolean).join(' · ');
                       const details = <View style={styles.librarySquareDetails}>
                         {(entryIsConnected || isSelected) && <SelectedCheckBadge accent={entryIsConnected ? palette.success : palette.accent} actionInk={palette.actionInk} rtl={rtl} />}
-                        <ProtocolCardIcon id={cardIcon} palette={palette} selected={isSelected} connected={entryIsConnected} size={32} />
+                        <ProtocolCardIcon id={cardIcon} palette={palette} selected={isSelected} connected={entryIsConnected} size={singleColumnLibrary ? 34 : 28} />
                         <View style={styles.librarySquareCopy}>
                           <Text style={styles.librarySquareName} numberOfLines={2}>{protocolTitle}</Text>
                           <Text style={[styles.librarySquareSub,{writingDirection:'auto'}]} numberOfLines={1}>{configSubtitle}</Text>
@@ -2206,6 +2222,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
                             compact={!singleColumnLibrary}
                             selected={isSelected} revealed={revealed} disabled={inFlight}
                             surface={cardSurface} radius={palette.surfaceRadius}
+                            probeColor={palette.isDark?'#148453':palette.success} probeIconColor="#ffffff"
+                            shareColor={palette.accent} shareIconColor={palette.actionInk}
                             label={connectionLabel+(a11yStatus ? ', '+a11yStatus : '')}
                             hint={tx('لمس: اتصال؛ نگه داشتن: ویرایش؛ سوایپ: تست یا اشتراک‌گذاری','Tap to connect; hold to edit; swipe for test or share')}
                             probeLabel={tx('تست تأخیر','Latency test')} shareLabel={tx('اشتراک‌گذاری','Share')}
@@ -2339,67 +2357,72 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     </ScrollView>
     </KeyboardAvoidingView>
     {qrOutput && <XrayQrPreview language={language} data={qrOutput} onClose={() => setQrOutput(null)} layoutTheme={layoutTheme} colorScheme={colorScheme} />}
-    {configEdit&&<Modal visible animationType="slide" onRequestClose={()=>{if(!savedBusy)setConfigEdit(null);}} transparent={false}>
-      <SafeAreaView style={styles.safe}>
-        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS==='ios'?'padding':'height'}>
-          <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-            <View style={styles.screenHeading}>
-              <Text accessibilityRole="header" style={[styles.title,styles.fill]}>{tx('ویرایش کانفیگ','Edit configuration')}</Text>
-              <HeaderControl label={tr("بازگشت")} icon="back" rtl={rtl} palette={palette} disabled={savedBusy} onPress={()=>setConfigEdit(null)}/>
-            </View>
-            <View style={styles.card}>
-              <Text style={styles.note}>{configEdit.type==='subscription'
-                ?configEdit.dnsDraft?tx('رزولور انتخابی حتی بعد از رفرش ساب حفظ می‌شود. سایر تغییرات محلی به اصل برمی‌گردند.','Your resolver choice persists after subscription refresh. Other local changes reset to the original.'):tx('تغییرات فقط محلی هستند و با رفرش ساب به نسخهٔ اصلی برمی‌گردند.','Changes are local and reset to the original on subscription refresh.')
-                :tx('تغییرات کانفیگ تکی روی دستگاه ذخیره می‌شوند.','Changes to the standalone profile are saved on this device.')}</Text>
-              <Input label={tx('نام کانفیگ','Profile name')} value={configEdit.label} change={label=>setConfigEdit({...configEdit,label})} max={100} editable={!savedBusy}/>
-              {configEdit.dnsDraft&&<>
-                {(()=>{try{if(JSON.parse(configEdit.value)?.transport?.encryption===1)return <Text style={styles.error}>{tx('هشدار: XOR روش قدیمی و ضعیف و بدون احراز اصالت است؛ فقط برای سازگاری با سرور استفاده می‌شود.','Warning: XOR is weak, unauthenticated legacy encryption, used only for server compatibility.')}</Text>;}catch{}return null;})()}
-                <Input label={tx('رزولور تونل DNS (دائمی)','DNS tunnel resolver (persistent)')}
-                  placeholder={tx('IP:port، چند مورد با کاما','IP:port, comma-separated')}
-                  value={configEdit.dnsDraft.text} change={text=>setConfigEdit({...configEdit,dnsDraft:{...configEdit.dnsDraft!,text,dirty:true}})}
-                  max={8192} multi ltr editable={!savedBusy}/>
-                <Text style={styles.note}>{tx('خالی یعنی رزولور پیش‌فرض پروفایل؛ اگر ندارد DNS شبکه. IPv4 و IPv6 با پورت دلخواه؛ DNSTT و VayDNS از DoH و DoT سازگار هم پشتیبانی می‌کنند.','Empty restores profile resolvers, or network DNS if absent. IPv4 and IPv6 with a custom port; DNSTT and VayDNS also support compatible DoH and DoT.')}</Text>
-                {['cottendns','masterdns','stormdns','soar'].includes(configEdit.dnsDraft.kind)&&<>
-                  <Text style={styles.fieldLabel}>{tx('روش اتصال به رزولور','Resolver transport')}</Text>
-                  <View style={styles.libraryActions}>{(['masterdns','stormdns'].includes(configEdit.dnsDraft!.kind)?(['udp','tcp'] as const):(['auto','udp','tcp'] as const)).map(method=>
-                    <Pressable key={method} accessibilityRole="button" accessibilityState={{selected:configEdit.dnsDraft?.transport===method}}
-                      style={[styles.engine,configEdit.dnsDraft?.transport===method&&styles.selected]}
-                      disabled={savedBusy} onPress={()=>setConfigEdit({...configEdit,dnsDraft:{...configEdit.dnsDraft!,transport:method,transportDirty:true}})}>
-                      <Text style={styles.engineLabel}>{method.toUpperCase()}</Text>
-                    </Pressable>)}</View>
+    {configEdit&&<Modal visible animationType={reduce?'none':'slide'} onRequestClose={()=>{if(!savedBusy){setConfigEdit(null);setConfigEditError('');}}} transparent={false}>
+      <SafeAreaView style={[styles.safe,{backgroundColor:Platform.OS==='android'?palette.hero:palette.page}]} edges={['top']}>
+        <SafeAreaView style={styles.safe} edges={['left','right','bottom']}>
+          <StatusBar style={Platform.OS==='android'||palette.isDark?'light':'dark'} />
+          <View style={[styles.screenHeading,styles.modalHeader]}>
+            <Text accessibilityRole="header" style={[styles.title,styles.fill]}>{tx('ویرایش کانفیگ','Edit configuration')}</Text>
+            <HeaderControl label={tr("بازگشت")} icon="back" rtl={rtl} palette={palette} disabled={savedBusy} onPress={()=>{setConfigEdit(null);setConfigEditError('');}}/>
+          </View>
+          <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS==='ios'?'padding':'height'}>
+            <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+              <View style={styles.card}>
+                <Text style={styles.note}>{configEdit.type==='subscription'
+                  ?configEdit.dnsDraft?tx('رزولور انتخابی حتی بعد از رفرش ساب حفظ می‌شود. سایر تغییرات محلی به اصل برمی‌گردند.','Your resolver choice persists after subscription refresh. Other local changes reset to the original.'):tx('تغییرات فقط محلی هستند و با رفرش ساب به نسخهٔ اصلی برمی‌گردند.','Changes are local and reset to the original on subscription refresh.')
+                  :tx('تغییرات کانفیگ تکی روی دستگاه ذخیره می‌شوند.','Changes to the standalone profile are saved on this device.')}</Text>
+                <Input label={tx('نام کانفیگ','Profile name')} value={configEdit.label} change={label=>setConfigEdit({...configEdit,label})} max={100} editable={!savedBusy}/>
+                {configEdit.dnsDraft&&<>
+                  {(()=>{try{if(JSON.parse(configEdit.value)?.transport?.encryption===1)return <View style={styles.errorCard}><Text style={styles.error}>{tx('هشدار: XOR روش قدیمی و ضعیف و بدون احراز اصالت است؛ فقط برای سازگاری با سرور استفاده می‌شود.','Warning: XOR is weak, unauthenticated legacy encryption, used only for server compatibility.')}</Text></View>;}catch{}return null;})()}
+                  <Input label={tx('رزولور تونل DNS (دائمی)','DNS tunnel resolver (persistent)')}
+                    placeholder={tx('IP:port، چند مورد با کاما','IP:port, comma-separated')}
+                    value={configEdit.dnsDraft.text} change={text=>setConfigEdit({...configEdit,dnsDraft:{...configEdit.dnsDraft!,text,dirty:true}})}
+                    max={8192} multi ltr editable={!savedBusy}/>
+                  <Text style={styles.note}>{tx('خالی یعنی رزولور پیش‌فرض پروفایل؛ اگر ندارد DNS شبکه. IPv4 و IPv6 با پورت دلخواه؛ DNSTT و VayDNS از DoH و DoT سازگار هم پشتیبانی می‌کنند.','Empty restores profile resolvers, or network DNS if absent. IPv4 and IPv6 with a custom port; DNSTT and VayDNS also support compatible DoH and DoT.')}</Text>
+                  {['cottendns','masterdns','stormdns','soar'].includes(configEdit.dnsDraft.kind)&&<>
+                    <Text style={styles.fieldLabel}>{tx('روش اتصال به رزولور','Resolver transport')}</Text>
+                    <View accessibilityRole="radiogroup" style={styles.engines}>{(['masterdns','stormdns'].includes(configEdit.dnsDraft!.kind)?(['udp','tcp'] as const):(['auto','udp','tcp'] as const)).map(method=>{
+                      const chosen=configEdit.dnsDraft?.transport===method;
+                      return <Pressable key={method} accessibilityRole="radio" accessibilityState={{checked:chosen,disabled:savedBusy}}
+                        style={({pressed})=>[styles.engine,chosen&&styles.selected,pressed&&!savedBusy&&styles.pressed]}
+                        disabled={savedBusy} onPress={()=>setConfigEdit({...configEdit,dnsDraft:{...configEdit.dnsDraft!,transport:method,transportDirty:true}})}>
+                        <ControlLabel style={[styles.engineLabel,chosen&&{color:palette.accent}]}>{method.toUpperCase()}</ControlLabel>
+                      </Pressable>;
+                    })}</View>
+                  </>}
                 </>}
-              </>}
-              {!configEdit.fullMode&&!(configEdit.type==='subscription'&&configEdit.args)&&
-                /^(?:ava-outbound:|vless:\/\/|vmess:\/\/|trojan:\/\/|ss:\/\/|socks5?:\/\/|masque:\/\/|hy2:\/\/|hysteria2:\/\/)/i.test(configEdit.original)&&
-                <Action secondary label={tx('ویرایش JSON کامل Xray','Edit full Xray JSON')} disabled={savedBusy} onPress={()=>void openFullConfig()}/>}
-              {configEdit.fullMode&&<Text style={styles.note}>{tx(
-                'تنظیمات DNS، مسیرها، خروجی‌ها و ورودی‌های محلی در این JSON اعمال می‌شوند. TUN آواروت، آمار و لاگ امن محافظت می‌شوند؛ ورودی‌های محلی فقط روی 127.0.0.1 مجازند.',
-                'DNS, routing, outbounds and local inbounds in this JSON are applied. AvaRoute TUN, traffic stats and safe logging are protected; local inbounds must listen on 127.0.0.1.')}</Text>}
-              {configEdit.type==='subscription'&&configEdit.args ? configEdit.args.map((value,i)=>{
-                const labels:Record<string,string[]>={SSH:['Server','Port','Username','Password'],OpenConnect:['Server URL','Username','Password'],SSTP:['Server URL','Username','Password'],'SoftEther (SSTP)':['Server URL','Username','Password'],IKEv2:['Server','Identity','Username','Password'],'L2TP/IPsec':['Server','Username','Password','Pre-shared key'],WireGuard:['WireGuard configuration'],AmneziaWG:['AmneziaWG configuration'],'OpenVPN TCP':['OpenVPN configuration','Username','Password'],'OpenVPN UDP':['OpenVPN configuration','Username','Password'],SmartDNS:['DNS resolver'],MTProto:['Telegram proxy link']};
-                const key=labels[configEdit.row.kind]?.[i]??'Configuration';
-                const names:Record<string,string>={'Server':'سرور','Port':'پورت','Username':'نام کاربری','Password':'گذرواژه','Server URL':'آدرس سرور','Identity':'شناسه','Pre-shared key':'کلید مشترک','WireGuard configuration':'کانفیگ WireGuard','AmneziaWG configuration':'کانفیگ AmneziaWG','OpenVPN configuration':'کانفیگ OpenVPN','DNS resolver':'رزولور DNS','Telegram proxy link':'لینک پروکسی تلگرام','Configuration':'کانفیگ'};
-                const multi=key.endsWith('configuration');
-                return <Input key={i} label={tx(names[key]??key,key)} value={value} change={next=>setConfigEdit({...configEdit,args:configEdit.args!.map((old,j)=>j===i?next:old)})}
-                  max={multi?262144:8192} multi={multi} secret={key==='Password'||key==='Pre-shared key'} ltr editable={!savedBusy}/>;
-              }):<>
-                {(()=>{const uri=configEdit.fullMode?null:editableUri(configEdit.value);if(!uri)return null;
-                  return <><Input label={tx('آدرس سرور','Server address')} value={uri.host} change={host=>setConfigEdit({...configEdit,value:updateEditableUri(uri,{host})})} max={253} ltr editable={!savedBusy}/>
-                    <Input label={tx('پورت','Port')} value={uri.port} change={port=>setConfigEdit({...configEdit,value:updateEditableUri(uri,{port})})} max={5} ltr editable={!savedBusy}/></>;
-                })()}
-                <Input label={configEdit.fullMode?tx('محتوای JSON','Content JSON'):tx('لینک یا محتوای کامل کانفیگ','Full profile link or configuration')} height={configEdit.fullMode?480:undefined} value={configEdit.value} change={value=>setConfigEdit({...configEdit,value})} max={131072} multi ltr editable={!savedBusy}/>
-              </>}
-              {!!configEditError&&<Text style={styles.error} accessibilityLiveRegion="polite">{configEditError}</Text>}
-              <Action label={tr('ذخیره')} disabled={savedBusy||!configEdit.label.trim()} onPress={()=>void saveConfigEdit()}/>
-              <Action secondary label={tr('انصراف')} disabled={savedBusy} onPress={()=>setConfigEdit(null)}/>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
+                {!configEdit.fullMode&&!(configEdit.type==='subscription'&&configEdit.args)&&
+                  /^(?:ava-outbound:|vless:\/\/|vmess:\/\/|trojan:\/\/|ss:\/\/|socks5?:\/\/|masque:\/\/|hy2:\/\/|hysteria2:\/\/)/i.test(configEdit.original)&&
+                  <Action secondary label={tx('ویرایش JSON کامل Xray','Edit full Xray JSON')} disabled={savedBusy} onPress={()=>void openFullConfig()}/>}
+                {configEdit.fullMode&&<Text style={styles.note}>{tx(
+                  'تنظیمات DNS، مسیرها، خروجی‌ها و ورودی‌های محلی در این JSON اعمال می‌شوند. TUN آواروت، آمار و لاگ امن محافظت می‌شوند؛ ورودی‌های محلی فقط روی 127.0.0.1 مجازند.',
+                  'DNS, routing, outbounds and local inbounds in this JSON are applied. AvaRoute TUN, traffic stats and safe logging are protected; local inbounds must listen on 127.0.0.1.')}</Text>}
+                {configEdit.type==='subscription'&&configEdit.args ? configEdit.args.map((value,i)=>{
+                  const labels:Record<string,string[]>={SSH:['Server','Port','Username','Password'],OpenConnect:['Server URL','Username','Password'],SSTP:['Server URL','Username','Password'],'SoftEther (SSTP)':['Server URL','Username','Password'],IKEv2:['Server','Identity','Username','Password'],'L2TP/IPsec':['Server','Username','Password','Pre-shared key'],WireGuard:['WireGuard configuration'],AmneziaWG:['AmneziaWG configuration'],'OpenVPN TCP':['OpenVPN configuration','Username','Password'],'OpenVPN UDP':['OpenVPN configuration','Username','Password'],SmartDNS:['DNS resolver'],MTProto:['Telegram proxy link']};
+                  const key=labels[configEdit.row.kind]?.[i]??'Configuration';
+                  const names:Record<string,string>={'Server':'سرور','Port':'پورت','Username':'نام کاربری','Password':'گذرواژه','Server URL':'آدرس سرور','Identity':'شناسه','Pre-shared key':'کلید مشترک','WireGuard configuration':'کانفیگ WireGuard','AmneziaWG configuration':'کانفیگ AmneziaWG','OpenVPN configuration':'کانفیگ OpenVPN','DNS resolver':'رزولور DNS','Telegram proxy link':'لینک پروکسی تلگرام','Configuration':'کانفیگ'};
+                  const multi=key.endsWith('configuration');
+                  return <Input key={i} label={tx(names[key]??key,key)} value={value} change={next=>setConfigEdit({...configEdit,args:configEdit.args!.map((old,j)=>j===i?next:old)})}
+                    max={multi?262144:8192} multi={multi} secret={key==='Password'||key==='Pre-shared key'} numeric={key==='Port'} ltr editable={!savedBusy}/>;
+                }):<>
+                  {(()=>{const uri=configEdit.fullMode?null:editableUri(configEdit.value);if(!uri)return null;
+                    return <><Input label={tx('آدرس سرور','Server address')} value={uri.host} change={host=>setConfigEdit({...configEdit,value:updateEditableUri(uri,{host})})} max={253} ltr editable={!savedBusy}/>
+                      <Input label={tx('پورت','Port')} value={uri.port} change={port=>setConfigEdit({...configEdit,value:updateEditableUri(uri,{port})})} max={5} numeric ltr editable={!savedBusy}/></>;
+                  })()}
+                  <Input label={configEdit.fullMode?tx('محتوای JSON','Content JSON'):tx('لینک یا محتوای کامل کانفیگ','Full profile link or configuration')} height={configEdit.fullMode?480:undefined} value={configEdit.value} change={value=>setConfigEdit({...configEdit,value})} max={131072} multi ltr editable={!savedBusy}/>
+                </>}
+                {!!configEditError&&<View style={styles.errorCard}><Text style={styles.error} accessibilityLiveRegion="polite">{configEditError}</Text></View>}
+                <Action label={savedBusy?tx('در حال ذخیره…','Saving…'):tr('ذخیره')} disabled={savedBusy||!configEdit.label.trim()} onPress={()=>void saveConfigEdit()}/>
+                <Action secondary label={tr('انصراف')} disabled={savedBusy} onPress={()=>{setConfigEdit(null);setConfigEditError('');}}/>
+              </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
       </SafeAreaView>
     </Modal>}
     {ocEditOpen && <AnyConnectEditor language={language} visible={ocEditOpen} onClose={() => setOcEditOpen(false)} layoutTheme={layoutTheme} colorScheme={colorScheme}
       onSaved={saved => {setOcRemembered(saved); setOcServer(saved.server); setOcUsername(saved.username); setOcSecret(''); setOcNotice(tr("اتصال ذخیره‌شده به‌روزرسانی شد."));setError('');}} />}
-    <SharedSettings debugPanel={<AvaDebugPanel debug={debug} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />} appTraffic={<><XrayAppTrafficPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} /><LocalProxySettings language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} /></>} visible={visible && settingsOpen} initialSection={settingsFromUpdate?'connection':undefined} onClose={() => {setSettingsOpen(false);setSettingsFromUpdate(false);}} layoutTheme={layoutTheme} colorScheme={colorScheme} onSelectTheme={onSelectTheme} language={language} onSelectLanguage={onSelectLanguage}
+    <SharedSettings debugPanel={<AvaDebugPanel debug={debug} language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} active={visible && settingsOpen && settingsSection === 'debug'} />} appTraffic={<><XrayAppTrafficPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} /><LocalProxySettings language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} active={visible && settingsOpen && settingsSection === 'apps'} /></>} visible={visible && settingsOpen} initialSection={settingsFromUpdate?'connection':undefined} onSectionChange={setSettingsSection} onClose={() => {setSettingsOpen(false);setSettingsFromUpdate(false);}} layoutTheme={layoutTheme} colorScheme={colorScheme} onSelectTheme={onSelectTheme} language={language} onSelectLanguage={onSelectLanguage}
       appearanceExtras={<><View style={styles.mapSettingDivider}>
         <View style={styles.fill}>
           <Text style={styles.settingTitle}>{tx('نقشهٔ پس‌زمینه','Map background')}</Text>
@@ -2442,7 +2465,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         {gps.saveError && <Text style={[styles.small,{color:palette.danger}]}>{tx('ذخیره یا خواندن تنظیمات GPS ناموفق بود.','Could not save or load GPS preferences.')}</Text>}
       </View>}
       <ExitTimeZoneCard sync={zoneSync} p={palette} fa={language==='fa'} rtl={isRtlLanguage(language)} />
-      <KillSwitchSettings p={palette} language={language} />
+      <KillSwitchSettings p={palette} language={language} active={visible && settingsOpen && settingsSection === 'connection'} />
         <AndroidVpnSetup language={language} theme={layoutTheme} colorScheme={colorScheme} compact />
         <XraySettingsPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />
         <AvaAppUpdateSettings updater={updates} palette={palette} language={language} />
@@ -2450,7 +2473,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   </SafeAreaView></VpnStyles.Provider>;
 }
 
-function Input({label, placeholder, value, change, multi = false, secret = false, max, submit, editable = true, ltr=false, height, clearLabel, onClear}: {label: string; placeholder?: string; value: string; change: (s: string) => void; multi?: boolean; secret?: boolean; max?: number; submit?: () => void; editable?: boolean; ltr?: boolean; height?:number; clearLabel?: string; onClear?: () => void}) {
+function Input({label, placeholder, value, change, multi = false, secret = false, max, submit, editable = true, ltr=false, numeric=false, height, clearLabel, onClear}: {label: string; placeholder?: string; value: string; change: (s: string) => void; multi?: boolean; secret?: boolean; max?: number; submit?: () => void; editable?: boolean; ltr?: boolean; numeric?: boolean; height?:number; clearLabel?: string; onClear?: () => void}) {
   const styles = React.useContext(VpnStyles);
   const [focused, setFocused] = useState(false);
   return <View style={[styles.field,height?{flexShrink:0}:undefined]}>
@@ -2463,9 +2486,10 @@ function Input({label, placeholder, value, change, multi = false, secret = false
     </View>
     <TextInput testID={height?"ava-full-json-editor":undefined} accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={styles.placeholder.color}
       editable={editable} autoCapitalize="none" autoCorrect={false} importantForAutofill="no" textContentType="none"
+      keyboardType={numeric ? 'number-pad' : 'default'}
       spellCheck={false} secureTextEntry={secret} multiline={multi} returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
-      value={value} onChangeText={change} maxLength={max ?? (multi ? 65536 : 1024)}
+      value={value} onChangeText={value=>change(numeric?value.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)-(d>='۰'?0x06f0:0x0660))):value)} maxLength={max ?? (multi ? 65536 : 1024)}
       style={[styles.input, focused && styles.inputFocused, multi && !height && styles.multiline, height?{height,minHeight:height,maxHeight:height,flexShrink:0,textAlignVertical:"top"}:undefined, ltr && {textAlign:"left",writingDirection:"ltr",fontFamily:'monospace'}]} />
   </View>;
 }
@@ -2481,6 +2505,7 @@ const controlBg = glassActive ? p.glass!.cardAlt : p.panelAlt;
 return StyleSheet.create({
   toolbar: {minHeight: 60, paddingHorizontal:16, borderBottomWidth:StyleSheet.hairlineWidth, borderColor:navBorder, backgroundColor:navBg, direction:'ltr', flexDirection:rtl?'row-reverse':'row'},
   screenHeading:{flexDirection:rtl?'row-reverse':'row',direction:'ltr',gap:12,alignItems:'flex-start'},
+  modalHeader:{paddingHorizontal:16,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:navBorder,backgroundColor:navBg,alignItems:'center'},
   dashboardSafe:{backgroundColor:p.homeVisual.dashboardBg},
   dashboardScroll:{paddingHorizontal:0,paddingVertical:0,gap:0},
   dashboardTools:{width:'100%',maxWidth:540,alignSelf:'center',paddingHorizontal:20,paddingBottom:24,gap:10},
@@ -2500,7 +2525,7 @@ return StyleSheet.create({
   emptyState:{alignItems:'center',justifyContent:'center',paddingVertical:24,paddingHorizontal:16,gap:8},
   emptyTitle:{color:p.ink,fontSize:15,lineHeight:22,fontWeight:'600',textAlign:'center'},
   emptyNote:{color:p.muted,fontSize:13,lineHeight:20,textAlign:'center'},
-  selectedSubRow:{borderColor:p.accent,backgroundColor:glassActive?p.glass!.cardActive:p.panelAlt},
+  selectedSubRow:{borderColor:p.accent,borderWidth:1.5,backgroundColor:glassActive?p.glass!.cardActive:p.accentSoft},
   subscriptionInfo:{gap:4,marginBottom:8},
   subscriptionHeaderRow:{direction:'ltr',flexDirection:rtl?'row-reverse':'row',alignItems:'center',justifyContent:'space-between',gap:8},
   subscriptionName:{color:p.ink,fontSize:15.5,lineHeight:22,fontWeight:'600',flex:1,minWidth:0},
@@ -2518,7 +2543,7 @@ return StyleSheet.create({
   subscriptionAction:{backgroundColor:p.accentSoft,borderColor:p.accent,borderWidth:1.5},
   brandLockup:{flex:1,minWidth:0,flexDirection:rtl?'row-reverse':'row',alignItems:'center',gap:10},
   brandMark:{width:32,height:32,borderRadius:9},
-  toolbarActions:{flexDirection:rtl?'row-reverse':'row',gap:8},
+  toolbarActions:{direction:'ltr',flexDirection:rtl?'row-reverse':'row',gap:8},
   toolbarIcon:{width:44,minHeight:44,borderRadius:p.controlRadius,borderWidth:1,borderColor:cardBorder,backgroundColor:controlBg,alignItems:'center',justifyContent:'center'},
   homeLinks:{gap:12},
   libraryActions:{direction:'ltr',flexDirection:rtl?'row-reverse':'row',gap:8},
@@ -2547,7 +2572,7 @@ return StyleSheet.create({
   librarySortOption:{flexGrow:1,flexShrink:1,flexBasis:0,minWidth:0,minHeight:44,paddingHorizontal:6,paddingVertical:4,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'transparent',borderRadius:Math.max(4,p.controlRadius-4)},
   librarySortActive:{backgroundColor:p.accentSoft,borderColor:p.accent},
   librarySquareCard:{width:'100%',minHeight:136,borderWidth:1,overflow:'hidden',alignItems:'stretch',justifyContent:'center'},
-  librarySquareAspect:{aspectRatio:1,minHeight:148},
+  librarySquareAspect:{minHeight:152},
   librarySquareDetails:{flex:1,width:'100%',paddingHorizontal:12,paddingVertical:12,alignItems:'center',justifyContent:'center',gap:6},
   librarySquareAction:{alignSelf:'stretch',marginTop:4},
   librarySquareCopy:{width:'100%',alignItems:'center',justifyContent:'center',gap:2},

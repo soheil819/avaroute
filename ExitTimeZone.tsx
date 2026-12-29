@@ -19,6 +19,10 @@ const api = NativeModules.AvaExitZone as {
 } | undefined;
 const available = Platform.OS === 'android' && Number(Platform.Version) >= 30 && !!api;
 const key = 'avaroute.exitZone.v1';
+const sameZone = (a: Zone | undefined, b: Zone) =>
+  !!a && a.state === b.state && a.zone === b.zone && a.auto === b.auto && a.target === b.target &&
+  a.previous === b.previous && a.wasAuto === b.wasAuto && a.paired === b.paired &&
+  a.verified === b.verified && a.wireless === b.wireless;
 export function useExitTimeZone(session:number|null, visible:boolean) {
   const [enabled,setEnabled] = useState(false);
   const [info,setInfo] = useState<Zone>();
@@ -27,7 +31,10 @@ export function useExitTimeZone(session:number|null, visible:boolean) {
   const started = useRef<number|null>(null);
   const refresh = async () => {
     if (!available) return;
-    try { setInfo(await api!.status()); } catch { setFault(true); }
+    try {
+      const next = await api!.status();
+      setInfo(prev => sameZone(prev, next) ? prev : next);
+    } catch { setFault(true); }
   };
   useEffect(()=>{
     if (available) void AsyncStorage.getItem(key).then(v=>{
@@ -81,11 +88,13 @@ export function ExitTimeZoneCard({sync,p,fa,rtl}:{
   const {enabled,info,change} = sync;
   const t=(a:string,b:string)=>fa?a:b;
   const title=t('منطقهٔ زمانی خروجی VPN','VPN exit time zone');
-  const align=rtl?'right':'left';
-  const line=(s:string,color=p.muted)=><Text style={{textAlign:align,color,fontSize:13.5,lineHeight:22}}>{s}</Text>;
+  const align=fa?'right':'left';
+  const dir=fa?'rtl':'ltr';
+  const line=(s:string,color=p.muted)=><Text style={{textAlign:align,writingDirection:dir,color,fontSize:13.5,lineHeight:22}}>{s}</Text>;
   const button=(label:string,action:()=>void,disabled=false)=><Pressable accessibilityRole="button"
-    disabled={disabled||busy} onPress={action} style={{opacity:disabled||busy?0.5:1,paddingVertical:11,paddingHorizontal:12,
-      borderRadius:p.controlRadius,backgroundColor:p.accentSoft}}>
+    accessibilityState={{disabled:disabled||busy}} disabled={disabled||busy} onPress={action}
+    style={({pressed})=>[{opacity:disabled||busy?0.5:pressed?0.78:1,minHeight:44,justifyContent:'center',paddingVertical:10,paddingHorizontal:12,
+      borderRadius:p.controlRadius,backgroundColor:p.accentSoft}]}>
     <Text style={{color:p.accent,fontSize:14,textAlign:'center',fontWeight:'600'}}>{label}</Text>
   </Pressable>;
   const input=(label:string,value:string,set:(v:string)=>void,secret=false)=><TextInput
@@ -93,7 +102,7 @@ export function ExitTimeZoneCard({sync,p,fa,rtl}:{
     onChangeText={v=>set(digits(v))} secureTextEntry={secret} maxLength={secret?6:5}
     keyboardType="number-pad" autoComplete="off" importantForAutofill="no" editable={!busy}
     style={{backgroundColor:p.field,borderWidth:1,borderColor:p.line,borderRadius:p.controlRadius,
-      color:p.ink,textAlign:align,paddingHorizontal:12,minHeight:48}}/>;
+      color:p.ink,textAlign:'left',writingDirection:'ltr',fontFamily:'monospace',paddingHorizontal:12,minHeight:48}}/>;
   const run=async (action:()=>Promise<boolean>,message:string,kind:'pair'|'verify'|null=null)=>{
     setBusy(true);setNote('');setOperation(kind);setFailed(false);
     try {
@@ -127,8 +136,8 @@ export function ExitTimeZoneCard({sync,p,fa,rtl}:{
   const restore=info?.state==='restore';
   const automatic=t('خودکار','Automatic');
   return <View style={{padding:16,borderRadius:p.surfaceRadius,borderColor:p.line,borderWidth:1,backgroundColor:p.panel,gap:9}}>
-    <View style={{flexDirection:rtl?'row-reverse':'row',alignItems:'center',gap:12}}>
-      <Text style={{flex:1,color:p.ink,textAlign:align,fontSize:15,fontWeight:'600'}}>{title}</Text>
+    <View style={{direction:'ltr',flexDirection:fa?'row-reverse':'row',alignItems:'center',gap:12}}>
+      <Text style={{flex:1,color:p.ink,textAlign:align,writingDirection:dir,fontSize:15,fontWeight:'600'}}>{title}</Text>
       <Switch testID="ava-zone-toggle" accessibilityLabel={title} value={enabled} onValueChange={change}
         trackColor={{false:p.line,true:p.accentSoft}} thumbColor={enabled?p.accent:p.muted}/>
     </View>
@@ -136,9 +145,9 @@ export function ExitTimeZoneCard({sync,p,fa,rtl}:{
       'GeoJS uses the exit IP to identify the phone time zone. Automatic mode restores your previous settings on disconnect or disable. The system clock is unchanged.'))}
     {sync.fault && line(t('خطا در خواندن یا ذخیرهٔ تنظیمات','Could not load or save settings'),p.danger)}
     {info && (enabled||restore||info.verified) && <>
-      {line(t('گوشی  ','Phone  ')+info.zone+(info.auto?' · '+automatic:''),p.ink)}
-      {info.target && line(t('خروجی  ','Exit  ')+info.target,p.accent)}
-      {info.previous && line(t('تنظیم قبلی  ','Previous  ')+info.previous+(info.wasAuto?' · '+automatic:''),p.ink)}
+      {line(t('گوشی: ','Phone: ')+info.zone+(info.auto?' · '+automatic:''),p.ink)}
+      {info.target && line(t('خروجی: ','Exit: ')+info.target,p.accent)}
+      {info.previous && line(t('تنظیم قبلی: ','Previous: ')+info.previous+(info.wasAuto?' · '+automatic:''),p.ink)}
       {(enabled||restore) && line(labels[info.state]??'',restore?p.danger:p.ink)}
       {button(t('تنظیمات تاریخ و ساعت','Date & time settings'),()=>void run(()=>api!.settings(false),''))}
     </>}
