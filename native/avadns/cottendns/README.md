@@ -26,13 +26,26 @@ Profile example (synthetic values):
 {"type":"cottendns","domain":"t.example.test","mkey":"synthetic-key-for-fixture-only","encryption":5,"resolvers":["192.0.2.1:53"],"options":{"RESOLVER_TRANSPORT":"auto"}}
 ```
 
-Legacy profiles require authenticated AES-GCM method IDs 3, 4 or 5. Methods
-0–2 (none/XOR/unauthenticated ChaCha20) are rejected. A CottenMax profile
+Legacy profiles use the exact explicitly supplied method ID. Authenticated
+AES-GCM methods 3, 4 or 5 are recommended; explicit method 1 (legacy XOR) is
+accepted for server interoperability only. XOR is weak, unauthenticated,
+and does **not** provide meaningful tunnel confidentiality or integrity; use
+AES-GCM for new accounts. Plaintext method 0 and unauthenticated ChaCha20
+method 2 are rejected. There is no cipher probing or automatic downgrade.
+A CottenMax profile
 sets `options.TUNNEL_MODE=cottenmax` and may omit the legacy encryption
 field entirely. It uses the unchanged existing shared credential for its
 upstream authenticated ephemeral wire protocol; optional
 `options.COTTENMAX_SERVER_PUBLIC_KEY` is a validated Ed25519 public key pin.
-Max is not replaced with the legacy protocol. Literal resolver IPs and
+WhiteDNS v1 ciphertext metadata alone does not distinguish CottenMax from
+legacy (they share the same domain and credential). The normalized native
+profile defaults to the upstream legacy mode when no wire-mode discriminator
+is supplied; to request Max explicitly, supply
+`options.TUNNEL_MODE=cottenmax` from a verified mode field, never from a
+display name. Max uses its own authenticated ephemeral wire protocol even if
+the envelope contains an explicit legacy cipher number. Max is never
+automatically downgraded after a failed handshake. The current Rebecca node
+accepts both modes at the same domain and resolver. Literal resolver IPs and
 optional ports are required. If the profile omits resolvers, AvaRoute must
 supply `system_resolvers` from its verified physical network. There is no
 hardcoded public DNS, DNS discovery, CIDR scan or hostname resolver fallback.
@@ -94,7 +107,7 @@ GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath .
 The self-contained host tests run the official embedded server's wire protocol
 over locally framed UDP and TCP DNS resolvers; the only synthetic target egress
 is an explicit fixture-local mapper. They exercise real encrypted tunneled
-TCP and UDP payload, SOCKS auth rejection, positive protection acknowledgements and
+TCP and UDP payload with explicit legacy method 1, 3 and 5, SOCKS auth rejection, positive protection acknowledgements and
 zero packets emitted on protection denial. They also verify bridge teardown.
 The Max tests also run the official CottenMax server (distinct from legacy)
 and verified real encrypted TCP egress over UDP and framed TCP DNS resolver

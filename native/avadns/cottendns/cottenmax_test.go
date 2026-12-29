@@ -38,6 +38,13 @@ func TestCottenMaxProfilePolicy(t *testing.T) {
 	if cfg.TunnelMode != "cottenmax" || cfg.EncryptionKey != "0123456789abcdef" || cfg.ResolverDiscoveryEnabled {
 		t.Fatal("CottenMax mode/key not preserved")
 	}
+	// WhiteDNS carries the server's legacy AES method even where the
+	// user explicitly selects Max; that method does not alter Max AEAD.
+	withCipher := bytes.Replace(raw, []byte(`"mkey":`), []byte(`"encryption":3,"mkey":`), 1)
+	cfg, e = configFromJSON(withCipher, 10800, fixtureUser, fixturePass)
+	if e != nil || cfg.DataEncryptionMethod != 3 || cfg.TunnelMode != "cottenmax" {
+		t.Fatal("explicit WhiteDNS cipher with Max not preserved", e)
+	}
 	for _, bad := range []string{
 		`{"domain":"x.test","mkey":"test","resolvers":["1.1.1.1"]}`,
 		`{"domain":"x.test","mkey":"","resolvers":["1.1.1.1"],"options":{"TUNNEL_MODE":"cottenmax"}}`,

@@ -23,6 +23,11 @@ type EmbeddedConfig struct {
 	ExchangeDNS func(context.Context, []byte) ([]byte, error)
 	Allowed     func() bool
 
+	// DataEncryptionMethod is explicit for legacy interoperability fixtures.
+	// Zero retains the existing authenticated AES-256-GCM default (5).
+	// Method 1 is weak, unauthenticated XOR; do not use it for new accounts.
+	DataEncryptionMethod int
+
 	// MaxActiveSessions bounds live sessions across native and legacy clients.
 	// Zero preserves the embedded default of 64; valid explicit values are 1–65535.
 	MaxActiveSessions int
@@ -51,7 +56,16 @@ func NewEmbedded(parent context.Context, in EmbeddedConfig) (*Embedded, error) {
 	if in.MaxStreamsPerSession < 0 || in.MaxStreamsPerSession > 65535 {
 		return nil, errors.New("embedded stream limit must be between 1 and 65535, or zero for the default")
 	}
-	codec, err := security.NewCodec(5, in.Key)
+	method := in.DataEncryptionMethod
+	if method == 0 {
+		method = 5
+	}
+	switch method {
+	case 1, 3, 4, 5:
+	default:
+		return nil, errors.New("unsupported explicit embedded encryption method")
+	}
+	codec, err := security.NewCodec(method, in.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +83,7 @@ func NewEmbedded(parent context.Context, in EmbeddedConfig) (*Embedded, error) {
 		cfg.Domain = append([]string(nil), in.Domains...)
 	}
 	cfg.AdvertiseDomains = append([]string(nil), cfg.Domain...)
-	cfg.DataEncryptionMethod, cfg.EncryptionAutoDetect = 5, false
+	cfg.DataEncryptionMethod, cfg.EncryptionAutoDetect = method, false
 	cfg.TCPListenerEnabled, cfg.UDPIPv6Enabled, cfg.TCPIPv6Enabled = false, false, false
 	cfg.MinVPNLabelLength = 1
 	cfg.MaxActiveSessions, cfg.MaxStreamsPerSession = 64, 128

@@ -46,7 +46,12 @@ func freePort(t *testing.T, netw string) int {
 }
 func fixtureProfile(t *testing.T, resolver string, transport string) []byte {
 	t.Helper()
-	raw, e := json.Marshal(map[string]any{"type": "cottendns", "domain": "t.example.test", "mkey": fixtureKey, "encryption": 5, "resolvers": []string{resolver}, "options": map[string]any{"RESOLVER_TRANSPORT": transport, "FAST_CONNECT": true, "MIN_UPLOAD_MTU": 40, "MIN_DOWNLOAD_MTU": 300, "MAX_UPLOAD_MTU": 140, "MAX_DOWNLOAD_MTU": 1200}})
+	return fixtureProfileWithMethod(t, resolver, transport, 5)
+}
+
+func fixtureProfileWithMethod(t *testing.T, resolver string, transport string, method int) []byte {
+	t.Helper()
+	raw, e := json.Marshal(map[string]any{"type": "cottendns", "domain": "t.example.test", "mkey": fixtureKey, "encryption": method, "resolvers": []string{resolver}, "options": map[string]any{"RESOLVER_TRANSPORT": transport, "FAST_CONNECT": true, "MIN_UPLOAD_MTU": 40, "MIN_DOWNLOAD_MTU": 300, "MAX_UPLOAD_MTU": 140, "MAX_DOWNLOAD_MTU": 1200}})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -123,6 +128,7 @@ func TestProfilePolicy(t *testing.T) {
 	}
 	for _, bad := range []string{
 		`{"domain":"x.test","mkey":"test","encryption":0,"resolvers":["1.1.1.1"]}`,
+		`{"domain":"x.test","mkey":"test","encryption":2,"resolvers":["1.1.1.1"]}`,
 		`{"domain":"x.test","mkey":"test","encryption":5}`,
 		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["resolver.test"]}`,
 		`{"domain":"x.test","mkey":"test","encryption":5,"resolvers":["192.0.2.0/24"]}`,
@@ -141,117 +147,134 @@ func TestProfilePolicy(t *testing.T) {
 	}
 }
 
+// The WhiteDNS envelope supplies the cipher field without a client-mode
+// discriminator. Its normalized contract must use exact method IDs and the
+// upstream deterministic legacy default, not infer Max from a display label.
+func TestWhiteDNSExplicitEncryptionMethod(t *testing.T) {
+	for _, method := range []int{1, 3, 4, 5} {
+		cfg, err := configFromJSON(fixtureProfileWithMethod(t, "192.0.2.1:53", "tcp", method), 10800, fixtureUser, fixturePass)
+		if err != nil {
+			t.Fatalf("method %d: %v", method, err)
+		}
+		if cfg.DataEncryptionMethod != method || cfg.TunnelMode != "legacy" {
+			t.Fatalf("method %d or mode changed: got %d/%s", method, cfg.DataEncryptionMethod, cfg.TunnelMode)
+		}
+	}
+}
+
 func TestProtectedCottenDNSRoundTrip(t *testing.T) {
-	for _, transport := range []string{"udp", "tcp"} {
-		t.Run(transport, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-			defer cancel()
-			origin, e := net.Listen("tcp4", "127.0.0.1:0")
-			if e != nil {
-				t.Fatal(e)
-			}
-			defer origin.Close()
-			originPayload := []byte("cottendns-encrypted-round-trip")
-			go func() {
-				c, e := origin.Accept()
+	for _, method := range []int{1, 3, 5} {
+		for _, transport := range []string{"udp", "tcp"} {
+			t.Run(fmt.Sprintf("method-%d-%s", method, transport), func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+				defer cancel()
+				origin, e := net.Listen("tcp4", "127.0.0.1:0")
 				if e != nil {
-					return
+					t.Fatal(e)
 				}
-				defer c.Close()
-				c.SetDeadline(time.Now().Add(12 * time.Second))
-				b := make([]byte, len(originPayload))
-				if _, e = io.ReadFull(c, b); e != nil {
-					return
-				}
-				_, _ = c.Write(append([]byte("echo:"), b...))
-			}()
-			udpOrigin, e := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-			if e != nil {
-				t.Fatal(e)
-			}
-			defer udpOrigin.Close()
-			go func() {
-				b := make([]byte, 1500)
-				n, from, e := udpOrigin.ReadFromUDP(b)
-				if e == nil {
-					_, _ = udpOrigin.WriteToUDP(b[:n], from)
-				}
-			}()
-			const target = "192.0.2.1:443"
-			// Upstream's server rejects private/loopback targets. Use its own
-			// embedded server API and an explicit fixture-only egress mapper.
-			// No production server guard is bypassed or changed.
-			server, e := udpserver.NewEmbedded(ctx, udpserver.EmbeddedConfig{
-				Domain: "t.example.test", Key: fixtureKey, Allowed: func() bool { return true },
-				DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-					if network == "udp4" && address == "192.0.2.1:443" {
-						return (&net.Dialer{}).DialContext(ctx, "udp4", udpOrigin.LocalAddr().String())
+				defer origin.Close()
+				originPayload := []byte("cottendns-encrypted-round-trip")
+				go func() {
+					c, e := origin.Accept()
+					if e != nil {
+						return
 					}
-					if network != "tcp" || address != target {
-						return nil, errors.New("fixture refuses external egress")
+					defer c.Close()
+					c.SetDeadline(time.Now().Add(12 * time.Second))
+					b := make([]byte, len(originPayload))
+					if _, e = io.ReadFull(c, b); e != nil {
+						return
 					}
-					return (&net.Dialer{}).DialContext(ctx, "tcp", origin.Addr().String())
-				},
-				ExchangeDNS: func(context.Context, []byte) ([]byte, error) { return nil, errors.New("fixture refuses external DNS") },
-			})
-			if e != nil {
-				t.Fatal(e)
-			}
-			defer server.Close()
-			resolver := serveFixtureDNS(t, transport, server)
-			protectPath, count := mockProtect(t, true)
-			bridgePort := freePort(t, "tcp")
-			bridge, e := Start(ctx, fixtureProfile(t, resolver, transport), protectPath, bridgePort, fixtureUser, fixturePass)
-			if e != nil {
-				t.Fatal(e)
-			}
-			defer bridge.Close()
-			addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(bridgePort))
-			bad, e := net.DialTimeout("tcp", addr, 2*time.Second)
-			if e != nil {
-				t.Fatal(e)
-			}
-			bad.SetDeadline(time.Now().Add(2 * time.Second))
-			_, _ = bad.Write([]byte{5, 1, 0})
-			reply := make([]byte, 2)
-			if _, e = io.ReadFull(bad, reply); e != nil || !bytes.Equal(reply, []byte{5, 255}) {
+					_, _ = c.Write(append([]byte("echo:"), b...))
+				}()
+				udpOrigin, e := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+				if e != nil {
+					t.Fatal(e)
+				}
+				defer udpOrigin.Close()
+				go func() {
+					b := make([]byte, 1500)
+					n, from, e := udpOrigin.ReadFromUDP(b)
+					if e == nil {
+						_, _ = udpOrigin.WriteToUDP(b[:n], from)
+					}
+				}()
+				const target = "192.0.2.1:443"
+				// Upstream's server rejects private/loopback targets. Use its own
+				// embedded server API and an explicit fixture-only egress mapper.
+				// No production server guard is bypassed or changed.
+				server, e := udpserver.NewEmbedded(ctx, udpserver.EmbeddedConfig{
+					Domain: "t.example.test", Key: fixtureKey, DataEncryptionMethod: method, Allowed: func() bool { return true },
+					DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+						if network == "udp4" && address == "192.0.2.1:443" {
+							return (&net.Dialer{}).DialContext(ctx, "udp4", udpOrigin.LocalAddr().String())
+						}
+						if network != "tcp" || address != target {
+							return nil, errors.New("fixture refuses external egress")
+						}
+						return (&net.Dialer{}).DialContext(ctx, "tcp", origin.Addr().String())
+					},
+					ExchangeDNS: func(context.Context, []byte) ([]byte, error) { return nil, errors.New("fixture refuses external DNS") },
+				})
+				if e != nil {
+					t.Fatal(e)
+				}
+				defer server.Close()
+				resolver := serveFixtureDNS(t, transport, server)
+				protectPath, count := mockProtect(t, true)
+				bridgePort := freePort(t, "tcp")
+				bridge, e := Start(ctx, fixtureProfileWithMethod(t, resolver, transport, method), protectPath, bridgePort, fixtureUser, fixturePass)
+				if e != nil {
+					t.Fatal(e)
+				}
+				defer bridge.Close()
+				addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(bridgePort))
+				bad, e := net.DialTimeout("tcp", addr, 2*time.Second)
+				if e != nil {
+					t.Fatal(e)
+				}
+				bad.SetDeadline(time.Now().Add(2 * time.Second))
+				_, _ = bad.Write([]byte{5, 1, 0})
+				reply := make([]byte, 2)
+				if _, e = io.ReadFull(bad, reply); e != nil || !bytes.Equal(reply, []byte{5, 255}) {
+					bad.Close()
+					t.Fatal("unauthenticated SOCKS accepted")
+				}
 				bad.Close()
-				t.Fatal("unauthenticated SOCKS accepted")
-			}
-			bad.Close()
-			d, e := proxy.SOCKS5("tcp", addr, &proxy.Auth{User: fixtureUser, Password: fixturePass}, &net.Dialer{Timeout: 12 * time.Second})
-			if e != nil {
-				t.Fatal(e)
-			}
-			c, e := d.(proxy.ContextDialer).DialContext(ctx, "tcp", target)
-			if e != nil {
-				t.Fatal(e)
-			}
-			c.SetDeadline(time.Now().Add(12 * time.Second))
-			if _, e = c.Write(originPayload); e != nil {
+				d, e := proxy.SOCKS5("tcp", addr, &proxy.Auth{User: fixtureUser, Password: fixturePass}, &net.Dialer{Timeout: 12 * time.Second})
+				if e != nil {
+					t.Fatal(e)
+				}
+				c, e := d.(proxy.ContextDialer).DialContext(ctx, "tcp", target)
+				if e != nil {
+					t.Fatal(e)
+				}
+				c.SetDeadline(time.Now().Add(12 * time.Second))
+				if _, e = c.Write(originPayload); e != nil {
+					c.Close()
+					t.Fatal(e)
+				}
+				want := append([]byte("echo:"), originPayload...)
+				got := make([]byte, len(want))
+				if _, e = io.ReadFull(c, got); e != nil || !bytes.Equal(got, want) {
+					c.Close()
+					t.Fatalf("payload round trip failed: %v", e)
+				}
 				c.Close()
-				t.Fatal(e)
-			}
-			want := append([]byte("echo:"), originPayload...)
-			got := make([]byte, len(want))
-			if _, e = io.ReadFull(c, got); e != nil || !bytes.Equal(got, want) {
-				c.Close()
-				t.Fatalf("payload round trip failed: %v", e)
-			}
-			c.Close()
-			testUDPPayload(t, addr)
-			if count.Load() < 1 {
-				t.Fatal("no resolver FD was protected")
-			}
-			t.Logf("real upstream TCP and UDP payload passed via %s resolver; protected FD acknowledgments=%d", transport, count.Load())
-			if e = bridge.Close(); e != nil {
-				t.Fatal(e)
-			}
-			if c, e = net.DialTimeout("tcp", addr, 200*time.Millisecond); e == nil {
-				c.Close()
-				t.Fatal("SOCKS listener survived Close")
-			}
-		})
+				testUDPPayload(t, addr)
+				if count.Load() < 1 {
+					t.Fatal("no resolver FD was protected")
+				}
+				t.Logf("real upstream TCP and UDP payload passed with explicit method %d via %s resolver; protected FD acknowledgments=%d", method, transport, count.Load())
+				if e = bridge.Close(); e != nil {
+					t.Fatal(e)
+				}
+				if c, e = net.DialTimeout("tcp", addr, 200*time.Millisecond); e == nil {
+					c.Close()
+					t.Fatal("SOCKS listener survived Close")
+				}
+			})
+		}
 	}
 }
 

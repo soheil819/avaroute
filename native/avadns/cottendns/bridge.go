@@ -251,10 +251,15 @@ func configFromJSON(data []byte, port int, username, password string) (config.Cl
 		return zero, errors.New("legacy CottenDNS encryption is required")
 	}
 	if p.Encryption != nil {
-		if *p.Encryption < 3 || *p.Encryption > 5 {
-			return zero, errors.New("unauthenticated legacy encryption rejected")
+		// Explicit legacy XOR is supported for old server contracts only.
+		// Never infer it, probe other methods, accept plaintext/unauthenticated
+		// ChaCha20, or downgrade an AES-GCM profile after a failed handshake.
+		switch *p.Encryption {
+		case 1, 3, 4, 5:
+			opts["DATA_ENCRYPTION_METHOD"] = *p.Encryption
+		default:
+			return zero, errors.New("unsupported CottenDNS encryption method")
 		}
-		opts["DATA_ENCRYPTION_METHOD"] = *p.Encryption
 	}
 	// CottenMax uses its own ephemeral authenticated X25519/Ed25519 wire
 	// mode and existing shared secret, not the legacy encryption-method ID.
@@ -287,6 +292,9 @@ func configFromJSON(data []byte, port int, username, password string) (config.Cl
 	cfg, err := config.LoadEmbeddedClientConfig(b.String(), resolvers)
 	if err != nil {
 		return zero, errors.New("CottenDNS options rejected by core")
+	}
+	if p.Encryption != nil && cfg.DataEncryptionMethod != *p.Encryption {
+		return zero, errors.New("CottenDNS encryption method changed by core")
 	}
 	if cfg.TunnelMode != mode || cfg.ResolverDiscoveryEnabled || cfg.ListenIP != "127.0.0.1" || !cfg.SOCKS5Auth || cfg.LocalDNSEnabled || cfg.LogToFile {
 		return zero, errors.New("invalid CottenDNS safety policy")
