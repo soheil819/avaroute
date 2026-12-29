@@ -37,8 +37,8 @@ physical network's DNS servers. There is no public resolver fallback.
 | `dnstt` | `pubkey` = real 64-hex Noise public key; TXT framing | SOCKS |
 | `vaydns` | `pubkey` = real 64-hex Noise public key; optional `record_type`, `dnstt_compat` | SOCKS |
 | `slipstream` | `cert` = actual server certificate in PEM or base64 DER; optional `congestion_control`, `keep_alive_interval`, `authoritative` | SOCKS |
-| `masterdns`, `stormdns` | `mkey` = configured server key; `encryption`: numeric 3, 4 or 5 (authenticated AES-GCM) | Native SOCKS, omit backend credentials |
-| `cottendns` | `mkey` = configured server key; `encryption`: numeric 3, 4 or 5; supported legacy options only | Native SOCKS, omit backend credentials |
+| `masterdns`, `stormdns` | `mkey` = configured server key; `encryption`: numeric 1 (explicit weak legacy XOR) or 3, 4, 5 (authenticated AES-GCM) | Native SOCKS, omit backend credentials |
+| `cottendns` | `mkey` = configured server key; `encryption`: numeric 1 (explicit weak legacy XOR) or 3, 4, 5; supported legacy options only | Native SOCKS, omit backend credentials |
 | `soar` | `pubkey` = real 32-byte base64 Ed25519 public key; optional supported `soar` parameters | Native SOCKS, omit backend credentials |
 
 All require the true DNS tunnel domain. MasterDNS/StormDNS/CottenDNS may use
@@ -56,8 +56,7 @@ encryption or certificate verification is implied by a subscription.
 
 Tests cover standalone/canonical parsing and a synthetic actual HTTPS Rebecca
 feed, including supplementary DNS rows in a same-sized negotiated feed.
-The current production rb test subscription has not supplied real profiles
-for these six families, so live backend compatibility remains unverified.
+The current production rb test subscription supplies WhiteDNS v1 for CottenDNS, MasterDNS and Soar; see verified results below.
 
 The live backend now also exports readable
 `cottendns://<tunnel-domain>:53?key=<shared-key>&mode=SOCKS5&tunnel_mode=cottenmax`.
@@ -68,3 +67,42 @@ DNS tunnel service port, not proof that the domain resolves as a proxy
 endpoint. When an explicit authoritative resolver is required, provide its
 numeric address separately in the canonical `resolvers` field. Max is distinct
 from legacy and never automatically downgrades.
+
+## WhiteDNS v1 native import
+
+Rebecca can emit a base64url-without-padding JSON object under the matching
+`cottendns://`, `masterdns://`, or `soar://` scheme:
+`schema: "whitedns.profile"`, `version: 1`, nested `profile`. The client
+uses `profile.id` as stable identity within a saved subscription, its name
+as a validated label, and validates `profile.engine` if supplied against
+the scheme. A raw JSON profile can infer Soar from its public-key server
+and Soar settings. The actual raw/base64 feed and `/info` canonical links
+are parsed through the same engine-specific boundary. No credentials
+are fabricated or logged.
+
+- The exact numeric `server.encryption_method` is honored by the native
+  MasterDNS and legacy CottenDNS clients; explicitly requested XOR (1)
+  is weak/unauthenticated compatibility only. Methods 0 and 2 are not
+  supported and no downgrade is attempted. AES-GCM methods 3–5 remain.
+- For CottenMax, include explicit `server.tunnel_mode: "cottenmax"` or
+  `profile.cottenSettings.tunnelMode: "cottenmax"`. The current Rebecca
+  WhiteDNS export omits the discriminator but uses the documented
+  CottenMax-prefixed label; AvaRoute recognizes that compatibility hint
+  only when no explicit wire mode is supplied. Explicit mode wins;
+  no runtime mode fallback occurs. CottenMax's own authenticated wire
+  scheme is distinct from the legacy cipher field.
+- MasterDNS uses `MICRO_BURST_TEST_ENABLED: false` by default, including
+  requalification, with explicit protected UDP or RFC1035 framed TCP DNS
+  transport; the option can be edited in the native configuration.
+  TCP does not support UDP microburst testing.
+- Soar's `soarSettings` parameters include discovery, discoveryWant,
+  discoveryConcurrency, discoveryPaceMs and country. Discovery probes
+  only the user's or provider's explicit resolver list (or verified
+  physical network resolver list when absent), not bundled public IP
+  ranges. No network-wide resolver scanning is performed.
+
+Resolver overrides are stored independently, scoped to subscription and
+stable profile ID (migrating earlier DNS identities where unambiguous).
+Clearing a user's override restores the original `profile.resolvers` or
+the physical network's resolvers if the provider supplied none. Other
+local edits still reset to the new provider profile on refresh.

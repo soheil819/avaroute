@@ -34,7 +34,7 @@ tmp=$(mktemp -d "$module/avadns-jni-XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 sed -e "s|__ENGINE_IMPORT__|$import|" -e "s|__ENGINE_START__|$start|" "$root/native/avadns/jni/android.go.tmpl" > "$tmp/android.go"
 version=1
-if [[ "$family" == cottendns ]]; then version=2; fi
+case "$family" in cottendns) version=3;; masterdns|soar) version=2;; esac
 sed -e "s|__FAMILY__|$family|" -e "s|__CORE_VERSION__|$version|" "$root/native/avadns/jni/android.c.tmpl" > "$tmp/android.c"
 mkdir -p "$(dirname "$output")"
 (cd "$module" && CC="$cc" CGO_ENABLED=1 GOOS=android GOARCH="$garch" go build -mod=readonly -buildmode=c-shared -trimpath -ldflags '-s -w -extldflags=-Wl,-z,max-page-size=16384' -o "$output" "./$(basename "$tmp")")

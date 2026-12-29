@@ -127,6 +127,25 @@ fun main(args:Array<String>) {
     val explicitLegacy=JSONObject(cottenWhite.toString());explicitLegacy.getJSONObject("profile").getJSONObject("server").put("tunnel_mode","legacy")
     check(parse(share(explicitLegacy,"cottendns")).config.optJSONObject("options")?.optString("TUNNEL_MODE")!="cottenmax")
     whiteLinks.forEach{val p=parse(it);check(parse(p.canonicalLink()).config.toString()==p.config.toString())}
+    // A caller may supply authorized private raw and /info feeds. Do not
+    // print profile contents or credentials; verify only counts and kinds.
+    System.getenv("AVA_WHITEDNS_RAW")?.let{path->
+        val live=XraySubscription.parse(File(path).readText()).filter{it.kind in setOf("CottenDNS","MasterDNS","Soar")}
+        check(live.size==3&&live.all{it.profile!=null})
+        println("Actual raw WhiteDNS: 3 selectable native rows")
+    }
+    System.getenv("AVA_WHITEDNS_INFO")?.let{path->
+        val canonical=checkNotNull(RebeccaSubscription.canonicalLinks(File(path).readText()))
+        val live=XraySubscription.parse(canonical).filter{it.kind in setOf("CottenDNS","MasterDNS","Soar")}
+        check(live.size==3&&live.all{it.profile!=null})
+        println("Actual /info WhiteDNS: 3 selectable native rows")
+    }
+    val provider=parse(whiteLinks[0])
+    val override=DnsCarrierProfile.withResolverPreference(provider,JSONObject().put("resolvers",JSONArray(listOf("198.51.100.53:53"))))
+    check(DnsCarrierProfile.resolverIdentity(provider)==DnsCarrierProfile.resolverIdentity(override))
+    check(DnsCarrierProfile.restoreDefaultResolvers(override).config.getJSONArray("resolvers").toString()==provider.config.getJSONArray("resolvers").toString())
+    val changedName=JSONObject(cottenWhite.toString());changedName.getJSONObject("profile").put("name","CottenMax-Renamed")
+    check(DnsCarrierProfile.resolverIdentity(parse(share(changedName,"cottendns")))==DnsCarrierProfile.resolverIdentity(provider))
     val encrypted=share(envelope("vaydns","pubkey" to key).put("resolvers",JSONArray(listOf(
         "https://resolver.example.test/dns-query","tls://resolver.example.test:853","192.0.2.53:53"))))
     val encryptedProfile=parse(encrypted)

@@ -34,7 +34,7 @@ if (!knownDnsFamilies.containsAll(avaDnsFamilies) || avaDnsFamilies.toSet().size
 avaDnsFamilies.each { family ->
     avasingAbis.each { abi ->
         def lib = file("src/main/jniLibs/${abi}/libavadns_${family}.so")
-        def marker = "avadns/${family}/" + (family == "cottendns" ? "2" : "1")
+        def marker = "avadns/${family}/" + (family == "cottendns" ? "3" : (family in ["masterdns","soar"] ? "2" : "1"))
         if (!lib.isFile() || !new String(lib.bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains(marker))
             throw new GradleException("AvaDns ${family} requires a matching native JNI library for ${abi}.")
         if (family == 'slipstream' && !file("src/main/jniLibs/${abi}/libslipstream_client.so").isFile())

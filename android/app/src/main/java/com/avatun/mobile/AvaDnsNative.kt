@@ -31,7 +31,7 @@ internal object AvaDnsSupport {
     }
     fun available(kind: String): Boolean = family(kind) in installed
     fun availableFamily(family: String): Boolean = family in installed
-    fun marker(family: String): String = "avadns/$family/" + if (family == "cottendns") "2" else "1"
+    fun marker(family: String): String = "avadns/$family/" + when(family){"cottendns"->"3";"masterdns","soar"->"2";else->"1"}
     fun serviceClass(kind: String): Class<out Service> = when (family(kind)) {
         "dnstun" -> AvaDnstunCoreService::class.java
         "slipstream" -> AvaSlipstreamCoreService::class.java
