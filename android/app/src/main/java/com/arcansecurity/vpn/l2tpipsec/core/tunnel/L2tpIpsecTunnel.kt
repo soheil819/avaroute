@@ -391,6 +391,7 @@ class L2tpIpsecTunnel(
             send = { protocol, payload -> sendPppFrame(l2tp, protocol, payload, 0, payload.size) },
             clock = clock,
             logger = logger,
+            diagnostic = listener::onDiagnostic,
         )
         pppSession = ppp
         val pppResult = negotiatePpp(l2tp, ppp)
@@ -474,6 +475,8 @@ class L2tpIpsecTunnel(
             ppp.tick()
             l2tp.tick()
             ppp.failure?.let { throw it }
+            if (ppp.peerTermination != null)
+                throw TunnelException(TunnelErrorKind.PEER_DISCONNECTED, "peer closed PPP during negotiation")
             ppp.result?.let { return it }
         }
         checkStop()
@@ -686,6 +689,11 @@ class L2tpIpsecTunnel(
                 throw it
             }
             if (!ppp.isOpen) {
+                // A verified, explicit LCP Terminate-Request was already
+                // acknowledged and categorised. Do not mask that as a generic
+                // local PPP failure or keep a peer-closed session running.
+                if (ppp.peerTermination != null)
+                    throw TunnelException(TunnelErrorKind.PEER_DISCONNECTED, "peer closed PPP")
                 listener.onDiagnostic(TunnelDiagnostic.PPP_CLOSED)
                 throw TunnelException(TunnelErrorKind.PPP_FAILED, "PPP went down (phase ${ppp.phase})")
             }

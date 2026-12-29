@@ -6,6 +6,10 @@ import com.arcansecurity.vpn.l2tpipsec.core.ike.FakeIkeResponder
 import com.arcansecurity.vpn.l2tpipsec.core.ike.NotifyType
 import com.arcansecurity.vpn.l2tpipsec.core.ike.ProtocolId
 import com.arcansecurity.vpn.l2tpipsec.core.l2tp.L2tpMessageType
+import com.arcansecurity.vpn.l2tpipsec.core.ppp.PppCode
+import com.arcansecurity.vpn.l2tpipsec.core.ppp.PppControlPacket
+import com.arcansecurity.vpn.l2tpipsec.core.ppp.PppFrame
+import com.arcansecurity.vpn.l2tpipsec.core.ppp.PppProtocol
 import com.arcansecurity.vpn.l2tpipsec.core.util.ByteReader
 import com.arcansecurity.vpn.l2tpipsec.core.util.VpnLogger
 import java.util.concurrent.CountDownLatch
@@ -165,6 +169,39 @@ class L2tpIpsecTunnelLoopbackTest {
         assertTrue(recorder.finished.await(20, TimeUnit.SECONDS))
         assertEquals(TunnelErrorKind.TUN_UNAVAILABLE, recorder.kind)
         assertTrue(TunnelDiagnostic.TUN_READ_FAILED in recorder.diagnostics)
+    }
+
+    @Test
+    fun `peer CCP request then explicit LCP termination is categorised and acknowledged`() {
+        val server = FakeVpnServer(PSK, ppp = peer())
+        val (tunnel, recorder, _) = start(server)
+        server.sendRawPppBytes(PppFrame.encode(PppProtocol.CCP,
+            PppControlPacket(PppCode.CONFIGURE_REQUEST, 99, byteArrayOf(18, 6, 0, 0, 0, 0)).encode()))
+        val rejected = System.currentTimeMillis() + 5_000
+        while (TunnelDiagnostic.PPP_REJECTED_CCP !in recorder.diagnostics && System.currentTimeMillis() < rejected) Thread.sleep(10)
+        assertTrue(TunnelDiagnostic.PPP_REJECTED_CCP in recorder.diagnostics)
+        assertEquals(TunnelState.CONNECTED, tunnel.state)
+        server.sendRawPppBytes(PppFrame.encode(PppProtocol.LCP,
+            PppControlPacket(PppCode.TERMINATE_REQUEST, 100, "MPPE required but peer refused".toByteArray()).encode()))
+        assertTrue(recorder.finished.await(20, TimeUnit.SECONDS))
+        assertEquals(TunnelErrorKind.PEER_DISCONNECTED, recorder.kind)
+        assertTrue(TunnelDiagnostic.PEER_LCP_TERMINATE_MPPE_REQUIRED in recorder.diagnostics)
+        assertFalse(TunnelDiagnostic.PPP_CLOSED in recorder.diagnostics)
+        assertEquals("peer closed PPP", recorder.message)
+        assertTrue(server.ppp.terminateAckSeen)
+    }
+
+    @Test
+    fun `arbitrary peer terminate text is not published`() {
+        val server = FakeVpnServer(PSK, ppp = peer())
+        val (_, recorder, _) = start(server)
+        server.sendRawPppBytes(PppFrame.encode(PppProtocol.LCP,
+            PppControlPacket(PppCode.TERMINATE_REQUEST, 101, "account=secret fixture credential".toByteArray()).encode()))
+        assertTrue(recorder.finished.await(20, TimeUnit.SECONDS))
+        assertEquals(TunnelErrorKind.PEER_DISCONNECTED, recorder.kind)
+        assertTrue(TunnelDiagnostic.PEER_LCP_TERMINATE_OTHER in recorder.diagnostics)
+        assertEquals("peer closed PPP", recorder.message)
+        assertTrue(server.ppp.terminateAckSeen)
     }
 
     /**

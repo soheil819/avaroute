@@ -2,6 +2,8 @@ package com.arcansecurity.vpn.l2tpipsec.core.ppp
 
 import com.arcansecurity.vpn.l2tpipsec.core.tunnel.Clock
 import com.arcansecurity.vpn.l2tpipsec.core.tunnel.PppAuthProtocol
+import com.arcansecurity.vpn.l2tpipsec.core.tunnel.TunnelDiagnostic
+import java.util.Locale
 import com.arcansecurity.vpn.l2tpipsec.core.tunnel.TunnelErrorKind
 import com.arcansecurity.vpn.l2tpipsec.core.tunnel.TunnelException
 import com.arcansecurity.vpn.l2tpipsec.core.util.ByteReader
@@ -40,6 +42,7 @@ class PppSession(
     private val send: (protocol: Int, payload: ByteArray) -> Unit,
     private val clock: Clock = Clock.SYSTEM,
     private val logger: VpnLogger = VpnLogger.NONE,
+    private val diagnostic: (TunnelDiagnostic) -> Unit = {},
 ) {
 
     enum class Phase { DEAD, ESTABLISH, AUTHENTICATE, NETWORK, OPEN, TERMINATE, FAILED }
@@ -61,6 +64,10 @@ class PppSession(
         private set
 
     var failure: TunnelException? = null
+        private set
+
+    /** Peer termination is not an authentication failure or local tunnel crash. */
+    var peerTermination: TunnelDiagnostic? = null
         private set
 
     /** True when [phase] is OPEN and [result] is populated. */
@@ -157,6 +164,8 @@ class PppSession(
     private var terminateTries = 0
     private var terminateNextSendAtMs = 0L
     private var deadlineMs = 0L
+    private var reportedCcpReject = false
+    private var reportedIpv6cpReject = false
 
     // ---------------------------------------------------------------- public entry points
 
@@ -464,14 +473,20 @@ class PppSession(
     }
 
     private fun onPeerTerminateRequest(packet: PppControlPacket) {
-        val reason = String(packet.data, Charsets.UTF_8)
-        log.i("peer sent LCP Terminate-Request${if (reason.isBlank()) "" else " ($reason)"}")
-        send(PppProtocol.LCP, PppControlPacket(PppCode.TERMINATE_ACK, packet.identifier, packet.data).encode())
+        // The authenticated peer sends opaque optional text. Never put it in
+        // logs or exceptions: it could contain an account name or other data.
+        val reason = classifyPeerTermination(packet.data)
+        val first = peerTermination == null
+        if (first) peerTermination = reason
         phase = Phase.TERMINATE
-        // We are answering, not initiating: nothing left to retransmit.
+        // A peer closure remains definitive even if sending its acknowledgement
+        // fails (lost link): do not continue forwarding traffic as OPEN.
         terminatePacket = null
         lcp.clearPending()
         ipcp.clearPending()
+        if (first) diagnostic(reason)
+        log.i("peer sent LCP Terminate-Request: ${reason.name}")
+        send(PppProtocol.LCP, PppControlPacket(PppCode.TERMINATE_ACK, packet.identifier, packet.data).encode())
     }
 
     private fun checkLcpOpened() {
@@ -1014,6 +1029,13 @@ class PppSession(
             return
         }
         log.i("rejecting protocol ${PppProtocol.name(protocol)}")
+        // These are optional PPP NCPs and must not silently enable unaudited
+        // MPPE/compression or an unconfigured IPv6 tunnel. Report the exact
+        // control protocol so a peer requiring it can be diagnosed.
+        when (protocol) {
+            PppProtocol.CCP -> if (!reportedCcpReject) { reportedCcpReject = true; diagnostic(TunnelDiagnostic.PPP_REJECTED_CCP) }
+            PppProtocol.IPV6CP -> if (!reportedIpv6cpReject) { reportedIpv6cpReject = true; diagnostic(TunnelDiagnostic.PPP_REJECTED_IPV6CP) }
+        }
         // As for Code-Reject, the Rejected-Information is bounded by what the peer can receive.
         val room = (peerMru - PppControlPacket.HEADER_SIZE - 2).coerceAtLeast(0)
         val kept = length.coerceAtMost(room)
@@ -1076,5 +1098,32 @@ class PppSession(
 
         /** Safety net for a peer that simply stops talking mid-negotiation. */
         private const val NEGOTIATION_TIMEOUT_MS = 60_000L
+    }
+}
+
+/** Map common pppd LCP close reasons to a finite, non-sensitive diagnostic. An
+ * arbitrary/malformed reason is OTHER, not an exception or an echoed log string. */
+internal fun classifyPeerTermination(data: ByteArray): TunnelDiagnostic {
+    if (data.isEmpty()) return TunnelDiagnostic.PEER_LCP_TERMINATE_EMPTY
+    if (data.size > 128 || data.any { it.toInt() !in 0x20..0x7e })
+        return TunnelDiagnostic.PEER_LCP_TERMINATE_OTHER
+    return when (data.toString(Charsets.US_ASCII).trim().lowercase(Locale.ROOT)) {
+        "" -> TunnelDiagnostic.PEER_LCP_TERMINATE_EMPTY
+        "user request", "user requested" -> TunnelDiagnostic.PEER_LCP_TERMINATE_USER_REQUEST
+        "modem hangup", "hangup", "hangup (sighup)" -> TunnelDiagnostic.PEER_LCP_TERMINATE_HANGUP
+        "peer not responding" -> TunnelDiagnostic.PEER_LCP_TERMINATE_NOT_RESPONDING
+        "loopback detected" -> TunnelDiagnostic.PEER_LCP_TERMINATE_LOOPBACK
+        "authentication failed", "peer refused to authenticate", "pap authentication failed",
+        "chap authentication failed", "eap authentication failed" -> TunnelDiagnostic.PEER_LCP_TERMINATE_AUTH
+        "no network protocols running" -> TunnelDiagnostic.PEER_LCP_TERMINATE_NO_NETWORK_PROTOCOL
+        "mppe required but peer refused", "mppe required but not available",
+        "mppe required but not available in kernel", "mppe required but peer negotiation failed",
+        "mppe required, but ms-chap[v2] auth not performed.", "mppe required, but keys are not available.  possible plugin problem?",
+        "mppe required, but auth done in both directions.", "mppe required, but both 40-bit and 128-bit disabled.",
+        "mppe required, but kernel has no support." -> TunnelDiagnostic.PEER_LCP_TERMINATE_MPPE_REQUIRED
+        "too many mppe errors" -> TunnelDiagnostic.PEER_LCP_TERMINATE_MPPE_ERROR
+        "idle timeout", "lack of activity", "terminating connection due to lack of activity." -> TunnelDiagnostic.PEER_LCP_TERMINATE_IDLE
+        "connect time expired" -> TunnelDiagnostic.PEER_LCP_TERMINATE_TIME_LIMIT
+        else -> TunnelDiagnostic.PEER_LCP_TERMINATE_OTHER
     }
 }

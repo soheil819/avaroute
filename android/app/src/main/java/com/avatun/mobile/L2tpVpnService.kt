@@ -187,7 +187,8 @@ class L2tpVpnService : VpnService() {
                     report("CORE_STATE_" + state.name)
                 }
                 override fun onDiagnostic(event: TunnelDiagnostic) {
-                    if (event != TunnelDiagnostic.TUN_PACKET_DROPPED) lastCoreEvent = event
+                    if (event !in setOf(TunnelDiagnostic.TUN_PACKET_DROPPED, TunnelDiagnostic.PPP_REJECTED_CCP,
+                            TunnelDiagnostic.PPP_REJECTED_IPV6CP)) lastCoreEvent = event
                     report("CORE_EVENT_" + event.name)
                 }
                 override fun onConnected(info: TunnelInfo) {
