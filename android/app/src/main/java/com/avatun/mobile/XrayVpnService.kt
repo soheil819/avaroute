@@ -537,11 +537,22 @@ open class XrayVpnService : VpnService() {
             // Resolve full editor WireGuard peers before the TUN takes over
             // system DNS. The original user JSON remains unchanged.
             val runtimeFull=full?.let{wireGuardRuntimeConfig(JSONObject(it.json.toString()))}
-            val device = try { options.apply(Builder().setSession("AvaRoute Xray")).establish() }
+            val primary=runtimeFull?.getJSONArray("outbounds")?.getJSONObject(0)?:requireNotNull(outbound)
+            // A v4-only WireGuard peer cannot route IPv6. Advertising ::/0
+            // makes Android prefer unreachable AAAA endpoints (and fail TLS
+            // before Happy Eyeballs can try IPv4). Omit the unsupported
+            // family entirely; Android blocks it, with no underlay fallback.
+            val effectiveOptions=if(options.ipv6&&!WireGuardXrayProfile.supportsIpv6(primary)){
+                val dns4=options.dns.filterNot{':' in it}
+                if(dns4.isEmpty())return "E_XRAY_OPTIONS"
+                if(BuildConfig.DEBUG)android.util.Log.i("AvaWireGuardXray","ipv4-only-tun")
+                options.copy(ipv6=false,dns=dns4)
+            }else options
+            val device = try { effectiveOptions.apply(Builder().setSession("AvaRoute Xray")).establish() }
                 catch (_: android.content.pm.PackageManager.NameNotFoundException) { return "E_XRAY_OPTIONS" }
             if (device == null) return "E_XRAY_CONSENT"
             tun = device
-            val core=runtimeFull?.put("env",JSONObject().put("xray.tun.fd",device.fd.toString()))?:XrayFullProfile.ordinary(requireNotNull(outbound),options)
+            val core=runtimeFull?.put("env",JSONObject().put("xray.tun.fd",device.fd.toString()))?:XrayFullProfile.ordinary(requireNotNull(outbound),effectiveOptions)
                 .put("env",JSONObject().put("xray.tun.fd",device.fd.toString()))
             val outbounds=core.getJSONArray("outbounds")
             // The Naive HTTPS outbound does not negotiate UDP-over-TCP in

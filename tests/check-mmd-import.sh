@@ -376,6 +376,12 @@ public class MixedCheck {
       var wgOut=XraySubscription.INSTANCE.checkedOutbound(new org.json.JSONObject(rbRows.get(0).getProfile().substring("ava-outbound:".length())));
       var wgSettings=wgOut.getJSONObject("settings");
       need(wgSettings.getBoolean("noKernelTun")&&wgSettings.getJSONArray("peers").getJSONObject(0).getString("endpoint").equals("vpn.example.test:51820"),"Xray WireGuard uses userspace and exact endpoint");
+      need(!com.avatun.mobile.WireGuardXrayProfile.INSTANCE.supportsIpv6(wgOut),"IPv4-only WireGuard does not advertise IPv6");
+      var dualWg=new org.json.JSONObject(wgOut.toString());
+      dualWg.getJSONObject("settings").getJSONArray("address").put("2001:db8::23/128");
+      dualWg.getJSONObject("settings").getJSONArray("peers").getJSONObject(0).getJSONArray("allowedIPs").put("::/0");
+      need(com.avatun.mobile.WireGuardXrayProfile.INSTANCE.supportsIpv6(dualWg),"Dual-stack WireGuard retains IPv6");
+
       var runtimeWg=com.avatun.mobile.WireGuardXrayProfile.INSTANCE.runtimeOutbound(wgOut,h->{
         need(h.equals("vpn.example.test"),"resolve only WireGuard endpoint host");
         try{return List.of(java.net.InetAddress.getByName("2001:db8::1"),java.net.InetAddress.getByName("192.0.2.23"));}catch(Exception e){throw new AssertionError(e);}

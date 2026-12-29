@@ -53,6 +53,17 @@ internal object WireGuardXrayProfile {
         return JSONObject().put("protocol","wireguard").put("settings",settings)
     }
 
+    /** IPv6 may only be advertised to Android when the actual WireGuard
+     * peer has an IPv6 source address and IPv6 destinations in AllowedIPs. */
+    fun supportsIpv6(primary:JSONObject):Boolean {
+        if(primary.optString("protocol")!="wireguard") return true
+        val settings=primary.getJSONObject("settings")
+        val addresses=settings.getJSONArray("address")
+        val allowed=settings.getJSONArray("peers").getJSONObject(0).getJSONArray("allowedIPs")
+        return (0 until addresses.length()).any{':' in addresses.getString(it)} &&
+            (0 until allowed.length()).any{':' in allowed.getString(it)}
+    }
+
     /** Resolve WireGuard's outer endpoint on Android's verified underlay before
      * starting Xray. Its userspace engine otherwise tries to resolve the peer
      * through its own DNS client after the Android TUN is established. Keep
