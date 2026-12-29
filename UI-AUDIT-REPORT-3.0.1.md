@@ -56,3 +56,12 @@ Added (`2` files): `tests/check-local-proxy-ui-stability.cjs`, `UI-AUDIT-REPORT-
 - Remaining `tests/*.cjs` (`33/34` total `.cjs` files pass); pre-existing failure in `tests/check-full-json-editor.cjs` at baseline line 29 asserting `/full\?\.runtime\(device\.fd\)/` on untouched native `XrayVpnService.kt`.
 - `tests/check-local-proxy.sh` and `tests/check-xray-local-proxy.sh`: pass.
 - Unverified / not runnable in this isolated environment: `tests/check-app-updates.sh` (`JSON_JAR` not set), `tsc --noEmit` full app bundle resolution (`node_modules` / React Native type packages not installed in worktree; custom AST/compiler pass filtering missing `@types/*` reported 0 semantic prop/property errors), ESLint, and live Android device/emulator visual rendering.
+
+## 5. Integration and physical device verification
+
+- Full TypeScript check passed after correcting the React Native `fontVariant` type in `AvaServiceSettings.tsx`.
+- UI and polling regression checks, Neon theme tests (4/4), and exit GPS regression checks passed.
+- ARM64 Lab installed on Android 16 with existing app data preserved. Verified long-press AnyTLS and Shadowsocks editors, full Xray JSON editor (Save/Cancel below the text field; keyboard opens), English/Persian layout, App traffic settings and active local proxy disclosure.
+- Two UI hierarchy snapshots after multiple polling intervals were identical, both with VPN disconnected and connected; no idle-state failure or visible layout shift in the tested view.
+- AnyTLS connected, VPN was validated by Android, local HTTP proxy returned HTTP 204 in 0.42 s, then disconnected cleanly. No matching fatal JS/Android errors in the checked log window.
+- Other engines, second-device hotspot traffic, and all remaining visual screen/theme combinations have not been independently re-tested on-device in this UI pass.
