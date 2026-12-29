@@ -68,6 +68,7 @@ type ClientConfig struct {
 	MTUTestRetries                        int               `toml:"MTU_TEST_RETRIES"`
 	MTUTestTimeout                        float64           `toml:"MTU_TEST_TIMEOUT"`
 	MTUTestParallelism                    int               `toml:"MTU_TEST_PARALLELISM"`
+	EmbeddedResolverTransport             string            `toml:"-"`
 	MicroBurstTestEnabled                 bool              `toml:"MICRO_BURST_TEST_ENABLED"`
 	MicroBurstPacketCount                 int               `toml:"MICRO_BURST_PACKET_COUNT"`
 	MicroBurstParallelism                 int               `toml:"MICRO_BURST_PARALLELISM"`

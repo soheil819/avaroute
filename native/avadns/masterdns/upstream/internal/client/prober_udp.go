@@ -128,11 +128,7 @@ func (c *Client) probeConnectionMicroBurst(
 			RejectReason: fmt.Sprintf("dial error: %v", err),
 		}
 	}
-	defer func() {
-		if transport.conn != nil {
-			_ = transport.conn.Close()
-		}
-	}()
+	defer transport.Close()
 
 	return c.sendPipelinedMicroBurst(
 		ctx,

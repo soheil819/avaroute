@@ -116,6 +116,10 @@ func (c *Client) exchangeUDPQueryWithConn(conn *net.UDPConn, packet []byte, time
 }
 
 func (c *Client) sendOneWayDNSQuery(resolver Connection, packet []byte, deadline time.Time) error {
+	if c.usesTCPResolver() {
+		_, _, err := c.exchangeTCPDNS(context.Background(), resolver.ResolverLabel, packet, time.Until(deadline), nil)
+		return err
+	}
 	udpConn, err := c.getUDPConn(context.Background(), resolver.ResolverLabel)
 	if err != nil {
 		return err
@@ -254,11 +258,31 @@ func normalizeTimeout(timeout time.Duration, fallback time.Duration) time.Durati
 
 // udpQueryTransport wraps a UDP connection for queries.
 type udpQueryTransport struct {
-	conn *net.UDPConn
+	conn          *net.UDPConn
+	tcpContext    context.Context
+	tcpCancel     context.CancelFunc
+	resolverLabel string
+}
+
+func (t *udpQueryTransport) Close() error {
+	if t.tcpCancel != nil {
+		t.tcpCancel()
+	}
+	if t.conn != nil {
+		return t.conn.Close()
+	}
+	return nil
 }
 
 // newUDPQueryTransport creates a new transport for UDP queries to the specified resolver.
 func (c *Client) newUDPQueryTransport(ctx context.Context, resolverLabel string) (*udpQueryTransport, error) {
+	if c.usesTCPResolver() {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		tcpCtx, cancel := context.WithCancel(ctx)
+		return &udpQueryTransport{tcpContext: tcpCtx, tcpCancel: cancel, resolverLabel: resolverLabel}, nil
+	}
 	conn, err := c.dialUDPResolver(ctx, resolverLabel)
 	if err != nil {
 		return nil, err
@@ -271,7 +295,14 @@ func (c *Client) newUDPQueryTransport(ctx context.Context, resolverLabel string)
 
 // exchangeUDPQuery performs a synchronous UDP request-response cycle using the provided transport.
 func (c *Client) exchangeUDPQuery(transport *udpQueryTransport, packet []byte, timeout time.Duration) ([]byte, error) {
-	if transport == nil || transport.conn == nil {
+	if transport == nil {
+		return nil, net.ErrClosed
+	}
+	if transport.tcpContext != nil {
+		response, _, err := c.exchangeTCPDNS(transport.tcpContext, transport.resolverLabel, packet, timeout, nil)
+		return response, err
+	}
+	if transport.conn == nil {
 		return nil, net.ErrClosed
 	}
 
@@ -281,6 +312,13 @@ func (c *Client) exchangeUDPQuery(transport *udpQueryTransport, packet []byte, t
 // exchangeDNSOverConnection sends a DNS query and returns the extracted VPN packet,
 // decoding the answer as base64 when base64Reply is set.
 func (c *Client) exchangeDNSOverConnection(conn Connection, query []byte, base64Reply bool, timeout time.Duration) (VpnProto.Packet, error) {
+	if c.usesTCPResolver() {
+		response, _, err := c.exchangeTCPDNS(context.Background(), conn.ResolverLabel, query, timeout, nil)
+		if err != nil {
+			return VpnProto.Packet{}, err
+		}
+		return dnsparser.ExtractVPNResponse(response, base64Reply)
+	}
 	udpConn, err := c.getUDPConn(context.Background(), conn.ResolverLabel)
 	if err != nil {
 		return VpnProto.Packet{}, err

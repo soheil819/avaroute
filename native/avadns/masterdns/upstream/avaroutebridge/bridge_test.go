@@ -191,6 +191,67 @@ func serverFixture(t *testing.T, ctx context.Context, encryption int) (int, net.
 	}
 	return cfg.UDPPort, echo, dnsQueries
 }
+
+// A TCP/UDP front door on one port, as with CottenRouter. TCP queries are
+// RFC1035 framed and forwarded to the real upstream UDP server in the fixture.
+func tcpRouterFixture(t *testing.T, port int) *atomic.Int64 {
+	t.Helper()
+	addr := "127.0.0.1:" + strconv.Itoa(port)
+	listener, err := net.Listen("tcp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	count := new(atomic.Int64)
+	go func() {
+		for {
+			c, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+				var header [2]byte
+				if _, err := io.ReadFull(c, header[:]); err != nil {
+					return
+				}
+				n := int(binary.BigEndian.Uint16(header[:]))
+				if n < 12 {
+					return
+				}
+				packet := make([]byte, n)
+				if _, err := io.ReadFull(c, packet); err != nil {
+					return
+				}
+				count.Add(1)
+				up, err := net.Dial("udp4", addr)
+				if err != nil {
+					return
+				}
+				defer up.Close()
+				_ = up.SetDeadline(time.Now().Add(4 * time.Second))
+				if _, err := up.Write(packet); err != nil {
+					return
+				}
+				buf := make([]byte, 65537)
+				n, err = up.Read(buf[2:])
+				if err != nil || n < 12 {
+					return
+				}
+				binary.BigEndian.PutUint16(buf, uint16(n))
+				_, _ = c.Write(buf[:n+2])
+			}()
+		}
+	}()
+	return count
+}
+func profileJSONTransport(port int, typ string, mode int, transport string) []byte {
+	p := profile{Type: typ, Domain: fixtureDomain, Key: fixtureKey, Encryption: &mode, Resolvers: []string{"127.0.0.1:" + strconv.Itoa(port)}}
+	p.Options = map[string]json.RawMessage{"RESOLVER_TRANSPORT": json.RawMessage(strconv.Quote(transport))}
+	b, _ := json.Marshal(p)
+	return b
+}
 func profileJSON(port int, typ string, mode int) []byte {
 	b, _ := json.Marshal(profile{Type: typ, Domain: fixtureDomain, Key: fixtureKey, Encryption: &mode, Resolvers: []string{"127.0.0.1:" + strconv.Itoa(port)}})
 	return b
@@ -258,17 +319,22 @@ func connectRequest(t *testing.T, c net.Conn, cmd byte, port int) []byte {
 }
 func TestRealMasterDNSAndStormDNS(t *testing.T) {
 	for _, fixture := range []struct {
-		typ  string
-		mode int
-	}{{"masterdns", 1}, {"masterdns", 5}, {"stormdns", 5}} {
-		t.Run(fmt.Sprintf("%s-method-%d", fixture.typ, fixture.mode), func(t *testing.T) {
+		typ       string
+		mode      int
+		transport string
+	}{{"masterdns", 1, "udp"}, {"masterdns", 5, "udp"}, {"stormdns", 5, "udp"}, {"masterdns", 1, "tcp"}} {
+		t.Run(fmt.Sprintf("%s-method-%d-%s", fixture.typ, fixture.mode, fixture.transport), func(t *testing.T) {
 			typ, mode := fixture.typ, fixture.mode
 			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
 			port, _, dnsCount := serverFixture(t, ctx, mode)
+			var tcpCount *atomic.Int64
+			if fixture.transport == "tcp" {
+				tcpCount = tcpRouterFixture(t, port)
+			}
 			protect, count := protector(t, 1)
 			proxy := reserveTCP(t)
-			s, e := Start(ctx, profileJSON(port, typ, mode), protect, proxy, fixtureUser, fixturePass)
+			s, e := Start(ctx, profileJSONTransport(port, typ, mode, fixture.transport), protect, proxy, fixtureUser, fixturePass)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -342,6 +408,12 @@ func TestRealMasterDNSAndStormDNS(t *testing.T) {
 				t.Fatal("DNS did not cross real upstream")
 			}
 			t.Log("Verified tunneled UDP DNS matching transaction and loopback server query")
+			if tcpCount != nil {
+				if tcpCount.Load() == 0 {
+					t.Fatal("no TCP DNS frames reached the front door")
+				}
+				t.Logf("Actual TCP DNS frames: %d", tcpCount.Load())
+			}
 			uc.Close()
 			datagram.Close()
 			if e := s.Close(); e != nil {
@@ -403,5 +475,39 @@ func TestExactEncryptionAndMultiplexMicroBurst(t *testing.T) {
 	data, _ := json.Marshal(p)
 	if _, err := parse(data, protect, 12345, fixtureUser, fixturePass); err == nil {
 		t.Fatal("missing explicit mode accepted")
+	}
+}
+
+func TestTCPDNSOptionsAndDeniedProtection(t *testing.T) {
+	protect, calls := protector(t, 0)
+	cfg, err := parse(profileJSONTransport(53, "masterdns", 1, "tcp"), protect, 12345, fixtureUser, fixturePass)
+	if err != nil || cfg.EmbeddedResolverTransport != "tcp" || cfg.MicroBurstTestEnabled || cfg.RecheckBurstTestEnabled {
+		t.Fatal("TCP resolver must disable burst qualification")
+	}
+	for _, transport := range []string{"auto", "TCP", ""} {
+		if _, err := parse(profileJSONTransport(53, "masterdns", 1, transport), protect, 12345, fixtureUser, fixturePass); err == nil {
+			t.Fatal("invalid transport accepted")
+		}
+	}
+	data := profileJSONTransport(53, "masterdns", 1, "tcp")
+	var p profile
+	if err := json.Unmarshal(data, &p); err != nil {
+		t.Fatal(err)
+	}
+	p.Options["MICRO_BURST_TEST_ENABLED"] = json.RawMessage("true")
+	data, _ = json.Marshal(p)
+	if _, err := parse(data, protect, 12345, fixtureUser, fixturePass); err == nil {
+		t.Fatal("UDP-only burst allowed for TCP")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	port, _, _ := serverFixture(t, ctx, 1)
+	count := tcpRouterFixture(t, port)
+	if s, err := Start(ctx, profileJSONTransport(port, "masterdns", 1, "tcp"), protect, reserveTCP(t), fixtureUser, fixturePass); err == nil {
+		s.Close()
+		t.Fatal("unprotected TCP accepted")
+	}
+	if calls.Load() == 0 || count.Load() != 0 {
+		t.Fatal("TCP did not fail before network exchange")
 	}
 }

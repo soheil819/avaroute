@@ -116,6 +116,7 @@ func parse(data []byte, protectPath string, port int, user, pass string) (config
 	// The single-port CottenRouter multiplexer can accept the MTU probe
 	// but fail burst qualification. Avoid that optional test by default.
 	cfg.MicroBurstTestEnabled = false
+	cfg.EmbeddedResolverTransport = "udp"
 	cfg.MicroBurstParallelism = 4
 	cfg.MTUTestTimeout = 1.5
 	cfg.MTUTestRetries = 1
@@ -133,6 +134,12 @@ func parse(data []byte, protectPath string, port int, user, pass string) (config
 				return cfg, errProfile
 			}
 			cfg.MicroBurstTestEnabled = *enabled
+		case "RESOLVER_TRANSPORT":
+			var transport *string
+			if json.Unmarshal(value, &transport) != nil || transport == nil || (*transport != "udp" && *transport != "tcp") {
+				return cfg, errProfile
+			}
+			cfg.EmbeddedResolverTransport = *transport
 		case "BASE_ENCODE_DATA":
 			if json.Unmarshal(value, &cfg.BaseEncodeData) != nil {
 				return cfg, errProfile
@@ -157,6 +164,12 @@ func parse(data []byte, protectPath string, port int, user, pass string) (config
 			return cfg, errProfile
 		}
 	}
+	if cfg.EmbeddedResolverTransport == "tcp" && cfg.MicroBurstTestEnabled {
+		return cfg, errProfile
+	}
+	// Requalification uses the same optional UDP burst technique; honor the
+	// multiplex-safe selection throughout the session, not only startup.
+	cfg.RecheckBurstTestEnabled = cfg.MicroBurstTestEnabled
 	return cfg, nil
 }
 

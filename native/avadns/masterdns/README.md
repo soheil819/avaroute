@@ -32,13 +32,18 @@ Profile data is in memory only, never written to disk:
   literal resolver endpoints; `system_resolvers` is used only if provided
   by the trusted outer Android network when the profile has no explicit
   resolver. No invented/public/system fallback or resolver range scan.
-- Encryption IDs 3/4/5 (AES-128/192/256-GCM) only. IDs 0/1/2 (none, XOR,
-  unauthenticated ChaCha20) are intentionally not connectable. No automatic
-  cipher downgrade. Compatible upstream key derivation is preserved.
+- Explicit encryption IDs 1 (legacy XOR), 3/4/5 (AES-128/192/256-GCM). XOR
+  provides neither modern confidentiality nor authentication; choose it only
+  when an existing server explicitly requires it. IDs 0/2 and missing IDs
+  are rejected. No automatic downgrade. Upstream key derivation is preserved.
 - Optional bounded dial/multiplex options: BASE_ENCODE_DATA (boolean),
   UPLOAD_COMPRESSION_TYPE/DOWNLOAD_COMPRESSION_TYPE (0..3),
-  RESOLVER_BALANCING_STRATEGY (0..9). File, listener, logging, stdin and
-  persistence overrides are prohibited.
+  RESOLVER_BALANCING_STRATEGY (0..9), MICRO_BURST_TEST_ENABLED (boolean,
+  default false for multiplexed UDP port 53), RESOLVER_TRANSPORT (exact
+  "udp" default or "tcp"). TCP uses RFC1035 framing on one protected socket
+  per exchange, no automatic fallback; UDP-only burst qualification is
+  disabled on TCP and explicitly enabling it is rejected. File, listener,
+  logging, stdin and persistence overrides are prohibited.
 - Every upstream resolver socket goes through upstream's official
   FD_CONTROL_UNIX_SOCKET `SCM_RIGHTS` protection handshake, requiring the
   success status byte. Android supplies the existing abstract Unix protect
@@ -92,5 +97,7 @@ The host integration tests launch the pinned official server bound to
 loopback and use a local-only synthetic server-side SOCKS+DNS fixture.
 No system routing, VPN or external service is changed. Both import kinds
 exercise actual encrypted TCP (32 KiB bidirectional) and UDP DNS requests
-matched to the synthetic upstream. The tests reject missing/negative
-protection, incorrect SOCKS authentication and weak cipher choices.
+matched to the synthetic upstream. The same-port TCP/UDP front-door fixture
+checks real framed DNS TCP transport and official upstream interoperability
+with explicit XOR. The tests reject missing/negative protection (including
+TCP), incorrect SOCKS authentication, and unsupported or missing cipher IDs.

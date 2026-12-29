@@ -313,7 +313,7 @@ func (c *Client) StartAsyncRuntime(parentCtx context.Context) error {
 
 	// 3. Open dedicated UDP sockets for each RX/TX worker.
 	conns := make([]*net.UDPConn, 0, c.tunnelRX_TX_Workers)
-	for i := 0; i < c.tunnelRX_TX_Workers; i++ {
+	for i := 0; !c.usesTCPResolver() && i < c.tunnelRX_TX_Workers; i++ {
 		conn, err := c.listenUDPProtected(runtimeCtx, "0.0.0.0:0")
 		if err != nil {
 			for _, opened := range conns {
@@ -348,7 +348,7 @@ func (c *Client) StartAsyncRuntime(parentCtx context.Context) error {
 	}
 
 	// 6. Spawn Reader Workers (High-speed ingestion)
-	for i := 0; i < c.tunnelRX_TX_Workers; i++ {
+	for i := 0; !c.usesTCPResolver() && i < c.tunnelRX_TX_Workers; i++ {
 		c.asyncWG.Add(1)
 		go c.asyncReaderWorker(runtimeCtx, i, conns[i])
 	}
@@ -368,7 +368,11 @@ func (c *Client) StartAsyncRuntime(parentCtx context.Context) error {
 	// 7. Spawn Writer Workers (UDP send stage)
 	for i := 0; i < c.tunnelRX_TX_Workers; i++ {
 		c.asyncWG.Add(1)
-		go c.asyncWriterWorker(runtimeCtx, i, conns[i])
+		if c.usesTCPResolver() {
+			go c.asyncTCPWriterWorker(runtimeCtx)
+		} else {
+			go c.asyncWriterWorker(runtimeCtx, i, conns[i])
+		}
 	}
 
 	// 8. Spawn Dispatcher (Fair Queuing & Packing)

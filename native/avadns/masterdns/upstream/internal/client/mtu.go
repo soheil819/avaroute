@@ -721,9 +721,9 @@ func (c *Client) recheckInactiveResolver(ctx context.Context, conn Connection) {
 	if err != nil {
 		return
 	}
-	defer transport.conn.Close()
+	defer transport.Close()
 	stopCancellation := context.AfterFunc(ctx, func() {
-		_ = transport.conn.Close()
+		_ = transport.Close()
 	})
 	defer stopCancellation()
 
@@ -892,7 +892,7 @@ func (c *Client) confirmResolverDown(conn *Connection, window time.Duration) boo
 	if err != nil {
 		return true
 	}
-	defer transport.conn.Close()
+	defer transport.Close()
 
 	timeout := 350 * time.Millisecond
 	if window > 0 && window < time.Second {
@@ -941,16 +941,14 @@ func (c *Client) probeConnectionMTU(ctx context.Context, conn Connection, maxUpl
 	if err != nil {
 		return result, mtuRejectUpload
 	}
-	defer probeTransport.conn.Close()
+	defer probeTransport.Close()
 
 	if ctx != nil {
 		if ctx.Err() != nil {
 			return result, mtuRejectUpload
 		}
 		stop := context.AfterFunc(ctx, func() {
-			if probeTransport.conn != nil {
-				_ = probeTransport.conn.Close()
-			}
+			_ = probeTransport.Close()
 		})
 		defer stop()
 	}
