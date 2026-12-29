@@ -376,6 +376,15 @@ public class MixedCheck {
       var wgOut=XraySubscription.INSTANCE.checkedOutbound(new org.json.JSONObject(rbRows.get(0).getProfile().substring("ava-outbound:".length())));
       var wgSettings=wgOut.getJSONObject("settings");
       need(wgSettings.getBoolean("noKernelTun")&&wgSettings.getJSONArray("peers").getJSONObject(0).getString("endpoint").equals("vpn.example.test:51820"),"Xray WireGuard uses userspace and exact endpoint");
+      var runtimeWg=com.avatun.mobile.WireGuardXrayProfile.INSTANCE.runtimeOutbound(wgOut,h->{
+        need(h.equals("vpn.example.test"),"resolve only WireGuard endpoint host");
+        try{return List.of(java.net.InetAddress.getByName("2001:db8::1"),java.net.InetAddress.getByName("192.0.2.23"));}catch(Exception e){throw new AssertionError(e);}
+      });
+      need(runtimeWg.getJSONObject("settings").getJSONArray("peers").getJSONObject(0).getString("endpoint").equals("192.0.2.23:51820"),"WireGuard runtime bootstrap chooses numeric IPv4");
+      need(wgSettings.getJSONArray("peers").getJSONObject(0).getString("endpoint").equals("vpn.example.test:51820"),"stored WireGuard hostname untouched");
+      need(com.avatun.mobile.WireGuardXrayProfile.INSTANCE.runtimeOutbound(runtimeWg,h->{throw new AssertionError("literal endpoint must bypass lookup");}).toString().equals(runtimeWg.toString()),"numeric WireGuard endpoint preserved");
+      try{com.avatun.mobile.WireGuardXrayProfile.INSTANCE.runtimeOutbound(wgOut,h->List.of());throw new AssertionError("missing underlay DNS must fail");}catch(IllegalStateException expected){}
+
       need(rbRows.get(5).getNativeConfig().contains("[Interface]")&&rbRows.get(5).getProfile()==null,"Independent native WireGuard preserved");
       need(XraySubscription.INSTANCE.parse(wgUri).get(0).getKind().equals("WireGuard"),"Generic WG remains native");
       need(XraySubscription.INSTANCE.parse(wgOut.toString()).get(0).getKind().equals("WIREGUARD_XRAY"),"Xray JSON remains independently selectable");

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -187,8 +188,10 @@ open class XrayVpnService : VpnService() {
                             check(!revoked)
                             val full=profile?.takeIf{it.startsWith(XrayFullProfile.PREFIX)}?.let{runCatching{XrayFullProfile.parse(it)}.getOrNull()}
                             if(full!=null){
-                                positions.add(index)
-                                configs.put(JSONObject().put("xrayJson",full.probe().toString()).put("outboundTag","proxy"))
+                                runCatching { wireGuardRuntimeConfig(JSONObject(full.probe().toString())) }.getOrNull()?.let { runtime ->
+                                    positions.add(index)
+                                    configs.put(JSONObject().put("xrayJson",runtime.toString()).put("outboundTag","proxy"))
+                                }
                                 return@forEachIndexed
                             }
                             val outbound = runCatching {
@@ -199,7 +202,7 @@ open class XrayVpnService : VpnService() {
                                     dns!=null->AvaSingBridge.openDns(this,dns){!revoked}.also(bridges::add).outbound
                                     hy!=null->AvaSingBridge.openHysteria(this,hy){!revoked}.also(bridges::add).outbound
                                     sing!=null->AvaSingBridge.open(this,sing){!revoked}.also(bridges::add).outbound
-                                    else->project(profile)
+                                    else->wireGuardRuntime(project(profile))
                                 }
                                 projected.put("tag", "test")
                             }.getOrNull()
@@ -417,12 +420,37 @@ open class XrayVpnService : VpnService() {
             catch (_: Exception) { throw ProfileException("E_XRAY_LINK") }
     }
 
+    /** Only the WireGuard transport endpoint needs this bootstrap resolution.
+     * Never ask the active VPN's resolver to reach its own peer. */
+    private fun wireGuardRuntime(outbound:JSONObject):JSONObject =
+        WireGuardXrayProfile.runtimeOutbound(outbound) { host ->
+            val cm=getSystemService(ConnectivityManager::class.java)
+            fun physical(n:android.net.Network)=cm.getNetworkCapabilities(n)?.let {
+                it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            }==true
+            val network=cm.activeNetwork?.takeIf(::physical)
+                ?:cm.allNetworks.firstOrNull(::physical)?:error("no physical underlay")
+            network.getAllByName(host).toList().also {
+                if(BuildConfig.DEBUG) android.util.Log.i("AvaWireGuardXray","underlay-endpoint-resolved")
+            }
+        }
+
+    private fun wireGuardRuntimeConfig(core:JSONObject):JSONObject {
+        val outbounds=core.getJSONArray("outbounds")
+        for(i in 0 until outbounds.length()) {
+            val outbound=outbounds.getJSONObject(i)
+            if(outbound.optString("protocol")=="wireguard") outbounds.put(i,wireGuardRuntime(outbound))
+        }
+        return core
+    }
+
     private fun open(profile: String?, opts: String?): String? {
         val sing=profile?.let(AvaSingProfile::parse)
         val hy=profile?.let(AvaHysteriaProfile::parse)?.takeIf{AvaSingSupport.hysteriaAvailable()}
         val dnsCarrier=profile?.let { DnsCarrierProfile.parse(it) }?.takeIf{AvaDnsSupport.available(it.kind)}
         val full=try{profile?.takeIf{it.startsWith(XrayFullProfile.PREFIX)}?.let(XrayFullProfile::parse)}catch(_:Exception){return "E_XRAY_PROFILE"}
-        val standardOutbound = try { if(full==null&&sing==null&&hy==null&&dnsCarrier==null) project(profile) else null } catch (e: ProfileException) { return e.code }
+        val standardOutbound = try { if(full==null&&sing==null&&hy==null&&dnsCarrier==null) wireGuardRuntime(project(profile)) else null } catch (e: ProfileException) { return e.code }
         catch (_: Exception) { return "E_XRAY_PROFILE" }
         catch (_: LinkageError) { return "E_NOT_SUPPORTED" }
         val options = try { XrayClientOptions.parse(opts).let{if(full!=null)it.copy(mtu=full.mtu,localProxy=null) else it} } catch (_: Exception) { return "E_XRAY_OPTIONS" }
@@ -451,11 +479,14 @@ open class XrayVpnService : VpnService() {
                 hy!=null -> AvaSingBridge.openHysteria(this,hy){!revoked}
                 else -> AvaSingBridge.open(this,requireNotNull(sing)){!revoked}
             }).also { singBridge=it }.outbound
+            // Resolve full editor WireGuard peers before the TUN takes over
+            // system DNS. The original user JSON remains unchanged.
+            val runtimeFull=full?.let{wireGuardRuntimeConfig(JSONObject(it.json.toString()))}
             val device = try { options.apply(Builder().setSession("AvaRoute Xray")).establish() }
                 catch (_: android.content.pm.PackageManager.NameNotFoundException) { return "E_XRAY_OPTIONS" }
             if (device == null) return "E_XRAY_CONSENT"
             tun = device
-            val core=full?.runtime(device.fd)?:XrayFullProfile.ordinary(requireNotNull(outbound),options)
+            val core=runtimeFull?.put("env",JSONObject().put("xray.tun.fd",device.fd.toString()))?:XrayFullProfile.ordinary(requireNotNull(outbound),options)
                 .put("env",JSONObject().put("xray.tun.fd",device.fd.toString()))
             val outbounds=core.getJSONArray("outbounds")
             // The Naive HTTPS outbound does not negotiate UDP-over-TCP in

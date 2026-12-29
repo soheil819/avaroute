@@ -3,6 +3,9 @@ package com.avatun.mobile
 import com.wireguard.config.Config
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.InetAddress
+import java.net.Inet4Address
+import java.net.URI
 
 /** An independent WireGuard outbound for Xray's userspace network stack. */
 internal object WireGuardXrayProfile {
@@ -48,6 +51,27 @@ internal object WireGuardXrayProfile {
         iface.mtu.ifPresent { require(it in 576..65535); settings.put("mtu",it) }
         if (iface.dnsServers.isNotEmpty()) settings.put("remoteDNS",JSONArray(iface.dnsServers.map { it.hostAddress }))
         return JSONObject().put("protocol","wireguard").put("settings",settings)
+    }
+
+    /** Resolve WireGuard's outer endpoint on Android's verified underlay before
+     * starting Xray. Its userspace engine otherwise tries to resolve the peer
+     * through its own DNS client after the Android TUN is established. Keep
+     * the imported hostname and key material unchanged in persistent storage. */
+    fun runtimeOutbound(primary:JSONObject, lookup:(String)->List<InetAddress>): JSONObject {
+        if(primary.optString("protocol")!="wireguard") return primary
+        val result=JSONObject(primary.toString())
+        val peer=result.getJSONObject("settings").getJSONArray("peers").getJSONObject(0)
+        val endpoint=peer.getString("endpoint")
+        val uri=URI("udp://$endpoint")
+        val host=requireNotNull(uri.host).removeSurrounding("[", "]")
+        require(uri.port in 1..65535)
+        // Validated literal endpoints do not require a separate DNS lookup.
+        if(':' in host || host.matches(Regex("[0-9]+(?:\\.[0-9]+){3}"))) return result
+        val candidates=lookup(host).filterNot { it.isAnyLocalAddress || it.isLoopbackAddress || it.isMulticastAddress || it.isLinkLocalAddress }
+        val ip=candidates.firstOrNull{it is Inet4Address}?:candidates.firstOrNull()?:error("WireGuard peer unavailable")
+        val address=requireNotNull(ip.hostAddress).substringBefore('%')
+        peer.put("endpoint",if(':' in address) "[$address]:${uri.port}" else "$address:${uri.port}")
+        return result
     }
 
     fun project(primary:JSONObject): JSONObject {
