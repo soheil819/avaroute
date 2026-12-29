@@ -71,6 +71,10 @@ class L2tpModule(private val context: ReactApplicationContext) : ReactContextBas
         promise.resolve(if (consent != null) "connecting" else L2tpVpnService.state)
     }.let { Unit }
 
+    @ReactMethod fun diagnostic(promise: Promise) = main.post {
+        promise.resolve(L2tpVpnService.diagnostic)
+    }.let { Unit }
+
     @ReactMethod fun rates(promise: Promise) {
         main.post {
             promise.resolve(L2tpVpnService.liveRates()?.let { rate ->

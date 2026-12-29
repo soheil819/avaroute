@@ -72,7 +72,15 @@ class TunnelException(
     cause: Throwable? = null,
 ) : Exception(message, cause)
 
+/** Fixed protocol/data-path categories. Deliberately never carry peer text, endpoints,
+ * credentials, packet contents or exception strings. */
+enum class TunnelDiagnostic {
+    TUN_ESTABLISH_FAILED, TUN_READ_FAILED, TUN_WRITE_FAILED, TUN_PACKET_DROPPED,
+    UDP_READ_FAILED, PEER_L2TP_CLOSED, PPP_CLOSED, PPP_FAILED, MAINTENANCE_FAILED,
+}
+
 interface TunnelListener {
+    fun onDiagnostic(event: TunnelDiagnostic) {}
     fun onStateChanged(state: TunnelState, detail: String?) {}
     fun onConnected(info: TunnelInfo) {}
     fun onStats(stats: TunnelStats) {}

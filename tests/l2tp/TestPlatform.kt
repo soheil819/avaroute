@@ -71,6 +71,8 @@ class FakeTun(val params: TunParameters) : TunInterface {
     private val outbound = LinkedBlockingQueue<ByteArray>()
 
     @Volatile private var closed = false
+    val rejectNextInbound = java.util.concurrent.atomic.AtomicBoolean(false)
+    val failNextInbound = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun inject(packet: ByteArray) {
         outbound.put(packet)
@@ -89,6 +91,13 @@ class FakeTun(val params: TunParameters) : TunInterface {
 
     override fun writePacket(buffer: ByteArray, offset: Int, length: Int) {
         inbound.put(buffer.copyOfRange(offset, offset + length))
+    }
+
+    override fun acceptPacket(buffer: ByteArray, offset: Int, length: Int): Boolean {
+        if (failNextInbound.compareAndSet(true, false)) throw java.io.IOException("fixture interface failure")
+        if (rejectNextInbound.compareAndSet(true, false)) return false
+        writePacket(buffer, offset, length)
+        return true
     }
 
     override fun close() {

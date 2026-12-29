@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import com.arcansecurity.vpn.l2tpipsec.core.tunnel.*
 import java.net.Inet4Address
 import java.util.UUID
@@ -24,6 +25,9 @@ class L2tpVpnService : VpnService() {
     internal companion object {
         const val ACTION_START = "com.avatun.mobile.START_L2TP"
         private const val NOTIFICATION_ID = 28179
+        private const val DIAG_TAG = "AvaL2tp"
+        @Volatile var diagnostic: String? = null
+            private set
         private var queued: L2tpRequest? = null // main looper
         private var owner: L2tpVpnService? = null
         var state = "disconnected"
@@ -40,6 +44,7 @@ class L2tpVpnService : VpnService() {
         fun enqueue(request: L2tpRequest): Boolean {
             if (busy()) return false
             queued = request
+            diagnostic = null
             state = "connecting"
             return true
         }
@@ -60,7 +65,7 @@ class L2tpVpnService : VpnService() {
                 done()
             } else {
                 active.stopWaiters.add(done)
-                active.requestStop()
+                active.requestStop(origin = StopOrigin.USER)
             }
         }
     }
@@ -72,6 +77,17 @@ class L2tpVpnService : VpnService() {
     private var finishError: String? = null
     private var sessionStartId = 0
     private var historyStarted = false
+    private enum class StopOrigin { USER, DEADLINE, SYSTEM_REVOKED, SERVICE_DESTROYED, SECURITY, NETWORK_MISSING }
+    @Volatile private var lastCoreEvent: TunnelDiagnostic? = null
+    private var underlaySnapshotMissing = false
+
+    // Only fixed enums/tokens and counters reach logcat or the JS diagnostic
+    // bridge; never use exception messages, profile data, hostnames or packet text.
+    private fun report(code: String, terminal: Boolean = false) {
+        if (terminal) diagnostic = code
+        val active = tunnel
+        Log.i(DIAG_TAG, "$code up=${active?.payloadBytesOut ?: 0} down=${active?.payloadBytesIn ?: 0}")
+    }
     private val historySession = UUID.randomUUID().toString()
     private val meter = OpenVpnTrafficMeter()
     @Volatile private var tunnel: L2tpIpsecTunnel? = null
@@ -85,15 +101,24 @@ class L2tpVpnService : VpnService() {
             recordHistory()
             val cm = getSystemService(ConnectivityManager::class.java)
             val chosen = network
-            if (chosen == null || cm.getNetworkCapabilities(chosen) == null) {
-                requestStop("E_L2TP_NETWORK")
+            if (chosen == null) {
+                requestStop("E_L2TP_NETWORK", StopOrigin.NETWORK_MISSING)
                 return
+            }
+            // After establish(), Android may temporarily hide the previous default
+            // network from this VPN UID. A null capabilities snapshot is not proof
+            // of transport failure. The protected, network-bound socket cannot
+            // silently migrate to another network; its real I/O/liveness detects loss.
+            val hidden = runCatching { cm.getNetworkCapabilities(chosen) == null }.getOrDefault(true)
+            if (hidden != underlaySnapshotMissing) {
+                underlaySnapshotMissing = hidden
+                report(if (hidden) "UNDERLAY_SNAPSHOT_HIDDEN" else "UNDERLAY_SNAPSHOT_VISIBLE")
             }
             main.postDelayed(this, 2_000)
         }
     }
     private val connectionDeadline = Runnable {
-        if (pending != null) requestStop("E_L2TP_TIMEOUT")
+        if (pending != null) requestStop("E_L2TP_TIMEOUT", StopOrigin.DEADLINE)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -158,15 +183,24 @@ class L2tpVpnService : VpnService() {
                 connectTimeoutMs = 45_000,
             )
             val active = L2tpIpsecTunnel(config, factory, tunProvider, object : TunnelListener {
+                override fun onStateChanged(state: TunnelState, detail: String?) {
+                    report("CORE_STATE_" + state.name)
+                }
+                override fun onDiagnostic(event: TunnelDiagnostic) {
+                    if (event != TunnelDiagnostic.TUN_PACKET_DROPPED) lastCoreEvent = event
+                    report("CORE_EVENT_" + event.name)
+                }
                 override fun onConnected(info: TunnelInfo) {
                     if (!info.udpEncapsulated || info.pppAuthDescription == "none") {
-                        main.post { requestStop("E_L2TP_SECURITY") }
+                        main.post { requestStop("E_L2TP_SECURITY", StopOrigin.SECURITY) }
                         return
                     }
                     main.post { engineConnected() }
                 }
                 override fun onFailed(kind: TunnelErrorKind, message: String, cause: Throwable?) {
                     // Do not log or forward upstream exception text, identities or credentials.
+                    val event = lastCoreEvent
+                    report("CORE_FAILED_" + kind.name + (event?.let { "_" + it.name } ?: ""), terminal = !stopRequested.get())
                     main.post {
                         if (owner === this@L2tpVpnService && !stopRequested.get()) {
                             finishError = when (kind) {
@@ -175,7 +209,7 @@ class L2tpVpnService : VpnService() {
                                 TunnelErrorKind.IKE_PROPOSAL_REJECTED -> "E_L2TP_PROPOSAL"
                                 TunnelErrorKind.IKE_AUTH_FAILED, TunnelErrorKind.PPP_AUTH_FAILED -> "E_L2TP_AUTH"
                                 TunnelErrorKind.IPSEC_SA_FAILED -> "E_L2TP_SECURITY"
-                                else -> "E_L2TP_FAILED"
+                                else -> if (historyStarted) "E_L2TP_RUNTIME" else "E_L2TP_FAILED"
                             }
                         }
                     }
@@ -185,6 +219,7 @@ class L2tpVpnService : VpnService() {
             if (stopRequested.get()) { factory.closeAll(); return }
             active.run()
         } catch (_: Exception) {
+            if (!stopRequested.get()) report("ENGINE_EXCEPTION", terminal = true)
             main.post { if (owner === this && !stopRequested.get()) finishError = "E_L2TP_NETWORK" }
         } finally {
             device?.close()
@@ -199,6 +234,7 @@ class L2tpVpnService : VpnService() {
         pending = null
         main.removeCallbacks(connectionDeadline)
         state = "connected"
+        report("SERVICE_CONNECTED")
         historyStarted = true
         AvaTrafficHistory.observe(this, "l2tp", historySession, 0, 0)
         recordHistory()
@@ -216,8 +252,9 @@ class L2tpVpnService : VpnService() {
         }
     }
 
-    private fun requestStop(error: String? = null) {
+    private fun requestStop(error: String? = null, origin: StopOrigin) {
         if (!stopRequested.compareAndSet(false, true)) return
+        report("SERVICE_STOP_" + origin.name, terminal = true)
         finishError = error
         main.removeCallbacks(historyTicker)
         main.removeCallbacks(connectionDeadline)
@@ -228,6 +265,7 @@ class L2tpVpnService : VpnService() {
     }
 
     private fun finish(error: String?) {
+        report("SERVICE_FINISH_" + (if (error == null) "CLOSED" else "FAILED"))
         main.removeCallbacks(historyTicker)
         main.removeCallbacks(connectionDeadline)
         recordHistory(true)
@@ -249,10 +287,10 @@ class L2tpVpnService : VpnService() {
         stopSelf(sessionStartId)
     }
 
-    override fun onRevoke() { main.post { requestStop() } }
+    override fun onRevoke() { main.post { requestStop(origin = StopOrigin.SYSTEM_REVOKED) } }
     override fun onDestroy() {
         if (owner === this) {
-            requestStop()
+            requestStop(origin = StopOrigin.SERVICE_DESTROYED)
             sockets?.closeAll()
             finish(finishError)
         }

@@ -40,6 +40,14 @@ interface TunInterface : Closeable {
     fun readPacket(buffer: ByteArray): Int
 
     fun writePacket(buffer: ByteArray, offset: Int, length: Int)
+
+    /** False means the platform dropped this individual packet (e.g. transient TUN
+     * buffer pressure), not that the whole interface was lost. Count a payload only
+     * after the platform accepts it. Other implementations keep the default. */
+    fun acceptPacket(buffer: ByteArray, offset: Int, length: Int): Boolean {
+        writePacket(buffer, offset, length)
+        return true
+    }
 }
 
 data class TunParameters(

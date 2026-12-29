@@ -5,8 +5,9 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.arcansecurity.vpn.l2tpipsec.core.tunnel.*
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -118,19 +119,47 @@ internal class L2tpAndroidTun(
 
     private class DescriptorTun(private val descriptor: ParcelFileDescriptor) : TunInterface {
         private val closed = AtomicBoolean(false)
-        private val input = FileInputStream(descriptor.fileDescriptor)
-        private val output = FileOutputStream(descriptor.fileDescriptor)
         override fun readPacket(buffer: ByteArray): Int {
-            if (closed.get()) return -1
-            return input.read(buffer)
+            // Operate on the fd directly: FileInputStream/FileOutputStream wrap
+            // errno as an opaque IOException, losing the distinction between
+            // transient packet-buffer pressure and a dead interface.
+            while (!closed.get()) {
+                try { return Os.read(descriptor.fileDescriptor, buffer, 0, buffer.size) }
+                catch (e: ErrnoException) {
+                    if (closed.get()) return -1
+                    if (e.errno == OsConstants.EINTR || e.errno == OsConstants.EAGAIN) {
+                        Thread.sleep(10) // avoid spinning if the device is temporarily nonblocking
+                        continue
+                    }
+                    throw IOException("TUN read unavailable", e)
+                }
+            }
+            return -1
         }
         override fun writePacket(buffer: ByteArray, offset: Int, length: Int) {
+            acceptPacket(buffer, offset, length)
+        }
+        override fun acceptPacket(buffer: ByteArray, offset: Int, length: Int): Boolean {
             if (closed.get()) throw IOException("TUN closed.")
-            output.write(buffer, offset, length)
+            repeat(2) {
+                try {
+                    // TUN writes are complete packets. Never retry a partial write
+                    // as a separate fragment or claim bytes the kernel did not accept.
+                    return Os.write(descriptor.fileDescriptor, buffer, offset, length) == length
+                } catch (e: ErrnoException) {
+                    if (closed.get()) throw IOException("TUN closed.")
+                    when (e.errno) {
+                        OsConstants.EINTR -> Unit // retry once
+                        OsConstants.EAGAIN, OsConstants.ENOBUFS, OsConstants.EMSGSIZE, OsConstants.EINVAL -> return false
+                        else -> throw IOException("TUN write unavailable", e)
+                    }
+                }
+            }
+            return false
         }
         override fun close() {
             if (!closed.compareAndSet(false, true)) return
-            // The one shared descriptor owns both streams.
+            // The one shared descriptor owns the read/write fd.
             runCatching { descriptor.close() }
         }
     }

@@ -42,6 +42,8 @@ class L2tpIpsecTunnelLoopbackTest {
         @Volatile var info: TunnelInfo? = null
         @Volatile var kind: TunnelErrorKind? = null
         @Volatile var message: String? = null
+        val diagnostics = java.util.concurrent.CopyOnWriteArrayList<TunnelDiagnostic>()
+        override fun onDiagnostic(event: TunnelDiagnostic) { diagnostics.add(event) }
 
         override fun onConnected(info: TunnelInfo) {
             this.info = info
@@ -118,6 +120,51 @@ class L2tpIpsecTunnelLoopbackTest {
         Thread.sleep(150)
         assertEquals(1, server.ipPacketsReceived.get())
         assertEquals(packet.size.toLong(), tunnel.payloadBytesOut)
+    }
+
+    @Test
+    fun `a rejected TUN packet is not counted and does not disconnect the tunnel`() {
+        val server = FakeVpnServer(PSK, ppp = peer())
+        val (tunnel, recorder, provider) = start(server)
+        val tun = provider.established!!
+        val first = ipPacket(1)
+        val second = ipPacket(2)
+        tun.rejectNextInbound.set(true)
+        tun.inject(first)
+        val deadline = System.currentTimeMillis() + 5_000
+        while (TunnelDiagnostic.TUN_PACKET_DROPPED !in recorder.diagnostics && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertTrue(TunnelDiagnostic.TUN_PACKET_DROPPED in recorder.diagnostics)
+        assertEquals(0L, tunnel.payloadBytesIn)
+        assertEquals(TunnelState.CONNECTED, tunnel.state)
+        tun.inject(second)
+        assertTrue(second.contentEquals(tun.awaitInbound(10_000)!!))
+        val counted = System.currentTimeMillis() + 2_000
+        while (tunnel.payloadBytesIn < second.size && System.currentTimeMillis() < counted) Thread.sleep(10)
+        assertEquals(second.size.toLong(), tunnel.payloadBytesIn)
+        assertEquals(TunnelState.CONNECTED, tunnel.state)
+    }
+
+    @Test
+    fun `a genuinely dead TUN write reports the interface and closes the tunnel`() {
+        val server = FakeVpnServer(PSK, ppp = peer())
+        val (tunnel, recorder, provider) = start(server)
+        val tun = provider.established!!
+        tun.failNextInbound.set(true)
+        tun.inject(ipPacket(3))
+        assertTrue(recorder.finished.await(20, TimeUnit.SECONDS))
+        assertEquals(TunnelErrorKind.TUN_UNAVAILABLE, recorder.kind)
+        assertTrue(TunnelDiagnostic.TUN_WRITE_FAILED in recorder.diagnostics)
+        assertEquals(0L, tunnel.payloadBytesIn)
+    }
+
+    @Test
+    fun `unexpected TUN EOF wakes the pump and reports a terminal interface failure`() {
+        val server = FakeVpnServer(PSK, ppp = peer())
+        val (_, recorder, provider) = start(server)
+        provider.established!!.close()
+        assertTrue(recorder.finished.await(20, TimeUnit.SECONDS))
+        assertEquals(TunnelErrorKind.TUN_UNAVAILABLE, recorder.kind)
+        assertTrue(TunnelDiagnostic.TUN_READ_FAILED in recorder.diagnostics)
     }
 
     /**

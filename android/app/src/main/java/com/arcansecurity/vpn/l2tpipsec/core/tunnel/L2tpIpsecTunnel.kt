@@ -27,6 +27,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -226,6 +227,8 @@ class L2tpIpsecTunnel(
 
     /** Raised by the maintenance thread; the packet pump turns it into the tunnel's failure. */
     @Volatile private var maintenanceFailure: TunnelException? = null
+    private val dataPathFailure = AtomicReference<TunnelException?>(null)
+    private var tunPacketDrops = 0L // downlink thread only
 
     private val rekeyJitter = java.util.Random()
 
@@ -406,7 +409,7 @@ class L2tpIpsecTunnel(
         // twice on the system.
         val dns = config.dnsOverride.ifEmpty { pppResult.dnsServers }.distinct()
         checkStop()
-        val device = tunProvider.establish(
+        val device = try { tunProvider.establish(
             TunParameters(
                 address = pppResult.localAddress,
                 prefixLength = 32,
@@ -414,7 +417,13 @@ class L2tpIpsecTunnel(
                 dnsServers = dns,
                 blockIpv6 = config.blockIpv6,
             ),
-        ) ?: throw TunnelException(TunnelErrorKind.TUN_UNAVAILABLE, "the system refused to create the VPN interface")
+        ) } catch (e: Exception) {
+            listener.onDiagnostic(TunnelDiagnostic.TUN_ESTABLISH_FAILED)
+            throw TunnelException(TunnelErrorKind.TUN_UNAVAILABLE, "the system could not establish the tunnel interface", e)
+        } ?: run {
+            listener.onDiagnostic(TunnelDiagnostic.TUN_ESTABLISH_FAILED)
+            throw TunnelException(TunnelErrorKind.TUN_UNAVAILABLE, "the system refused to create the VPN interface")
+        }
         tun = device
         checkStop()
 
@@ -511,6 +520,11 @@ class L2tpIpsecTunnel(
                     if (stopRequested.get() || stalledIn != null) break
                     if (++consecutiveFailures >= MAX_CONSECUTIVE_READ_FAILURES) {
                         log.e("abandoning the socket after $consecutiveFailures failed reads", e)
+                        listener.onDiagnostic(TunnelDiagnostic.UDP_READ_FAILED)
+                        if (state == TunnelState.CONNECTED) {
+                            dataPathFailure.compareAndSet(null, TunnelException(TunnelErrorKind.NETWORK_UNREACHABLE, "protected UDP receive failed", e))
+                            l2tpQueue.offer(wakeUp)
+                        }
                         break
                     }
                     log.w("socket read failed", e)
@@ -603,9 +617,19 @@ class L2tpIpsecTunnel(
                 } catch (e: Exception) {
                     if (stopRequested.get()) break
                     log.w("TUN read failed", e)
+                    listener.onDiagnostic(TunnelDiagnostic.TUN_READ_FAILED)
+                    dataPathFailure.compareAndSet(null, TunnelException(TunnelErrorKind.TUN_UNAVAILABLE, "tunnel interface read failed", e))
+                    l2tpQueue.offer(wakeUp)
                     break
                 }
-                if (length <= 0) break
+                if (length <= 0) {
+                    if (!stopRequested.get()) {
+                        listener.onDiagnostic(TunnelDiagnostic.TUN_READ_FAILED)
+                        dataPathFailure.compareAndSet(null, TunnelException(TunnelErrorKind.TUN_UNAVAILABLE, "tunnel interface closed"))
+                        l2tpQueue.offer(wakeUp)
+                    }
+                    break
+                }
                 if (!validIpv4(ipPacket, 0, length)) continue
                 try {
                     val pppLength = PppFrame.encodeInto(pppScratch, 0, PppProtocol.IPV4, ipPacket, 0, length)
@@ -642,17 +666,29 @@ class L2tpIpsecTunnel(
                     // Reported by throwing rather than by calling the listener from here: one
                     // failure path means the state and the callback cannot disagree, and cannot
                     // both fire.
-                    is L2tpTunnel.Received.Closed ->
+                    is L2tpTunnel.Received.Closed -> {
+                        listener.onDiagnostic(TunnelDiagnostic.PEER_L2TP_CLOSED)
                         throw TunnelException(TunnelErrorKind.PEER_DISCONNECTED, received.reason)
+                    }
                     else -> Unit
                 }
             }
 
-            maintenanceFailure?.let { throw it }
+            dataPathFailure.get()?.let { throw it }
+            maintenanceFailure?.let {
+                listener.onDiagnostic(TunnelDiagnostic.MAINTENANCE_FAILED)
+                throw it
+            }
             ppp.tick()
             l2tp.tick()
-            ppp.failure?.let { throw it }
-            if (!ppp.isOpen) throw TunnelException(TunnelErrorKind.PPP_FAILED, "PPP went down (phase ${ppp.phase})")
+            ppp.failure?.let {
+                listener.onDiagnostic(TunnelDiagnostic.PPP_FAILED)
+                throw it
+            }
+            if (!ppp.isOpen) {
+                listener.onDiagnostic(TunnelDiagnostic.PPP_CLOSED)
+                throw TunnelException(TunnelErrorKind.PPP_FAILED, "PPP went down (phase ${ppp.phase})")
+            }
         }
         // A clean stop. The polite teardown is run()'s job, because every other way out of here
         // owes the server one too.
@@ -781,8 +817,8 @@ class L2tpIpsecTunnel(
      *
      * A malformed frame is dropped, never thrown: this runs on the packet pump, and letting a runt
      * out of here would tear down a working tunnel over a single corrupt datagram. The layer below
-     * already drops malformed L2TP the same way. The TUN write is deliberately left uncovered — a
-     * TUN that will not take a packet is gone, and the pump should stop.
+     * already drops malformed L2TP the same way. The TUN write distinguishes a dropped individual packet from an unusable device;
+     * only an actual interface failure stops the pump.
      *
      * [device] is null while PPP is still negotiating, when there is nowhere to put user traffic
      * yet; such a packet goes to the session, which ignores protocols it does not handle.
@@ -801,8 +837,19 @@ class L2tpIpsecTunnel(
         }
         if (device != null && frame.protocol == PppProtocol.IPV4) {
             if (!validIpv4(packet, frame.payloadOffset, frame.payloadLength)) return
-            device.writePacket(packet, frame.payloadOffset, frame.payloadLength)
-            tunnelBytesIn.addAndGet(frame.payloadLength.toLong())
+            val accepted = try {
+                device.acceptPacket(packet, frame.payloadOffset, frame.payloadLength)
+            } catch (e: Exception) {
+                if (stopRequested.get()) return
+                listener.onDiagnostic(TunnelDiagnostic.TUN_WRITE_FAILED)
+                throw TunnelException(TunnelErrorKind.TUN_UNAVAILABLE, "tunnel interface write failed", e)
+            }
+            if (accepted) tunnelBytesIn.addAndGet(frame.payloadLength.toLong())
+            else {
+                // Report once and then at powers of two rather than logging each packet.
+                val dropped = ++tunPacketDrops
+                if (dropped and (dropped - 1) == 0L) listener.onDiagnostic(TunnelDiagnostic.TUN_PACKET_DROPPED)
+            }
             return
         }
         try {
