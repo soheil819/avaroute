@@ -27,6 +27,11 @@ import libXray.LibXray
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -37,6 +42,7 @@ open class XrayVpnService : VpnService() {
     @Volatile private var state = "disconnected"
     @Volatile private var revoked = false
     @Volatile private var activeProfile: String? = null // only in the running service's memory
+    @Volatile private var activeWireGuard = false
     private var generation = 0L // main thread
     private var cancelActiveProbe: (() -> Unit)? = null
     private var singBridge: AvaSingBridge? = null
@@ -69,7 +75,9 @@ open class XrayVpnService : VpnService() {
             send(reply, "E_XRAY_PROBE"); return
         }
         if (cancelActiveProbe != null) { send(reply, "E_XRAY_PROBE_BUSY"); return }
-        if (runCatching { XrayClientOptions.parse(options) }.isFailure) { send(reply, "E_XRAY_OPTIONS"); return }
+        val parsed = runCatching { XrayClientOptions.parse(options) }.getOrNull()
+        if (parsed == null) { send(reply, "E_XRAY_OPTIONS"); return }
+        if(activeWireGuard){probeActiveWireGuard(reply,parsed);return}
         val stamp = generation
         var bound = false
         var done = false
@@ -115,6 +123,53 @@ open class XrayVpnService : VpnService() {
             bound = bindService(Intent(this, XrayProbeService::class.java).setAction(XrayIpc.PROBE_ACTION), connection, Context.BIND_AUTO_CREATE)
             if (bound) main.postDelayed(timeout, 21_000L) else finish("E_XRAY_PROBE")
         } catch (_: Exception) { finish("E_XRAY_PROBE") }
+    }
+
+    /** A WireGuard server has one endpoint per public key. Starting a second
+     * Xray instance for the connected latency probe roams that peer to the
+     * probe's socket and starves the actual VPN. Test the live verified VPN
+     * network itself, with no second WireGuard peer and no physical fallback. */
+    private fun probeActiveWireGuard(reply:Messenger?, options:XrayClientOptions) {
+        val stamp=generation
+        val cancelled=AtomicBoolean(false)
+        val connection=AtomicReference<HttpURLConnection?>()
+        var done=false
+        lateinit var timeout:Runnable
+        fun finish(error:String?, delay:Int=-1) {
+            if(done)return
+            done=true
+            cancelled.set(true)
+            main.removeCallbacks(timeout)
+            cancelActiveProbe=null
+            connection.getAndSet(null)?.let { c -> Thread({runCatching{c.disconnect()}},"ava-wg-probe-close").apply{isDaemon=true}.start() }
+            if(error!=null || delay<0 || state!="connected" || revoked || generation!=stamp) send(reply,error?:"E_XRAY_PROBE")
+            else send(reply,delay=delay)
+        }
+        timeout=Runnable{finish("E_XRAY_PROBE")}
+        cancelActiveProbe={finish("E_XRAY_PROBE")}
+        main.postDelayed(timeout,21_000L)
+        Thread({
+            var delay=-1
+            try {
+                val deadline=SystemClock.elapsedRealtime()+2_000
+                var network=ExitNetwork.vpn(this)
+                while(network==null && !cancelled.get() && SystemClock.elapsedRealtime()<deadline){Thread.sleep(100);network=ExitNetwork.vpn(this)}
+                val chosen=requireNotNull(network)
+                check(!cancelled.get() && chosen==ExitNetwork.vpn(this))
+                if(BuildConfig.DEBUG)android.util.Log.i("AvaWireGuardXray","active-probe-reuse-tun")
+                val c=chosen.openConnection(URL(options.probeUrl),Proxy.NO_PROXY) as HttpURLConnection
+                connection.set(c)
+                try {
+                    check(!cancelled.get() && chosen==ExitNetwork.vpn(this))
+                    c.connectTimeout=options.probeTimeout*1000;c.readTimeout=options.probeTimeout*1000
+                    c.instanceFollowRedirects=false;c.useCaches=false;c.requestMethod=options.probeMethod
+                    val t=SystemClock.elapsedRealtime();val status=c.responseCode
+                    check(status in 200..399 && !cancelled.get() && chosen==ExitNetwork.vpn(this))
+                    delay=(SystemClock.elapsedRealtime()-t).toInt()
+                } finally { connection.compareAndSet(c,null);c.disconnect() }
+            }catch(_:Exception){}
+            main.post{finish(if(delay>=0)null else "E_XRAY_PROBE",delay)}
+        },"ava-wg-live-probe").apply{isDaemon=true}.start()
     }
 
     private val operations = Messenger(Handler(Looper.getMainLooper()) { message ->
@@ -503,6 +558,7 @@ open class XrayVpnService : VpnService() {
                 StunnelProfile.applyTcpOnly(core, outbounds, options.dns)
             invoke("runXray", JSONObject().put("xrayJson", core.toString()))
             check(!revoked)
+            activeWireGuard=(0 until outbounds.length()).any { outbounds.getJSONObject(it).optString("protocol")=="wireguard" }
             activeProfile = profile
             state = "connected" // Android TUN and local core running; not a remote connectivity test.
             main.post { startTrafficUpdates() }
@@ -513,6 +569,7 @@ open class XrayVpnService : VpnService() {
 
     private fun close() {
         activeProfile = null
+        activeWireGuard = false
         trafficBaseline = null
         if (tun != null) {
             readTrafficSnapshot(trafficSession)?.let { sample ->
