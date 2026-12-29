@@ -1,4 +1,6 @@
-# Rebecca extended protocols — Android development audit
+# Rebecca extended protocols — historical Android development audit
+
+> **Current release 3.0.1:** this document records earlier subscription samples and lab validation, not the current release capability matrix. Published builds now include NaiveProxy HTTPS/Cronet, independent DNS tunnel engines and compatible WSTunnel, Stunnel/Stealth and SoftEther/SSTP entries. See the [complete current matrix](README.md) and [release validation](RELEASE-3.0.1.md).
 Baseline: AvaRoute 2.1.1. No production release or server changes made by this branch.
 The supplied test subscription was inspected without copying real credentials,
 endpoints or tokens into this repository. Ordinary encoded body contains 18

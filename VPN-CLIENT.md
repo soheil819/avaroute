@@ -1,4 +1,6 @@
-# avaTUN client mode: integration and verification
+# avaTUN client mode: historical integration and verification
+
+> **Current release (3.0.1):** This document records successive development previews and their historical test scopes. For the complete current protocol matrix, storage behavior, subscriptions, app routing, proxy and release validation, see [README.md](README.md) and [RELEASE-3.0.1.md](RELEASE-3.0.1.md). Earlier “not integrated” rows are not current status.
 A cold start opens the VPN home directly without connecting automatically. The Manager button opens the existing panel and authentication flow. Returning to VPN via the manager header does not disconnect an active session.
 
 | Protocol | Implementation status | Next step |

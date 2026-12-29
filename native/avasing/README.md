@@ -1,5 +1,7 @@
 # AvaSing experimental Android engine
 
+> **3.0.1 release:** all four packaged Android ABIs include the Cronet-enabled NaiveProxy HTTPS/TCP profile. QUIC mode for NaiveProxy remains disabled. Source build options and earlier lab tests below retain their original scope; see the [current release](../../RELEASE-3.0.1.md).
+
 A separate native library and Android worker process using sing-box v1.14.11.
 The current registry supports AnyTLS, TUIC, ShadowTLS with a Shadowsocks
 carrier, Mieru (official v3.41.0), TrustTunnel, ShadowQUIC, Sudoku and

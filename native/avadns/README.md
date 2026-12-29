@@ -1,5 +1,7 @@
 # Independent DNS tunnel engines
 
+> **3.0.1 release:** packaged APKs include all five independent JNI families and SlipStream native binaries for all four ABIs. The earlier ARM64-only lab build is historical. Subsequent representative physical-device CottenMax, MasterDNS and Soar traffic tests passed; DNSTT, VayDNS and SlipStream have lab validation but no equivalent live Rebecca gateway verification. See [release scope](../../RELEASE-3.0.1.md).
+
 AvaRoute keeps each upstream transport in a separate package/module and Android
 worker process: DNSTT/VayDNS (DNSTT wire compatible mode where advertised),
 SlipStream, MasterDNS/StormDNS, CottenDNS, and Soar. Their authenticated local

@@ -8,9 +8,11 @@ AvaRoute requires Android 7.0 (API 24) or newer. Install the APK matching the **
 | WireGuard / AmneziaWG | API 24; AmneziaWG also checks its native runtime |
 | OpenVPN / AnyConnect / SSTP | API 24; native engines must successfully report capability |
 | SSH TUN / MMD SSH | API 26; all packaged ABIs, MMD SSH checks its isolated runtime |
-| Experimental L2TP/IPsec | API 26; real gateway connectivity still unverified |
+| Experimental L2TP/IPsec | API 26; later real-gateway IKE/ESP/L2TP/PPP probe passed, still experimental ([scope](../L2TP-IPSEC-NOTES.md)) |
 | System IKEv2 | API 30 and platform IPsec tunnel feature; detailed platform status requires API 33 |
 | Verified VPN exit-country lookup | API 33; hidden on earlier versions rather than guessing |
+| Generic VPN-bound proxy and private LAN/hotspot proxy | API 30+; compatible app-owned VPN and verified routing; hotspot interface availability depends on OS/device |
+| GPS spoof / experimental exit time-zone sync | Optional Android mock-location setup and permissions; automatic time-zone sync needs Wi-Fi and local Wireless debugging with verified port (not cellular only) |
 
 The 1.6.22 changes guard platform IKEv2 registration before Java reflection, remove outdated ARM64-only checks, backport standard Java time APIs used by WireGuard/AWG and restrict VPN owner-UID inspection to API 30+. Native library loading and server settings can still differ by device. No claim is made that every protocol has been live-tested on every ABI and Android version.
 
