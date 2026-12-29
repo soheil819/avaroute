@@ -62,6 +62,30 @@ internal object DnsCarrierProfile {
         }
     }
 
+    /** Local preference uses stable provider identity, not credentials or
+     * the resolver itself; key rotations and row reorder do not lose it. */
+    fun resolverIdentity(profile:Profile):String {
+        val raw=JSONArray(listOf(profile.kind,profile.domain,profile.title)).toString().toByteArray(Charsets.UTF_8)
+        return java.security.MessageDigest.getInstance("SHA-256").digest(raw).joinToString(""){"%02x".format(it.toInt() and 255)}
+    }
+    fun resolverPreference(profile:Profile):JSONObject =
+        JSONObject().put("resolvers",profile.config.getJSONArray("resolvers")).apply{
+            if(profile.kind=="cottendns")profile.config.optJSONObject("options")?.optString("RESOLVER_TRANSPORT")?.takeIf{it.isNotBlank()}?.let{put("transport",it)}
+        }
+    fun withResolverPreference(profile:Profile,pref:JSONObject):Profile {
+        only(pref,setOf("resolvers","transport"))
+        val cfg=JSONObject(profile.config.toString()).put("resolvers",pref.getJSONArray("resolvers"))
+        if(pref.has("transport")){
+            require(profile.kind=="cottendns")
+            val value=pref.getString("transport");require(value in setOf("auto","udp","tcp"))
+            val opts=cfg.optJSONObject("options")?:JSONObject()
+            opts.put("RESOLVER_TRANSPORT",value);cfg.put("options",opts)
+        }
+        // Round-trip through the normal importer. Every resolver must be valid
+        // for its specific engine; no arbitrary fallback or credential changes.
+        return requireNotNull(parse(Profile(profile.kind,profile.title,profile.domain,cfg).canonicalLink()))
+    }
+
     fun available(kind: String): Boolean = kind in titles && AvaDnsSupport.available(kind)
     fun isLink(value: String): Boolean = value.substringBefore("://").lowercase(Locale.ROOT) in schemes && value.contains("://")
     fun displayKind(kind: String): String? = titles[kind.lowercase(Locale.ROOT)]

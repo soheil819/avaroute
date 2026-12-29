@@ -51,6 +51,7 @@ internal class XrayLibraryStore(context: Context) {
 
     data class Selection(val entry: Entry, val source: String, val rows: JSONArray?, val selected: Int?, val usage: String? = null)
     private val selectionFile = AtomicFile(File(context.applicationContext.noBackupFilesDir, "xray-selection.v1"))
+    private val dnsResolverFile = AtomicFile(File(context.applicationContext.noBackupFilesDir,"xray-dns-resolvers.v1"))
 
     fun restoreSelection(): Selection? = synchronized(lock) {
         val records = read()
@@ -63,7 +64,7 @@ internal class XrayLibraryStore(context: Context) {
         if (id.isEmpty()) return@synchronized null
         val record = records.firstOrNull { it.entry.id == id } ?: return@synchronized null
         val sameSource = saved.optString("sourceHash") == selectionDigest(record.source)
-        val rows = if (sameSource && record.entry.kind == "subscription") saved.optJSONArray("rows") else null
+        val rows = if (sameSource && record.entry.kind == "subscription") saved.optJSONArray("rows")?.let{applyDnsOverrides(record,it)} else null
         val index = saved.optInt("selected", -1)
         val selected = if (rows != null && index in 0 until rows.length() &&
             rows.optJSONObject(index)?.let { row -> !row.isNull("profile") || !row.isNull("nativeConfig") } == true) index else null
@@ -110,36 +111,36 @@ internal class XrayLibraryStore(context: Context) {
         finally { input.fill(0) }
     }
 
-    private fun writeSelection(json: JSONObject) {
+    private fun writeSelection(json: JSONObject, target:AtomicFile=selectionFile, magic:ByteArray=SELECTION_MAGIC) {
         val plaintext = strictEncode(json.toString())
         try {
             require(plaintext.size <= MAX_PLAINTEXT_BYTES)
             val cipher = Cipher.getInstance(ALGORITHM)
             cipher.init(Cipher.ENCRYPT_MODE, existingKey())
             check(cipher.iv.size == NONCE_BYTES)
-            cipher.updateAAD(SELECTION_MAGIC)
+            cipher.updateAAD(magic)
             val encrypted = cipher.doFinal(plaintext)
             try {
-                val stream = selectionFile.startWrite()
+                val stream = target.startWrite()
                 try {
-                    stream.write(SELECTION_MAGIC)
+                    stream.write(magic)
                     stream.write(cipher.iv)
                     stream.write(encrypted)
-                    selectionFile.finishWrite(stream)
-                } catch (e: Exception) { selectionFile.failWrite(stream); throw e }
+                    target.finishWrite(stream)
+                } catch (e: Exception) { target.failWrite(stream); throw e }
             } finally { encrypted.fill(0) }
         } finally { plaintext.fill(0) }
     }
 
-    private fun readSelection(): JSONObject {
-        val bytes = selectionFile.openRead().use { boundedRead(it) }
+    private fun readSelection(target:AtomicFile=selectionFile, magic:ByteArray=SELECTION_MAGIC): JSONObject {
+        val bytes = target.openRead().use { boundedRead(it) }
         var plaintext: ByteArray? = null
         try {
-            val offset = SELECTION_MAGIC.size + NONCE_BYTES
-            check(bytes.size >= offset + TAG_BYTES && SELECTION_MAGIC.indices.all { bytes[it] == SELECTION_MAGIC[it] })
+            val offset = magic.size + NONCE_BYTES
+            check(bytes.size >= offset + TAG_BYTES && magic.indices.all { bytes[it] == magic[it] })
             val cipher = Cipher.getInstance(ALGORITHM)
-            cipher.init(Cipher.DECRYPT_MODE, existingKey(), GCMParameterSpec(TAG_BYTES * 8, bytes, SELECTION_MAGIC.size, NONCE_BYTES))
-            cipher.updateAAD(SELECTION_MAGIC)
+            cipher.init(Cipher.DECRYPT_MODE, existingKey(), GCMParameterSpec(TAG_BYTES * 8, bytes, magic.size, NONCE_BYTES))
+            cipher.updateAAD(magic)
             val decoded = cipher.doFinal(bytes, offset, bytes.size - offset)
             plaintext = decoded
             check(decoded.size <= MAX_PLAINTEXT_BYTES)
@@ -150,6 +151,78 @@ internal class XrayLibraryStore(context: Context) {
         } finally {
             plaintext?.fill(0)
             bytes.fill(0)
+        }
+    }
+
+    private fun readDnsOverrides():JSONObject =
+        if(dnsResolverFile.baseFile.exists())readSelection(dnsResolverFile,DNS_RESOLVER_MAGIC) else JSONObject()
+    private fun dnsPrefs(record:Record,root:JSONObject):JSONObject {
+        val entry=root.optJSONObject(record.entry.id)
+        return if(entry?.optString("sourceHash")==selectionDigest(record.source))entry.optJSONObject("profiles")?:JSONObject() else JSONObject()
+    }
+    private fun applyDnsOverrides(record:Record,rows:JSONArray):JSONArray {
+        val overrides=dnsPrefs(record,readDnsOverrides())
+        val profiles=(0 until rows.length()).map{i->
+            val row=rows.getJSONObject(i)
+            val p=row.optString("profile").takeIf{it.isNotBlank()}?.let { DnsCarrierProfile.parse(it) }
+            val key=p?.let{row.optString("dnsResolverKey").takeIf{k->k.matches(Regex("[a-f0-9]{64}"))}?:DnsCarrierProfile.resolverIdentity(it)}
+            Triple(row,p,key)
+        }
+        val count=profiles.mapNotNull{it.third}.groupingBy{it}.eachCount()
+        return JSONArray().apply{profiles.forEach{(original,p,key)->
+            val row=JSONObject(original.toString())
+            if(p!=null&&key!=null&&count[key]==1){
+                row.put("dnsResolverKey",key)
+                overrides.optJSONObject(key)?.let{pref->
+                    // The new provider's key/domain/transport data remains
+                    // authoritative, except the user's independent resolver choice.
+                    val updated=DnsCarrierProfile.withResolverPreference(p,pref)
+                    row.put("profile",updated.canonicalLink())
+                }
+            }else row.remove("dnsResolverKey")
+            put(row)
+        }}
+    }
+    fun subscriptionDnsOverrides(id:String,expectedSource:String,rowsJson:String):JSONArray = synchronized(lock) {
+        checkedId(id)
+        val record=read().firstOrNull{it.entry.id==id&&it.entry.kind=="subscription"&&it.source==expectedSource}?:error("subscription changed")
+        val rows=JSONArray(rowsJson);validateCachedSubscriptionRows(rows)
+        applyDnsOverrides(record,rows).also(::validateCachedSubscriptionRows)
+    }
+    fun rememberDnsEditedSelection(id:String,expectedSource:String,rowsJson:String,selected:Int,usage:String?,
+        index:Int,originalProfile:String,editedProfile:String,forceOverride:Boolean):Boolean=synchronized(lock){
+        val record=read().firstOrNull{it.entry.id==id&&it.entry.kind=="subscription"&&it.source==expectedSource}?:return@synchronized false
+        val before=requireNotNull(DnsCarrierProfile.parse(originalProfile))
+        val after=requireNotNull(DnsCarrierProfile.parse(editedProfile))
+        require(before.kind==after.kind)
+        val rows=JSONArray(rowsJson);validateCachedSubscriptionRows(rows)
+        val row=rows.getJSONObject(index)
+        val key=row.optString("dnsResolverKey").takeIf{it.matches(Regex("[a-f0-9]{64}"))}?:DnsCarrierProfile.resolverIdentity(before)
+        val matches=(0 until rows.length()).count{i->
+            val item=rows.getJSONObject(i)
+            val profile=item.optString("profile").let { DnsCarrierProfile.parse(it) }
+            profile!=null && (item.optString("dnsResolverKey").takeIf{it.isNotEmpty()}?:DnsCarrierProfile.resolverIdentity(profile))==key
+        }
+        require(matches==1)
+        val oldPref=DnsCarrierProfile.resolverPreference(before)
+        val newPref=DnsCarrierProfile.resolverPreference(after)
+        val previousRoot=readDnsOverrides()
+        val root=JSONObject(previousRoot.toString())
+        val prefs=dnsPrefs(record,root)
+        // Save only the resolver setting, never other local changes to a subscription.
+        val changed=forceOverride||oldPref.toString()!=newPref.toString()
+        if(changed){
+            prefs.put(key,newPref)
+            root.put(id,JSONObject().put("sourceHash",selectionDigest(record.source)).put("profiles",prefs))
+            writeSelection(root,dnsResolverFile,DNS_RESOLVER_MAGIC)
+        }
+        row.put("dnsResolverKey",key)
+        try{
+            if(!rememberEditedSelection(id,expectedSource,rows.toString(),selected,usage))throw IllegalStateException()
+            true
+        }catch(e:Exception){
+            if(changed)runCatching{writeSelection(previousRoot,dnsResolverFile,DNS_RESOLVER_MAGIC)}
+            throw e
         }
     }
 
@@ -192,6 +265,7 @@ internal class XrayLibraryStore(context: Context) {
         val next = records.filterNot { it.entry.id == id }
         if (next.size == records.size) return@synchronized false
         write(next)
+        runCatching { val root=readDnsOverrides();if(root.remove(id)!=null)writeSelection(root,dnsResolverFile,DNS_RESOLVER_MAGIC) }
         true
     }
 
@@ -405,6 +479,7 @@ internal class XrayLibraryStore(context: Context) {
         const val KEY_ALIAS = "com.avatun.mobile.xraylibrary.v1"
         const val ALGORITHM = "AES/GCM/NoPadding"
         val MAGIC = "avaTUN-xray-library-v1\u0000".toByteArray(Charsets.US_ASCII)
+        val DNS_RESOLVER_MAGIC = "avaTUN-dns-resolve-v1\u0000".toByteArray(Charsets.US_ASCII)
         val SELECTION_MAGIC = "avaTUN-xray-choice-v1\u0000".toByteArray(Charsets.US_ASCII)
         const val VERSION = 1
         const val NONCE_BYTES = 12

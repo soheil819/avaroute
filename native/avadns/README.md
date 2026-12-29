@@ -87,3 +87,27 @@ A separate canonical profile with the **verified node resolver explicitly
 supplied** was saved without hardcoding it into the application; the
 user then confirmed working traffic on the physical phone. This profile
 specific result does not imply other networks' recursive resolvers work.
+
+### Persistent user resolver edits
+
+The DNS-specific resolver input in the long-press profile editor supports all
+seven DNS-carrier labels. Literal IPv4/IPv6 resolver endpoints (optional port)
+are validated by each native parser; compatible secure resolver URLs remain
+limited to DNSTT/VayDNS. CottenDNS additionally exposes its verified auto/UDP/TCP
+resolver transport. The resolver preference is stored independently from the
+subscription cache in a separate Keystore-encrypted atomic file, scoped to the
+saved subscription and stable DNS profile identity. Refresh keeps new server
+credentials and other upstream profile fields while reapplying only the user
+resolver preference; standalone profiles retain their saved settings normally.
+Duplicate ambiguous identities are not redirected to another profile. No
+default public or authoritative resolver is hardcoded into any core.
+
+Dec 29 live diagnostic: the refreshed Rebecca export still contained a readable
+CottenMax link with no resolver field or accompanying resolver list. The same
+fresh profile with an explicitly chosen verified authoritative resolver over TCP
+completed readiness in 1.353 s and two tunneled HTTP 204 requests in about
+1.6 s each on the Mac. The Android instrumentation verified the encrypted
+resolver override survives subscription refresh, reordering and credential
+rotation without altering unrelated rows; standalone persistence and invalid
+resolver rejection passed. This does not constitute a new physical-phone live
+tunnel test using the user's own selected resolver.

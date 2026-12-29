@@ -90,6 +90,7 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
                             if(!row.isNull("nativeConfig"))putString("nativeConfig",row.getString("nativeConfig"))
                             if(row.optBoolean("localEdit"))putBoolean("localEdit",true)
                             if(row.has("localEditKey"))putString("localEditKey",row.getString("localEditKey"))
+                            if(row.has("dnsResolverKey"))putString("dnsResolverKey",row.getString("dnsResolverKey"))
                         })
                     }
                 })
@@ -104,6 +105,28 @@ class XrayModule(private val context: ReactApplicationContext) : ReactContextBas
     @ReactMethod
     fun rememberEditedSelection(id: String, expectedSource: String, rowsJson: String, selected: Int, usage: String?, promise: Promise) =
         libraryAction(promise) { library.rememberEditedSelection(id, expectedSource, rowsJson, selected, usage) }
+
+    @ReactMethod
+    fun subscriptionDnsOverrides(id:String,expectedSource:String,rowsJson:String,promise:Promise)=libraryAction(promise){
+        val rows=library.subscriptionDnsOverrides(id,expectedSource,rowsJson)
+        Arguments.createArray().apply{
+            for(i in 0 until rows.length()){
+                val row=rows.getJSONObject(i)
+                pushMap(Arguments.createMap().apply{
+                    putString("name",row.getString("name"));putString("kind",row.getString("kind"))
+                    putString("profile",if(row.isNull("profile"))null else row.getString("profile"))
+                    if(!row.isNull("nativeConfig"))putString("nativeConfig",row.getString("nativeConfig"))
+                    if(row.optBoolean("localEdit"))putBoolean("localEdit",true)
+                    if(row.has("localEditKey"))putString("localEditKey",row.getString("localEditKey"))
+                    if(row.has("dnsResolverKey"))putString("dnsResolverKey",row.getString("dnsResolverKey"))
+                })
+            }
+        }
+    }
+
+    @ReactMethod
+    fun rememberDnsEditedSelection(id:String,expectedSource:String,rowsJson:String,selected:Int,usage:String?,index:Int,originalProfile:String,editedProfile:String,forceOverride:Boolean,promise:Promise)=
+        libraryAction(promise){library.rememberDnsEditedSelection(id,expectedSource,rowsJson,selected,usage,index,originalProfile,editedProfile,forceOverride)}
 
     @ReactMethod
     fun listSaved(promise: Promise) = libraryAction(promise) {

@@ -229,6 +229,51 @@ class ProtocolLabInstrumentation:Instrumentation() {
         finish(Activity.RESULT_OK,output)
     }
 
+    private fun dnsOverrideSmoke(output:Bundle){
+        AvaDnsSupport.initialize(targetContext)
+        fun cotten(key:String,domain:String="c.example.test",name:String="Cotten-QA")=
+            requireNotNull(DnsCarrierProfile.parse("cottendns://$domain:53?key=$key&mode=SOCKS5&tunnel_mode=cottenmax#$name"))
+        val original=cotten("0123456789abcdef")
+        val rotated=cotten("abcdef0123456789")
+        val other=cotten("0123456789abcdef","d.example.test","Other-QA")
+        val explicit=JSONObject().put("resolvers",org.json.JSONArray().put("192.0.2.55:5353")).put("transport","tcp")
+        val updated=DnsCarrierProfile.withResolverPreference(original,explicit)
+        check(DnsCarrierProfile.resolverIdentity(original)==DnsCarrierProfile.resolverIdentity(rotated))
+        check(DnsCarrierProfile.resolverIdentity(original)!=DnsCarrierProfile.resolverIdentity(other))
+        fun row(p:DnsCarrierProfile.Profile,name:String=p.title)=JSONObject().put("name",name).put("kind",p.displayKind).put("profile",p.canonicalLink())
+        val temp=java.io.File(targetContext.cacheDir,"dns-resolver-smoke-"+UUID.randomUUID()).apply{mkdirs()}
+        val isolated=object:android.content.ContextWrapper(targetContext){
+            override fun getApplicationContext():Context=this
+            override fun getNoBackupFilesDir():java.io.File=temp
+        }
+        try{
+            val store=XrayLibraryStore(isolated)
+            val url="https://example.test/sub"
+            val sub=store.upsert("subscription","Fixture",url)
+            val loaded=store.subscriptionDnsOverrides(sub.id,url,org.json.JSONArray().put(row(original)).put(row(other)).toString())
+            val before=loaded.getJSONObject(0)
+            val local=row(updated,"Local name").put("dnsResolverKey",before.getString("dnsResolverKey")).put("localEdit",true)
+            val edited=org.json.JSONArray().put(local).put(loaded.getJSONObject(1))
+            check(store.rememberDnsEditedSelection(sub.id,url,edited.toString(),0,null,0,original.canonicalLink(),updated.canonicalLink(),true))
+            val refreshed=store.subscriptionDnsOverrides(sub.id,url,org.json.JSONArray().put(row(other)).put(row(rotated)).toString())
+            check(refreshed.getJSONObject(0).getString("profile")==other.canonicalLink())
+            val serverRow=refreshed.getJSONObject(1)
+            val refreshedProfile=requireNotNull(DnsCarrierProfile.parse(serverRow.getString("profile")))
+            check(serverRow.getString("name")=="Cotten-QA"&&!serverRow.optBoolean("localEdit"))
+            check(refreshedProfile.config.getString("mkey")==rotated.config.getString("mkey"))
+            check(DnsCarrierProfile.resolverPreference(refreshedProfile).toString()==explicit.toString())
+            check(store.rememberSelection(sub.id,url,refreshed.toString(),1,null))
+            val restored=store.restoreSelection()!!
+            check(restored.selected==1&&restored.rows!!.getJSONObject(1).getString("profile")==refreshedProfile.canonicalLink())
+            val single=store.upsert("profile","Single",original.canonicalLink())
+            store.upsert("profile","Single",updated.canonicalLink(),single.id)
+            check(store.getSource(single.id)==updated.canonicalLink())
+            check(runCatching{DnsCarrierProfile.withResolverPreference(original,JSONObject().put("resolvers",org.json.JSONArray().put("https://dns.example.test/dns-query")))}.isFailure)
+            output.putString("dns_resolver","persistent per-sub resolver across refresh, reordering and credential rotation; standalone; isolation and invalid resolver rejection")
+        }finally{temp.deleteRecursively()}
+        finish(Activity.RESULT_OK,output)
+    }
+
     override fun onStart(){
         val output=Bundle()
         try{
@@ -236,6 +281,7 @@ class ProtocolLabInstrumentation:Instrumentation() {
             if (args?.getString("dnsSmoke") == "yes") { dnsSmoke(output); return }
             if (args?.getString("profileEditSmoke") == "yes") { profileEditSmoke(output); return }
             if (args?.getString("fullJsonSmoke") == "yes") { fullJsonSmoke(output); return }
+            if (args?.getString("dnsOverrideSmoke") == "yes") { dnsOverrideSmoke(output); return }
             check(AvaSingNative.available())
             output.putString("native","sing-box 1.14.11 available")
             val link=targetContext.filesDir.resolve("protocol-lab-subscription.txt")

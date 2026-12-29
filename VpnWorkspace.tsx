@@ -43,6 +43,7 @@ import {classifyXrayQr,dnsCarrierKinds,xrayQrExport,type XrayQrKind} from './Xra
 import {parseSubscriptionNativeArgs,selectSubscriptionDefault,subscriptionNativeEngine,subscriptionRowsForDisplay,extendedSubscriptionKind,wrapperSubscriptionKind,type SubscriptionSelectionEngine} from './AvaSubscriptionSelection';
 import {classifyQuickImport,type SubscriptionProvider} from './AvaQuickImport';
 import {editableUri,updateEditableUri} from './AvaProfileEditor';
+import {dnsResolverDraft,applyDnsResolverDraft,type DnsResolverDraft} from './AvaDnsResolverEditor';
 
 type Screen = 'home' | 'dns' | 'protocols' | 'add' | 'setup' | 'library' | 'subscriptions';
 type SetupOrigin = 'home' | 'add' | 'library' | 'protocols';
@@ -67,7 +68,7 @@ const engineIds = engines.map(([id]) => id);
 const selectableUiEngine=(engine:SubscriptionSelectionEngine):Engine=>engine==='mmdssh'?'ssh':engine;
 const runtimeEngineIds:RuntimeEngine[]=[...engineIds,'mmdssh'];
 type StoredSource = {id: string; kind: 'profile' | 'subscription'; label: string; provider?:SubscriptionProvider};
-type SubscriptionRow = { name: string; kind: string; profile: string | null; nativeConfig?:string; localEdit?:boolean; localEditKey?:string };
+type SubscriptionRow = { name: string; kind: string; profile: string | null; nativeConfig?:string; localEdit?:boolean; localEditKey?:string; dnsResolverKey?:string };
 type StoredSelection = StoredSource & {value:string; rows:SubscriptionRow[]; selected:number|null;usage?:string|null};
 type RememberedAnyConnect = {server: string; username: string};
 type Phase = 'connected' | 'connecting' | 'reconnecting' | 'disconnected' | 'failed' | 'unsupported' | 'unknown';
@@ -298,7 +299,7 @@ const native = {
     status():Promise<Phase>;disconnect():Promise<boolean>;rates():Promise<Rate|null>},
   xray: NativeModules.AvaXray as undefined | {
     rates(): Promise<Rate|null>; restoreSelection(): Promise<StoredSelection|null>; rememberSelection(id:string|null, value:string|null, rows:string|null, selected:number, usage:string|null): Promise<boolean>;
-    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; fullProfileJson(source:string,options:string):Promise<string|null>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
+    capability(): Promise<boolean>; parseStandaloneNative?(source:string):Promise<SubscriptionRow|null>; editableProfile(source:string):Promise<string>; fullProfileJson(source:string,options:string):Promise<string|null>; validateProfileEdit(original:string,value:string,name:string,kind:string|null,nativeArgs:boolean):Promise<SubscriptionRow & {source?:string}>; rememberEditedSelection(id:string,source:string,rows:string,index:number,usage:string|null):Promise<boolean>; subscriptionDnsOverrides?(id:string,source:string,rows:string):Promise<SubscriptionRow[]>; rememberDnsEditedSelection(id:string,source:string,rows:string,selected:number,usage:string|null,index:number,originalProfile:string,editedProfile:string,forceOverride:boolean):Promise<boolean>; importSubscription(url: string): Promise<{rows:SubscriptionRow[];usage:string|null}>; connect(profile: string, options: string): Promise<string>; probe(profile: string, options: string): Promise<number>; probeConnected(options:string): Promise<number>; nativeProbeIdle?():Promise<boolean>; probeNativeVpn?(options:string):Promise<number>; probeBatch(profiles: string[], options: string): Promise<number[]>; listSaved(): Promise<StoredSource[]>; savedSource(id: string): Promise<string | null>; saveSource(id: string | null, kind: StoredSource['kind'], label: string, value: string): Promise<StoredSource>; deleteSaved(id: string): Promise<boolean>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
   },
   wireguard: NativeModules.AvaWireGuard as undefined | {
     capability(): Promise<boolean>; connect(config: string): Promise<string>; status(): Promise<Phase>; disconnect(): Promise<boolean>;
@@ -556,8 +557,8 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const [activeSaved, setActiveSaved] = useState<string | null>(null);
   const [savedBusy, setSavedBusy] = useState(false);
   const [draft, setDraft] = useState<{id: string | null; kind: StoredSource['kind']; label: string; value: string} | null>(null);
-  type ConfigEdit = {type:'single';item:StoredSource;original:string;label:string;value:string;fullMode?:boolean} |
-    {type:'subscription';index:number;id:string;url:string;row:SubscriptionRow;original:string;label:string;value:string;args?:string[];fullMode?:boolean};
+  type ConfigEdit = {type:'single';item:StoredSource;original:string;label:string;value:string;fullMode?:boolean;dnsDraft?:DnsResolverDraft} |
+    {type:'subscription';index:number;id:string;url:string;row:SubscriptionRow;original:string;label:string;value:string;args?:string[];fullMode?:boolean;dnsDraft?:DnsResolverDraft};
   const [configEdit,setConfigEdit]=useState<ConfigEdit|null>(null);
   const [configEditError,setConfigEditError]=useState('');
 
@@ -779,7 +780,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     lock.current = true;
     setLoadingSub(true); setError(''); Keyboard.dismiss();
     try {
-      const {rows:loaded,usage:header} = await native.xray.importSubscription(input);
+      let {rows:loaded,usage:header} = await native.xray.importSubscription(input);
       let preferred = knownId || (input === refetchUrl ? activeSaved : null);
       if(!preferred){
         try {
@@ -792,6 +793,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
           return {ok:false,error};
         }
       }
+      if(preferred&&native.xray.subscriptionDnsOverrides)loaded=await native.xray.subscriptionDnsOverrides(preferred,input,JSON.stringify(loaded));
       setSwipeRow(null);
       setRows(loaded);
       setProbeFeedback(null);
@@ -804,7 +806,11 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       const same=input===refetchUrl;
       const previous=same?rows[selectedNative??selected??-1]:undefined;
       let refreshedIndex=-1;
-      if(previous?.localEditKey){
+      if(previous?.dnsResolverKey){
+        const matches=loaded.map((row,i)=>row.dnsResolverKey===previous.dnsResolverKey?i:-1).filter(i=>i>=0);
+        if(matches.length===1)refreshedIndex=matches[0];
+      }
+      if(refreshedIndex<0&&previous?.localEditKey){
         const matching=await Promise.all(loaded.map(async(row,i)=>row.kind===previous.kind&&
           await quickFingerprint(JSON.stringify([row.kind,row.name,row.profile,row.nativeConfig??null]))===previous.localEditKey?i:-1));
         const indexes=matching.filter(i=>i>=0);
@@ -876,7 +882,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       const original=await native.xray.savedSource(item.id);
       if(!original)throw new Error();
       const value=await native.xray.editableProfile(original);
-      setConfigEdit({type:'single',item,original,label:item.label,value,fullMode:original.startsWith('ava-core:')});
+      setConfigEdit({type:'single',item,original,label:item.label,value,fullMode:original.startsWith('ava-core:'),dnsDraft:dnsResolverDraft(value)});
     }catch{setError(message(errors.E_SAVED_ACCESS));}
     finally{setSavedBusy(false);}
   };
@@ -898,7 +904,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       const args=row.nativeConfig?JSON.parse(row.nativeConfig) as string[]:undefined;
       const value=args?original:await native.xray.editableProfile(original);
       setConfigEdit({type:'subscription',index,id:activeSaved,url:refetchUrl,row,original,
-        label:subscriptionConfigLabel(row)||row.name,value,args,fullMode:original.startsWith("ava-core:")});
+        label:subscriptionConfigLabel(row)||row.name,value,args,fullMode:original.startsWith("ava-core:"),dnsDraft:args?undefined:dnsResolverDraft(value)});
     }catch{setError(message(errors.E_SAVED_ACCESS));}
     finally{setSavedBusy(false);}
   };
@@ -922,23 +928,28 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
     if(!edit||!native.xray||lock.current||savedBusy||probeBulk.running||liveConnection&&(edit.type==="subscription"||edit.item.id===activeSaved))return;
     setSavedBusy(true);setConfigEditError('');Keyboard.dismiss();
     try{
-      if(edit.fullMode){const json=JSON.parse(edit.value);if(!Array.isArray(json?.inbounds)||!Array.isArray(json?.outbounds))throw new Error();}
+      const editedValue=edit.dnsDraft?applyDnsResolverDraft(edit.value,edit.dnsDraft):edit.value;
+      if(edit.fullMode){const json=JSON.parse(editedValue);if(!Array.isArray(json?.inbounds)||!Array.isArray(json?.outbounds))throw new Error();}
       if(edit.type==='subscription'){
         if(activeSaved!==edit.id||refetchUrl!==edit.url||rows[edit.index]!==edit.row)throw new Error();
-        const checked=await native.xray.validateProfileEdit(edit.original,edit.args?JSON.stringify(edit.args):edit.value,edit.label,edit.row.kind,!!edit.args);
+        const checked=await native.xray.validateProfileEdit(edit.original,edit.args?JSON.stringify(edit.args):editedValue,edit.label,edit.row.kind,!!edit.args);
         const {source:ignored,...row}=checked;
+        if(edit.row.dnsResolverKey)row.dnsResolverKey=edit.row.dnsResolverKey;
         row.localEditKey=edit.row.localEditKey??await quickFingerprint(JSON.stringify([edit.row.kind,edit.row.name,edit.row.profile,edit.row.nativeConfig??null]));
         const next=rows.map((entry,i)=>i===edit.index?row:entry);
         const current=selectedNative??selected;
-        // Save the complete edited list before exposing it; refresh fetches
-        // the original server list, with no persistent overrides.
+        // Other edits reset on refresh. The independent DNS resolver choice persists.
         const payload=JSON.stringify(next);
-        if(!await native.xray.rememberEditedSelection(edit.id,edit.url,payload,current??-1,usage?.url===edit.url?usage.value:null))throw new Error();
+        const header=usage?.url===edit.url?usage.value:null;
+        const persisted=edit.dnsDraft&&row.profile&&edit.row.profile
+          ?await native.xray.rememberDnsEditedSelection(edit.id,edit.url,payload,current??-1,header,edit.index,edit.row.profile,row.profile,edit.dnsDraft.dirty||edit.dnsDraft.transportDirty)
+          :await native.xray.rememberEditedSelection(edit.id,edit.url,payload,current??-1,header);
+        if(!persisted)throw new Error();
         setRows(next);setDelays(old=>{const copy={...old};delete copy[edit.index];return copy;});
         setBulkResultsCurrent(false);setProbeDelay(null);setProbeFeedback(null);setMmdConnected(null);setMmdOpenVpnDraft(null);
         setError('');
       }else{
-        const checked=await native.xray.validateProfileEdit(edit.original,edit.value,edit.label,null,false);
+        const checked=await native.xray.validateProfileEdit(edit.original,editedValue,edit.label,null,false);
         const value=checked.source;
         if(!value)throw new Error();
         const item=await native.xray.saveSource(edit.item.id,'profile',checked.name,value);
@@ -2317,9 +2328,25 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
             </View>
             <View style={styles.card}>
               <Text style={styles.note}>{configEdit.type==='subscription'
-                ?tx('تغییرات فقط محلی هستند و با رفرش ساب به نسخهٔ اصلی برمی‌گردند.','Changes are local and reset to the original on subscription refresh.')
+                ?configEdit.dnsDraft?tx('رزولور انتخابی حتی بعد از رفرش ساب حفظ می‌شود. سایر تغییرات محلی به اصل برمی‌گردند.','Your resolver choice persists after subscription refresh. Other local changes reset to the original.'):tx('تغییرات فقط محلی هستند و با رفرش ساب به نسخهٔ اصلی برمی‌گردند.','Changes are local and reset to the original on subscription refresh.')
                 :tx('تغییرات کانفیگ تکی روی دستگاه ذخیره می‌شوند.','Changes to the standalone profile are saved on this device.')}</Text>
               <Input label={tx('نام کانفیگ','Profile name')} value={configEdit.label} change={label=>setConfigEdit({...configEdit,label})} max={100} editable={!savedBusy}/>
+              {configEdit.dnsDraft&&<>
+                <Input label={tx('رزولور تونل DNS (دائمی)','DNS tunnel resolver (persistent)')}
+                  placeholder={tx('IP:port، چند مورد با کاما','IP:port, comma-separated')}
+                  value={configEdit.dnsDraft.text} change={text=>setConfigEdit({...configEdit,dnsDraft:{...configEdit.dnsDraft!,text,dirty:true}})}
+                  max={8192} multi ltr editable={!savedBusy}/>
+                <Text style={styles.note}>{tx('خالی یعنی DNS شبکه. IPv4 و IPv6 با پورت دلخواه؛ DNSTT و VayDNS از DoH و DoT سازگار هم پشتیبانی می‌کنند.','Empty uses network DNS. IPv4 and IPv6 with a custom port; DNSTT and VayDNS also support compatible DoH and DoT.')}</Text>
+                {configEdit.dnsDraft.kind==='cottendns'&&<>
+                  <Text style={styles.fieldLabel}>{tx('روش اتصال به رزولور','Resolver transport')}</Text>
+                  <View style={styles.libraryActions}>{(['auto','udp','tcp'] as const).map(method=>
+                    <Pressable key={method} accessibilityRole="button" accessibilityState={{selected:configEdit.dnsDraft?.transport===method}}
+                      style={[styles.engine,configEdit.dnsDraft?.transport===method&&styles.selected]}
+                      disabled={savedBusy} onPress={()=>setConfigEdit({...configEdit,dnsDraft:{...configEdit.dnsDraft!,transport:method,transportDirty:true}})}>
+                      <Text style={styles.engineLabel}>{method.toUpperCase()}</Text>
+                    </Pressable>)}</View>
+                </>}
+              </>}
               {!configEdit.fullMode&&!(configEdit.type==='subscription'&&configEdit.args)&&
                 /^(?:ava-outbound:|vless:\/\/|vmess:\/\/|trojan:\/\/|ss:\/\/|socks5?:\/\/|masque:\/\/|hy2:\/\/|hysteria2:\/\/)/i.test(configEdit.original)&&
                 <Action secondary label={tx('ویرایش JSON کامل Xray','Edit full Xray JSON')} disabled={savedBusy} onPress={()=>void openFullConfig()}/>}
