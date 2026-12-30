@@ -10,16 +10,18 @@ struct OpenConnectProfile {
     let endpoint:String
 
     private let isSSTP:Bool
+    let isSoftEther:Bool
 
     init(link:String,isSSTP:Bool=false) throws {
         self.isSSTP=isSSTP
         let configError=isSSTP ? "sstp-config" : "openconnect-config"
         guard link.utf8.count<=4096,
-              var c=URLComponents(string:link),c.scheme?.lowercased()==(isSSTP ? "sstp" : "openconnect"),
+              var c=URLComponents(string:link),(isSSTP ? ["sstp","softether-sstp"] : ["openconnect"]).contains(c.scheme?.lowercased() ?? ""),
               c.password==nil,c.query==nil,let username=c.user,
               OpenVPNCredentials.valid(username),var address=c.host,!address.isEmpty,
               c.port.map({(1...65535).contains($0)}) ?? true
         else {throw ProfileError(configError)}
+        self.isSoftEther=c.scheme?.lowercased()=="softether-sstp"
         if address.hasPrefix("["),address.hasSuffix("]"){address=String(address.dropFirst().dropLast())}
         guard Self.host(address), !isSSTP || c.path.isEmpty || c.path=="/", c.percentEncodedPath.utf8.count<=1024,
               !c.percentEncodedPath.lowercased().contains("%2f"),
@@ -60,12 +62,12 @@ struct OpenConnectProfile {
         return data
     }
 
-    static func profileLink(address:String,username:String,isSSTP:Bool=false) throws -> String {
+    static func profileLink(address:String,username:String,isSSTP:Bool=false,isSoftEther:Bool=false) throws -> String {
         let configError=isSSTP ? "sstp-config" : "openconnect-config"
         guard var c=URLComponents(string:address.trimmingCharacters(in:.whitespacesAndNewlines)),
               c.scheme?.lowercased()=="https",c.user==nil,c.password==nil,c.query==nil,c.fragment==nil
         else {throw ProfileError(configError)}
-        c.scheme=isSSTP ? "sstp" : "openconnect";c.user=username.trimmingCharacters(in:.whitespacesAndNewlines)
+        c.scheme=isSoftEther ? "softether-sstp":isSSTP ? "sstp" : "openconnect";c.user=username.trimmingCharacters(in:.whitespacesAndNewlines)
         guard let link=c.string else {throw ProfileError(configError)}
         _=try OpenConnectProfile(link:link,isSSTP:isSSTP)
         return link

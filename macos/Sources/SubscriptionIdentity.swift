@@ -7,7 +7,9 @@ import CryptoKit
 enum SubscriptionIdentity {
     private static let lock = NSLock()
     private static var cached:Data?
-    #if AVA_STAGE
+    #if AVA_PARITY
+    private static let service="ir.hostava.avaroute.mac.parity"
+    #elseif AVA_STAGE
     private static let service="ir.hostava.avaroute.mac.stage"
     #elseif AVA_PUBLIC
     private static let service="ir.hostava.avaroute.mac"

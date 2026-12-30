@@ -208,7 +208,7 @@ enum PanelFeedSupport {
         // The native Xray validator remains responsible for checking every
         // transport field and denying arbitrary routing/helpers/insecure TLS.
         guard let raw=String(data:data,encoding:.utf8) else{return nil}
-        let link="ava-outbound:"+raw
+        let link=MacDNSCarrierProfile.handles(raw) ? raw:"ava-outbound:"+raw
         guard (try? ClientProfile(link:link)) != nil else{return nil}
         return Row(link:link,title:nil)
     }
@@ -327,9 +327,70 @@ enum PanelFeedSupport {
         return Card(kind:"ssh",host:host,port:port,user:user,password:pass,specialAuth:false)
     }
 
+    private static func isLoopbackHysteria(_ raw:String)->Bool {
+        guard let u=URLComponents(string:raw),["hy2","hysteria2"].contains(u.scheme?.lowercased() ?? ""),let host=u.host?.trimmingCharacters(in:CharacterSet(charactersIn:"[]")).lowercased() else{return false}
+        return host.hasPrefix("127.") || ["localhost","::1","0.0.0.0","::"].contains(host)
+    }
+    private static func sshShare(_ raw:String)->Row? {
+        if let u=URLComponents(string:raw),u.scheme?.lowercased()=="ssh",u.query==nil,(u.path.isEmpty || u.path=="/"),
+           let host=u.host,let port=u.port,(1...65535).contains(port),let user=u.user,let pass=u.password,
+           !user.isEmpty,!user.contains(where:{$0.isWhitespace}),FeedCredentials(user:user,password:pass) != nil,
+           !host.hasPrefix("127."),!["localhost","::1","[::1]","0.0.0.0"].contains(host.lowercased()) {
+            return remote(kind:"ssh",host:host,port:port,username:user,password:pass,title:safeTitle(u.fragment,secrets:[user,pass]))
+        }
+        if let card=legacySSH(raw){return remote(kind:"ssh",host:card.host,port:card.port,username:card.user,password:card.password,title:"SSH")}
+        return nil
+    }
+    private static func softEtherShare(_ raw:String)->Row? {
+        guard raw.utf8.count<=8192,let u=URLComponents(string:raw),u.scheme?.lowercased()=="softether",
+              let host=u.host,ProxyProfile.host(host),host.contains("."),host.range(of:#"^[0-9.]+$"#,options:.regularExpression)==nil,
+              !host.lowercased().hasSuffix(".localhost"),let port=u.port,(1...65535).contains(port),
+              let rawUser=u.percentEncodedUser,let rawPass=u.percentEncodedPassword,
+              let user=rawUser.replacingOccurrences(of:"+",with:" ").removingPercentEncoding,
+              let pass=rawPass.replacingOccurrences(of:"+",with:" ").removingPercentEncoding,
+              user.range(of:#"^[A-Za-z0-9_.-]{1,128}$"#,options:.regularExpression) != nil,
+              u.path.hasPrefix("/"),u.path.dropFirst().range(of:#"^[A-Za-z0-9_-]{1,128}$"#,options:.regularExpression) != nil else{return nil}
+        let username=user+"@"+u.path.dropFirst()
+        guard username.utf8.count<=128,let login=FeedCredentials(user:username,password:pass)else{return nil}
+        var params=[String:String]()
+        for item in u.queryItems ?? [] {guard ["sstp","sni","openvpn","l2tp"].contains(item.name),params[item.name]==nil,let v=item.value else{return nil};params[item.name]=v}
+        guard params["sstp"]=="1",params["sni"].map({$0.caseInsensitiveCompare(host) == .orderedSame}) ?? true,
+              ["openvpn","l2tp"].allSatisfy({params[$0]==nil || ["0","1"].contains(params[$0]!)}),
+              let address=endpoint(host:host,port:port),let link=try? OpenConnectProfile.profileLink(address:address,username:username,isSSTP:true,isSoftEther:true) else{return nil}
+        return Row(link:link,title:safeTitle(u.fragment,secrets:[user,pass]) ?? "SoftEther",credentials:login)
+    }
+    private static func xrayWireGuard(_ raw:String)->Row? {
+        guard let native=wireguardLink(raw),let parsed=try? WireGuardProfile(link:native.link) else{return nil}
+        var object=parsed.outbound
+        object["tag"]="proxy"
+        if let name=native.title{object["remarks"]=name}
+        guard let data=try? JSONSerialization.data(withJSONObject:object,options:.sortedKeys),let text=String(data:data,encoding:.utf8) else{return nil}
+        let link="ava-outbound:"+text
+        guard (try? ClientProfile(link:link)) != nil else{return nil}
+        return Row(link:link,title:native.title)
+    }
+    static func quotaBanner(_ title:String?)->String? {
+        guard let title=safeTitle(title) else{return nil}
+        let normalized=title.replacingOccurrences(of:"ي",with:"ی").replacingOccurrences(of:"ك",with:"ک")
+        guard normalized.range(of:#"(?:^|\s)مانده[ٔ‌ی]?[\s‌]+حجم[\s‌]+و[\s‌]+تاریخ(?:$|[\s:：|·])"#,options:.regularExpression) != nil,
+              normalized.range(of:#"(?i)∞|\b(?:day|days|gb|tb|mb)\b|نامحدود|منقضی"#,options:.regularExpression) != nil else{return nil}
+        return normalized
+    }
+    static func quotaBannerLink(_ raw:String)->String? {
+        guard let u=URLComponents(string:raw)else{return nil}
+        return quotaBanner(u.fragment) ?? (u.queryItems ?? []).compactMap{item in
+            ["remarks","remark","ps","name","title","tag","config-name"].contains(item.name.lowercased()) ? quotaBanner(item.value):nil
+        }.first
+    }
     static func share(_ raw:String)->Row? {
-        if raw.lowercased().hasPrefix("l2tp-ipsec:"){return nil} // Internal Keychain representation, not a public share URI.
+        if raw.lowercased().hasPrefix("l2tp-ipsec:") || raw.hasPrefix(MacFullXrayProfile.prefix){return nil} // Internal Keychain representation, not a public share URI.
+        if quotaBannerLink(raw) != nil {return nil}
         if raw.lowercased().hasPrefix("wireguard://"){return wireguardLink(raw)}
+        if raw.lowercased().hasPrefix("ssh://"),let row=sshShare(raw){return row}
+        if raw.lowercased().hasPrefix("softether://"){return softEtherShare(raw)}
+        // A provider-side loopback Hy2 address cannot be a usable remote
+        // endpoint. Its presence is recorded as metadata by Rebecca import.
+        if isLoopbackHysteria(raw){return nil}
         // Descriptive Trojan carriers are never runnable Xray connections.
         if carrierLabel(raw) != nil {return card(raw).flatMap(local)}
         guard (try? ClientProfile(link:raw)) != nil else{return nil}
@@ -449,12 +510,29 @@ enum PanelFeedSupport {
             fetched[url]=data;return text
         }
         var rows=[Row](),ignored=0
-        if let ordinary=try? FeedSupport.decode(body) {
+        var infoBanners=[String]()
+        if let ordinary=try? FeedSupport.decode(body) {infoBanners=ordinary.infoBanners;
             rows=ordinary.links.map{Row(link:$0,title:ordinary.details[$0]?.title,credentials:ordinary.details[$0]?.credentials)}
             ignored+=ordinary.ignored
         }
         let pinnedLines=(try? FeedSupport.lines(body)) ?? []
-        let pinned=pinnedLines.compactMap(pinnedLink)
+        for raw in pinnedLines where raw.lowercased().hasPrefix("wireguard://") {
+            if let row=xrayWireGuard(raw){rows.append(row)}
+        }
+        var unavailable=pinnedLines.filter(isLoopbackHysteria).map{_ in "Hysteria2 · Unavailable endpoint"}
+        let pinned=pinnedLines.filter{!isLoopbackHysteria($0)}.filter{line in
+            // An already imported native pinned URI doesn't also need a
+            // second projected Xray profile from Rebecca's JSON export.
+            (try? ClientProfile(link:line))?.kind != .sing
+        }.compactMap(pinnedLink)
+        // Verified Rebecca /info with native file records establishes the
+        // exact legacy Stunnel SOCKS bridge contract; standalone remains strict.
+        for raw in pinnedLines where raw.lowercased().hasPrefix("stunnel+tls://") && (try? ClientProfile(link:raw)) == nil {
+            guard var u=URLComponents(string:raw),let items=u.queryItems,
+                  !items.contains(where:{$0.name=="inner"}),items.contains(where:{$0.name=="target" && $0.value?.hasPrefix("127.0.0.1:")==true}) else{continue}
+            u.queryItems=items+[URLQueryItem(name:"inner",value:"socks5")]
+            if let link=u.string,let row=share(link){rows.append(row);ignored=max(0,ignored-1)}
+        }
         var pinnedNames=[PinnedHysteria:String]()
         for line in pinnedLines {
             if let identity=pinnedLink(line),let fragment=URLComponents(string:line)?.fragment,
@@ -515,14 +593,20 @@ enum PanelFeedSupport {
         #else
         ignored += try records(object,"l2tp").count
         #endif
-        for field in ["pptp","gre"] {ignored += try records(object,field).count}
+        for (field,name) in [("pptp","PPTP"),("gre","GRE"),("mtproto","MTProto · Telegram only"),("smartdns","SmartDNS · DNS only")] {
+            let count=try records(object,field).count
+            unavailable += Array(repeating:name,count:count)
+            ignored += count
+        }
         for rec in try records(ov,"profiles") {
             var value=multiline(rec,"body")
             if value==nil {value=try await download(rec,"ov",".ovpn")}
             if let value,let row=openVPN(value,title:title(rec)) {rows.append(row)}
             else{ignored+=1}
         }
-        return try contents(rows,ignored:ignored)
+        var result=try contents(rows,ignored:ignored)
+        result.unavailable=unavailable;result.infoBanners=infoBanners
+        return result
     }
 
     /// Android's second VPN-files panel was originally tied to one IP/port.

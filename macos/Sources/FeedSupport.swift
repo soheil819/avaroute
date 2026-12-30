@@ -59,6 +59,8 @@ struct FeedContents {
     var usage: FeedUsage? = nil
     var name:String? = nil
     var details:[String:FeedProfileDetails]=[:]
+    var unavailable:[String]=[]
+    var infoBanners:[String]=[]
 }
 
 enum FeedSupport {
@@ -144,12 +146,15 @@ enum FeedSupport {
         }
         let candidates=try lines(data)
         guard candidates.count<=maxProfiles else{throw ProfileError("feed-count")}
-        var accepted=[PanelFeedSupport.Row](),ignored=0
+        var accepted=[PanelFeedSupport.Row](),ignored=0,info=[String]()
         for line in candidates {
-            if let row=PanelFeedSupport.share(line) {accepted.append(row)}
+            if let title=PanelFeedSupport.quotaBannerLink(line){info.append(title)}
+            else if let row=PanelFeedSupport.share(line) {accepted.append(row)}
             else{ignored+=1}
         }
-        return try PanelFeedSupport.contents(accepted,ignored:ignored)
+        var result=try PanelFeedSupport.contents(accepted,ignored:ignored)
+        result.infoBanners=info
+        return result
     }
 
     /// The one-argument form never opts into HTTP. Automatic usage reads call

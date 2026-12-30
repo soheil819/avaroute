@@ -58,6 +58,12 @@ private struct Dashboard: View {
     @AppStorage("avatun.localHTTPPort") private var localHTTPPort = "10809"
     @AppStorage("avatun.localBrowserProtocol") private var localBrowserProtocol = LocalProxyProtocol.socks5
     @State private var copiedLocalType:LocalProxyProtocol?
+    @State private var lanEnabled=false
+    @State private var lanAddress=""
+    @State private var lanSOCKS="10818"
+    @State private var lanHTTP="10819"
+    @State private var lanError=false
+
     private var configuredPorts:LocalProxyPorts? {try? LocalProxyPorts(socksText:localSOCKSPort,httpText:localHTTPPort)}
     private var portError:String? {
         do {_=try LocalProxyPorts(socksText:localSOCKSPort,httpText:localHTTPPort);return nil}
@@ -197,6 +203,13 @@ private struct Dashboard: View {
             return tr("Enter an IKEv2 server, username, and a valid server identity if different.", "آدرس سرور و نام کاربری IKEv2 را وارد کن؛ اگر هویت سرور با آدرس فرق دارد، آن را هم وارد کن.")
         case "ikev2-login":
             return tr("Enter your IKEv2 username and password. The password isn't saved.", "نام کاربری و گذرواژه IKEv2 را وارد کن؛ گذرواژه ذخیره نمی‌شود.")
+        case "dns-carrier-config": return tr("Invalid or unsupported DNS tunnel profile.","کانفیگ تونل DNS نامعتبر یا ناسازگار است.")
+        case "dns-carrier-engine": return tr("DNS tunnel engine could not start.","موتور تونل DNS راه‌اندازی نشد.")
+        case "dns-carrier-resolvers": return tr("Add a valid DNS resolver for this profile.","یک رزولور معتبر برای این کانفیگ وارد کنید.")
+        case "full-config": return tr("Unsafe or invalid advanced Xray JSON.","JSON پیشرفته Xray نامعتبر یا ناامن است.")
+        case "lan-proxy": return tr("Invalid or unavailable LAN proxy.","پراکسی شبکه محلی معتبر یا در دسترس نیست.")
+        case "sing-config": return tr("Invalid or unsupported engine profile.","کانفیگ موتور نامعتبر یا ناسازگار است.")
+        case "sing-engine": return tr("AvaSing engine could not start.","موتور AvaSing راه‌اندازی نشد.")
         case "l2tp-config": return tr("Invalid L2TP/IPsec profile.","کانفیگ L2TP/IPsec نامعتبر است.")
         case "l2tp-engine": return tr("Experimental L2TP/IPsec connection failed or is unavailable.","اتصال آزمایشی L2TP/IPsec ناموفق یا در دسترس نبود.")
         case "ikev2-engine":
@@ -394,8 +407,15 @@ private struct Dashboard: View {
         guard let ports=configuredPorts else {showSettings=true;return}
         guard !library.busy,activeSavedProfile != nil else {synchronizeSelection();return}
         let source=originFeed.flatMap{URL(string:$0.url)}
-        model.trafficSource=(source?.scheme?.lowercased()=="https" && !(model.profile?.kind == .xray && MacRoutingRules.saved().hasDirect)) ? source : nil
-        model.connect(useMacProxy:useMacProxy,manageDNS:dnsViaProxy && useMacProxy,credentials:credentials,sshFingerprint:sshFingerprint,ipv4Only:xrayIPv4Only,ports:ports,onReady:onReady)
+        let customDirect:Bool
+        if case let .xray(p)?=model.profile {customDirect=p.hasCustomDirect}else{customDirect=false}
+        model.trafficSource=(!customDirect && source?.scheme?.lowercased()=="https" && !(model.profile?.kind == .xray && MacRoutingRules.saved().hasDirect)) ? source : nil
+        var lan:MacLANProxy?
+        if lanEnabled {
+            do {lan=try MacLANProxy(address:lanAddress,socks:lanSOCKS,http:lanHTTP);lanError=false}
+            catch {lanError=true;showSettings=true;return}
+        }
+        model.connect(useMacProxy:useMacProxy,manageDNS:dnsViaProxy && useMacProxy,credentials:credentials,sshFingerprint:sshFingerprint,ipv4Only:xrayIPv4Only,ports:ports,lan:lan,onReady:onReady)
     }
 
     private var selectedOpenConnectLogin: (id:UUID, profile:OpenConnectProfile)? {
@@ -536,6 +556,7 @@ private struct Dashboard: View {
             if let id=originFeed?.id {await library.refreshUsage(id)}
         }
         .onChange(of: library.data.selected) { _ in synchronizeSelection() }
+        .onChange(of: library.selected?.link) { _ in synchronizeSelection() }
         .onChange(of: library.busy) { busy in if !busy { synchronizeSelection() } }
         .sheet(item: $libraryRoute) { route in
             LibrarySheet(library: library, locked: model.locked, language: language, palette: p, errorMessage: errorMessage, initialFeed: route.feed, initialKind: route.kind)
@@ -958,6 +979,8 @@ private struct Dashboard: View {
                 }.padding(14).background(p.panelBackground(radius: 16))
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
                     protocolTile(.xray)
+                    protocolTile(.dnsCarrier)
+                    if MacSingProfile.available {protocolTile(.sing)}
                     Button { openWireGuardFile(expect: .wireguard) } label: { protocolTile(.wireguard) }.buttonStyle(.plain)
                         .disabled(library.busy || model.locked || !library.available)
                     Button { openWireGuardFile(expect: .amnezia) } label: { protocolTile(.amnezia) }.buttonStyle(.plain)
@@ -1111,6 +1134,28 @@ private struct Dashboard: View {
                     localEndpointRow(.socks5,$localSOCKSPort,p)
                     localEndpointRow(.http,$localHTTPPort,p)
                     if let portError {Text(errorMessage(portError)).font(.caption).foregroundStyle(p.danger)}
+                    Divider()
+                    Toggle(tr("Authenticated LAN proxy","اشتراک پراکسی در شبکه محلی با رمز"),isOn:$lanEnabled).disabled(model.locked)
+                    if lanEnabled {
+                        Text(tr("Only trusted Wi-Fi/Ethernet. Other devices must configure the proxy manually. Standard proxy credentials are not encrypted on LAN.","فقط شبکه محلی مورد اعتماد. دستگاه دیگر باید پراکسی را دستی تنظیم کند؛ رمز در شبکه محلی رمزگذاری نمی‌شود.")).font(.caption).foregroundStyle(p.muted)
+                        Picker(tr("Local interface address","آدرس شبکه محلی"),selection:$lanAddress){
+                            Text(tr("Choose address","انتخاب آدرس")).tag("")
+                            ForEach(MacLANProxy.availableAddresses(),id:\.self){Text($0).tag($0)}
+                        }.disabled(model.locked)
+                        HStack {
+                            TextField("SOCKS5",text:$lanSOCKS)
+                            TextField("HTTP",text:$lanHTTP)
+                        }.textFieldStyle(.roundedBorder).disabled(model.locked)
+                        if let active=model.lanProxy {
+                            Text("SOCKS5: \(active.address):\(active.socks) · HTTP: \(active.http)").font(.caption.monospaced()).textSelection(.enabled)
+                            Text("User: \(active.username)").font(.caption)
+                            SecureField("Password",text:.constant(active.password)).disabled(true)
+                            Button(tr("Copy session password","کپی رمز این اتصال")){
+                                NSPasteboard.general.clearContents();NSPasteboard.general.setString(active.password,forType:.string)
+                            }
+                        }
+                        if lanError {Text(tr("Choose a valid private interface and distinct ports.","آدرس شبکه خصوصی و پورت‌های معتبر و مجزا انتخاب کنید.")).font(.caption).foregroundStyle(p.danger)}
+                    }
 
                 }
                 .padding(14)
@@ -1118,6 +1163,7 @@ private struct Dashboard: View {
 
                 MacRoutingSettings(language:language,palette:p,disabled:model.locked)
                 MacProbeSettings(language:language,palette:p)
+                MacExitLocation(port:readyPort != nil ? configuredPorts.map{Int($0.http)} : nil,language:language,palette:p)
                 #if !AVA_MONTEREY
                 VStack(alignment: .leading, spacing: 10) {
                     Text(tr("Just DNS", "فقط DNS")).font(.headline)
@@ -1305,6 +1351,8 @@ private struct Dashboard: View {
     private func protocolTile(_ kind: ClientKind) -> some View {
         let p = palette
         let detail: String = switch kind {
+        case .dnsCarrier: "DNSTT / VayDNS / CottenDNS / CottenMax / MasterDNS / Soar"
+        case .sing: "AnyTLS / TUIC / ShadowTLS / Mieru / TrustTunnel / ShadowQUIC / Sudoku / WSTunnel"
         case .xray: "VLESS / VMess / Trojan / SS / SOCKS / Hy2 / MASQUE"
         case .wireguard, .amnezia: tr("Standard .conf file", "فایل استاندارد .conf")
         case .ssh: tr("Pinned host key · TCP", "کلید هویت سرور · TCP")

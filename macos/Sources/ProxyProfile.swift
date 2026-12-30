@@ -16,9 +16,12 @@ struct ProxyProfile {
     let network: String
     let security: String
     let flow: String?
+    let encryption:String
     let transport: [String: Any]
     let protection: [String: Any]
     private let projectedOutbound: [String: Any]?
+    private var full:MacFullXrayProfile? = nil
+    var hasCustomDirect:Bool {full?.hasDirect ?? false}
 
     /// Only actual server endpoints may use pre-connection native DNS.
     var dnsBootstrapHosts:[String] {
@@ -41,6 +44,10 @@ struct ProxyProfile {
 
     init(link: String) throws {
         let raw = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.hasPrefix(MacFullXrayProfile.prefix) {
+            let custom=try MacFullXrayProfile.parse(raw)
+            self=ProxyProfile(projected:custom.primary);self.full=custom;return
+        }
         if XrayProfileProjection.handles(raw) {
             let projected = try XrayProfileProjection.parse(raw)
             self = ProxyProfile(projected: projected)
@@ -65,10 +72,12 @@ struct ProxyProfile {
             else { throw ProfileError("options") }
             q[item.name] = value
         }
-        let security = q["security"] ?? (proto=="trojan" ? "tls" : "")
-        guard security == "tls" || security == "reality",
+        let encryption=q["encryption"] ?? "none"
+        let nativeEncrypted=proto=="vless" && XrayProfileProjection.validNativeEncryption(encryption)
+        let security=q["security"] ?? (proto=="trojan" ? "tls" : nativeEncrypted ? "none":"")
+        guard security=="tls" || security=="reality" || (security=="none" && nativeEncrypted),
               proto != "trojan" || (security=="tls" && q["flow"]==nil && q["encryption"]==nil),
-              (q["encryption"] ?? "none") == "none",
+              (encryption=="none" || nativeEncrypted),
               ["0","false"].contains((q["allowInsecure"] ?? "0").lowercased()),
               ["0","false"].contains((q["insecure"] ?? "0").lowercased()),
               (q["type"] == "kcp" || ["","none"].contains(q["headerType"] ?? "")),
@@ -82,7 +91,7 @@ struct ProxyProfile {
         switch kind {
         case "tcp","raw":
             network = "raw"
-            guard q["path"] == nil, q["host"] == nil, q["mode"] == nil else { throw ProfileError("options") }
+            guard (q["path"] ?? "").isEmpty, (q["host"] ?? "").isEmpty, (q["mode"] ?? "").isEmpty else { throw ProfileError("options") }
         case "ws":
             network = "ws"
             guard security == "tls", q["mode"] == nil else { throw ProfileError("options") }
@@ -151,7 +160,7 @@ struct ProxyProfile {
                 tls["alpn"] = protocols
             }
             protection["tlsSettings"] = tls
-        } else {
+        } else if security=="reality" {
             guard let key = q["pbk"], key.count == 43,
                   Data(base64Encoded: key.replacingOccurrences(of:"-",with:"+").replacingOccurrences(of:"_",with:"/")+"=")?.count == 32,
                   q["sni"]?.isEmpty == false, q["alpn"] == nil else { throw ProfileError("options") }
@@ -165,19 +174,22 @@ struct ProxyProfile {
                 "shortId":sid, "spiderX":spider
             ]
         }
+        if security=="none" {
+            guard ["sni","fp","pbk","sid","spx","alpn"].allSatisfy({q[$0]==nil}),flow==nil else{throw ProfileError("options")}
+        }
         let forbidden = CharacterSet.controlCharacters.union(.illegalCharacters)
         let cleanName = (u.fragment.flatMap{$0.isEmpty ? nil : $0} ?? ["remarks","remark","ps","name","title","tag","config-name"].compactMap{q[$0]}.first ?? "").unicodeScalars.filter { !forbidden.contains($0) && ![0x202A,0x202B,0x202C,0x202D,0x202E,0x2066,0x2067,0x2068,0x2069].contains($0.value) }
         let title = String(String.UnicodeScalarView(cleanName)).trimmingCharacters(in:.whitespacesAndNewlines)
         self.label = title.isEmpty ? target : String(title.prefix(64))
         self.address = target; self.port = remotePort; self.id = proto=="trojan" ? user : user.lowercased(); self.protocolName=proto
-        self.network = network; self.security = security; self.flow = flow
+        self.network = network; self.security = security; self.flow = flow;self.encryption=encryption
         self.transport = transport; self.protection = protection; self.projectedOutbound = nil
     }
 
     private init(projected: XrayProfileProjection) {
         self.label=projected.label; self.address=projected.address; self.port=projected.port
         self.protocolName=projected.kind; self.network=projected.network; self.security=projected.security
-        self.id="";self.flow=nil;self.transport=[:];self.protection=[:];self.projectedOutbound=projected.outbound
+        self.id="";self.flow=nil;self.encryption="none";self.transport=[:];self.protection=[:];self.projectedOutbound=projected.outbound
     }
 
     static func host(_ value: String) -> Bool {
@@ -193,10 +205,19 @@ struct ProxyProfile {
         }
     }
 
+    func editableJSON()throws->String {
+        if let full{return full.text}
+        let data=try configuration(listenPort:10808,httpPort:10809,ipv4Only:false)
+        let doc=try JSONSerialization.jsonObject(with:data) as! [String:Any]
+        let editable:[String:Any]=["outbounds":doc["outbounds"] ?? []]
+        let raw=MacFullXrayProfile.prefix+String(decoding:try JSONSerialization.data(withJSONObject:editable,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self)
+        return try MacFullXrayProfile.parse(raw).text
+    }
     func configuration(listenPort: Int, httpPort: Int? = nil, statsPort: Int? = nil, ipv4Only: Bool = false) throws -> Data {
+        if let full {return try full.configuration(listenPort:listenPort,httpPort:httpPort,statsPort:statsPort,ipv4Only:ipv4Only)}
         guard (1024...65535).contains(listenPort) else { throw ProfileError("engine") }
         if ipv4Only && address.contains(":") { throw ProfileError("ipv4-endpoint") }
-        var user: [String:Any] = ["id":id,"encryption":"none"]
+        var user: [String:Any] = ["id":id,"encryption":encryption]
         if let flow { user["flow"] = flow }
         var stream: [String:Any] = ["network":network,"security":security]
         transport.forEach { stream[$0.key] = $0.value }
@@ -207,6 +228,13 @@ struct ProxyProfile {
         var outbound:[String:Any]=projectedOutbound ?? ["tag":"proxy","protocol":protocolName,"settings":settings,"streamSettings":stream]
         outbound["tag"]="proxy"
         if let source=outbound["streamSettings"] as? [String:Any] {stream=source} else {stream=["network":network,"security":security]}
+        // WireGuard already has its own userspace stack and remote DNS.
+        // Adding an Xray 'udp' stream transport is invalid for this outbound.
+        if protocolName=="wireguard" {
+            let route:[String:Any]?=ipv4Only ? ["domainStrategy":"AsIs","rules":[["type":"field","ip":["::/0"],"outboundTag":"no-ipv6"]]]:nil
+            let extra:[[String:Any]]=ipv4Only ? [["tag":"no-ipv6","protocol":"blackhole"]]:[]
+            return try renderProxyConfiguration(outbound:outbound,listenPort:listenPort,httpPort:httpPort,statsPort:statsPort,otherOutbounds:extra,routing:route)
+        }
         if !ipv4Only {
             return try renderProxyConfiguration(outbound:outbound,listenPort:listenPort,httpPort:httpPort,statsPort:statsPort)
         }

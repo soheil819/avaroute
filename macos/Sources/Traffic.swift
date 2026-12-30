@@ -18,6 +18,8 @@ enum LocalTraffic {
                 guard let name=row["name"] as? String,
                       ["inbound>>>local>>>traffic>>>uplink","inbound>>>local>>>traffic>>>downlink",
                        "inbound>>>web>>>traffic>>>uplink","inbound>>>web>>>traffic>>>downlink",
+                       "inbound>>>lan-socks>>>traffic>>>uplink","inbound>>>lan-socks>>>traffic>>>downlink",
+                       "inbound>>>lan-http>>>traffic>>>uplink","inbound>>>lan-http>>>traffic>>>downlink",
                        "inbound>>>ava-dns-http>>>traffic>>>uplink","inbound>>>ava-dns-http>>>traffic>>>downlink"].contains(name)
                 else {continue}
                 guard recognized.insert(name).inserted else{return nil}

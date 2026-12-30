@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/netip"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -38,9 +39,12 @@ func safeSecret(s string, max int) bool {
 }
 
 func parse(data []byte, protectPath string, port int, user, pass string) (config.ClientConfig, error) {
+	return parseWithPolicy(data, protectPath, port, user, pass, false)
+}
+func parseWithPolicy(data []byte, protectPath string, port int, user, pass string, desktop bool) (config.ClientConfig, error) {
 	cfg := config.DefaultClientConfig()
 	if len(data) == 0 || len(data) > 65536 || port < 1 || port > 65535 || !safeSecret(user, 255) || !safeSecret(pass, 255) ||
-		protectPath == "" || len(protectPath) > 107 || strings.ContainsAny(protectPath, "\x00\r\n") {
+		(!desktop && protectPath == "") || len(protectPath) > 107 || strings.ContainsAny(protectPath, "\x00\r\n") {
 		return cfg, errProfile
 	}
 	var p profile
@@ -206,10 +210,22 @@ func (s *session) Close() error {
 // and created its own SOCKS5 listener. The ready signal originates inside the
 // upstream runtime, never an arbitrary process already bound on this port.
 func Start(ctx context.Context, data []byte, protectPath string, port int, user, password string) (io.Closer, error) {
+	return start(ctx, data, protectPath, port, user, password, false)
+}
+
+// Explicit desktop entrypoint. The Android and existing protected APIs never
+// accept an empty protection path.
+func StartDesktop(ctx context.Context, data []byte, port int, user, password string) (io.Closer, error) {
+	if runtime.GOOS != "darwin" {
+		return nil, errProfile
+	}
+	return start(ctx, data, "", port, user, password, true)
+}
+func start(ctx context.Context, data []byte, protectPath string, port int, user, password string, desktop bool) (io.Closer, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, errors.New("masterdns: canceled")
 	}
-	cfg, err := parse(data, protectPath, port, user, password)
+	cfg, err := parseWithPolicy(data, protectPath, port, user, password, desktop)
 	if err != nil {
 		return nil, err
 	}

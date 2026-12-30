@@ -32,6 +32,7 @@ struct LibrarySheet: View {
     @State private var renameID:UUID?
     @State private var showRename=false
     @State private var renameText=""
+    @State private var editing:SavedProfile?
     @State private var qr: QRPreview?
     @State private var qrFailed=false
     private struct QRPreview:Identifiable {
@@ -50,6 +51,14 @@ struct LibrarySheet: View {
     private func tr(_ en:String,_ fa:String)->String { language.translate(en,fa) }
     private var filtered:[SavedProfile] {
         library.data.profiles.filter{(activeFeed == nil || $0.origin == activeFeed) && (initialKind == nil || $0.parsed?.kind == initialKind)}
+    }
+    private var infoBanners:[String] {
+        guard initialKind==nil else{return []}
+        return library.data.feeds.filter{activeFeed==nil || $0.id==activeFeed}.flatMap{$0.infoBanners ?? []}
+    }
+    private var unavailable:[String] {
+        guard initialKind==nil else{return []}
+        return library.data.feeds.filter{activeFeed==nil || $0.id==activeFeed}.flatMap{$0.unavailable ?? []}
     }
     private var selectable:Bool { !locked && !library.busy && library.available }
 
@@ -116,10 +125,13 @@ struct LibrarySheet: View {
             .accessibilityLabel(row.displayLabel + (selected ? tr(", selected","، انتخاب فعلی") : ""))
             .accessibilityValue(spokenValue)
             Menu {
-                if profile.kind == .xray {
+                if MacLatencyProbe.supports(profile) {
                     Button(tr("Test latency","تست تأخیر")) {test([row])}.disabled(probes.running || probeOptions == nil)
                 }
-                if profile.kind == .xray || profile.kind == .ssh {
+                if !row.isSensitiveInternalLink {
+                    Button(tr("Edit profile","ویرایش کانفیگ")){editing=row}.disabled(!selectable)
+                }
+                if profile.kind == .xray || profile.kind == .ssh || profile.kind == .sing || profile.kind == .dnsCarrier {
                     Button(tr("Show QR code","نمایش کد QR")){showQR(row.link)}
                 }
                 if profile.kind == .openconnect {
@@ -207,16 +219,20 @@ struct LibrarySheet: View {
                 if probes.running {
                     Button(tr("Cancel test","لغو تست")){probes.cancel()}
                 } else {
-                    Button(tr("Test all Xray profiles","تست همه کانفیگ‌های Xray")){test(filtered.filter{$0.parsed?.kind == .xray})}.disabled(probeOptions==nil || !filtered.contains{ $0.parsed?.kind == .xray })
+                    Button(tr("Test all profiles","تست همه کانفیگ‌ها")){test(filtered)}.disabled(probeOptions==nil || filtered.isEmpty)
                 }
-                Text(String(filtered.count)).font(.system(.caption,design:.monospaced)).foregroundStyle(.secondary)
+                Text(unavailable.isEmpty ? String(filtered.count):"\(filtered.count + unavailable.count) · \(filtered.count) "+tr("Selectable","قابل انتخاب")).font(.system(.caption,design:.monospaced)).foregroundStyle(.secondary)
             }
             ScrollViewReader { reader in
                 ScrollView {
                     LazyVStack(alignment:.leading,spacing:6) {
-                        if filtered.isEmpty {
+                        if filtered.isEmpty && unavailable.isEmpty {
                             Text(tr("No profiles to show.","کانفیگی برای نمایش نیست."))
                                 .foregroundStyle(palette.muted).font(.footnote).padding(.vertical,8)
+                        }
+                        ForEach(Array(infoBanners.enumerated()),id:\.offset){_,title in
+                            VStack(alignment:.leading,spacing:4){Text(title).font(.caption.weight(.semibold));Text(tr("Subscription info; not a connection profile","اطلاعات اشتراک؛ قابل اتصال نیست")).font(.caption2)}
+                            .foregroundStyle(palette.muted).frame(maxWidth:.infinity,alignment:.leading).padding(10).background(palette.panelBackground(radius:10))
                         }
                         ForEach(filtered) { row in
                             if let profile=row.parsed { profileRow(row,profile).id(row.id) }
@@ -227,6 +243,10 @@ struct LibrarySheet: View {
                                     Button(tr("Remove profile","حذف کانفیگ"),role:.destructive){pendingRemoval=Removal(id:row.id,isFeed:false,title:tr("Unavailable profile","کانفیگ در دسترس نیست"))}.disabled(!selectable)
                                 }.padding(10).background(palette.panelBackground(radius:10))
                             }
+                        }
+                        ForEach(Array(unavailable.enumerated()),id:\.offset) { _,name in
+                            HStack {Image(systemName:"info.circle");Text(name).font(.caption);Spacer();Text(tr("Unsupported","پشتیبانی نمی‌شود")).font(.caption2)}
+                                .foregroundStyle(palette.muted).padding(10).background(palette.panelBackground(radius:10))
                         }
                     }.padding(.trailing,5)
                 }
@@ -248,6 +268,9 @@ struct LibrarySheet: View {
         .onDisappear{probes.cancel()}
         .environment(\.layoutDirection,language.isRTL ? .rightToLeft : .leftToRight)
         .environment(\.locale,language.locale)
+        .sheet(item:$editing){row in
+            MacProfileEditor(row:row,library:library,language:language,palette:palette,errorMessage:errorMessage)
+        }
         .sheet(item:$qr){ item in
             VStack(spacing:12) {
                 Image(nsImage:item.image).resizable().interpolation(.none).scaledToFit()

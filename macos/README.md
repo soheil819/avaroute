@@ -1,20 +1,15 @@
-# AvaRoute for macOS — 0.13.5 preview
+# AvaRoute for macOS — 0.14.1 Universal preview
 
-A separate native SwiftUI client for macOS 13+, with a universal arm64/x86_64 build. Download the preview from the [macOS release](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5). The Android app, build, and APK releases are unaffected.
+Download the [macOS 0.14.1 preview](https://github.com/soheil819/avaroute/releases/tag/macos-v0.14.1) for Apple Silicon and Intel on macOS 13+. This is a separate SwiftUI desktop client and does not change the official Android release.
 
-- Imports VLESS, VMess, Trojan, Shadowsocks, SOCKS, Hysteria2, MASQUE and compatible Xray transports, plus WireGuard/AmneziaWG, OpenVPN, AnyConnect, SSTP, IKEv2 and MMD SSH.
-- Supports subscription imports for compatible Rebecca, MMD, PasarGuard and WG Panel feeds, profile storage in Keychain, profile latency, seven languages, three themes and local 60-day traffic reporting.
-- Local SOCKS5 and HTTP/HTTPS CONNECT listeners default to 127.0.0.1:10808/10809. System Proxy applies only to applications that respect macOS proxy settings; Selected Apps is not Android-style per-app VPN. This is not a full-device VPN.
-- The system DNS override is opt-in. Ordinary profiles keep the Mac's existing DNS by default. Xray IPv4-only mode has its own routed DoH. Optional system DNS uses the authenticated loopback DoH relay and restores previous settings on a graceful disconnect; it is not a blanket DNS-leak guarantee.
-- L2TP/IPsec source is included for development, but its experimental runtime is **not included or enabled** in this public preview. Real-gateway compatibility, physical Intel testing, and production notarization are not certified. No credentials, real subscriptions or provider accounts are included.
-- The public preview has its own bundle identifier and profile vault; it does not overwrite the private local stage. Only one instance can own the system proxy at a time.
+- Expanded native protocol support: AnyTLS, TUIC, ShadowTLS, Mieru, TrustTunnel, ShadowQUIC, Sudoku, WSTunnel, HTTPS NaiveProxy, official Hysteria2, DNSTT/VayDNS, CottenDNS/CottenMax, MasterDNS/StormDNS, Soar, SlipStream, plus Xray, WireGuard (Native and Xray), AmneziaWG, OpenVPN, SSH, AnyConnect, SSTP/SoftEther, IKEv2 and experimental L2TP/IPsec.
+- Mixed Rebecca/PasarGuard/MMD-compatible imports, independent profile and advanced Xray configuration editor, DNS resolver editing, Keychain storage, separated informational/unavailable rows, and seven language interface with Neon/Atlas/Glass themes. Real inventory parity checked for two subscriptions: 79 entries, 75 selectable.
+- Isolated connection tests, local traffic history and comparison, explicit authenticated LAN sharing, optional system proxy/DNS, and exit location/time-zone display. Local SOCKS5 and HTTP CONNECT default to 127.0.0.1:10808/10809.
+- **Proxy client, not full-device VPN.** Apps must honor macOS proxy settings or use a supported isolated browser/manual proxy. Device-wide VPN, system Kill Switch and system GPS/time-zone spoof are not implemented. MTProto (Telegram only), SmartDNS (DNS only), PPTP and unusable loopback gateway entries are not treated as connectable VPNs.
+- Local payload fixtures and source-matched Universal packaging tested. Physical Intel and every live remote gateway are not certified. This is an ad-hoc-signed, **not notarized** preview. The preview identity is separate from the older public desktop client; install alongside it if needed. No credentials or private subscriptions are included.
 
-## Build
+See [the parity report](ANDROID-PARITY.md) and [third-party source and notices](THIRD-PARTY-0.14.1.md) for detailed limitations, engine sources, build instructions, and corresponding-source availability. All corresponding-source and checksum assets are available on the same release page.
 
-The native engine code and dependency pins are under `native/`; the scripts in `scripts/` describe the corresponding engine builds. The release packaging script requires a verified engine bundle containing the named universal executables and matching third-party notices. Build the helpers from their sources and use the exact Xray upstream release described in the notices. The local-only L2TP scripts are not part of this public package.
+## فارسی
 
-```bash
-./scripts/build-public-preview.sh /path/to/verified-engine.app /path/to/new-output
-```
-
-Xcode Command Line Tools with Swift, macOS SDK, and the engine build toolchains are required. The resulting package contains source/license notices for independent native executables. The release's additional corresponding-source archive contains native dependency source, including the patched GPL OpenConnect helper. The desktop app source is MIT except separately licensed upstream components.
+نسخه آزمایشی یونیورسال ۰.۱۴.۱ آواروت برای مک، مستقل از ریلیز اندروید. پشتیبانی گسترده از پروتکل‌های VPN و تونل DNS، وارد کردن اشتراک ربکا و پاسارگاد، ویرایش کانفیگ و رزولور، تست تکی و گروهی، پراکسی محلی و LAN با رمز و گزارش ترافیک. شمارش دو اشتراک واقعی روی گوشی و مک یکسان شد: ۷۹ مورد و ۷۵ کانفیگ قابل انتخاب. این نسخه پراکسی برنامه‌هاست، نه VPN سراسری macOS؛ Kill Switch سراسری و جعل GPS و منطقه زمانی سیستم در این نسخه فعال نیست. بیلد آزمایشی هنوز Apple-notarized نیست.

@@ -29,7 +29,7 @@ private func freeLocalPort() throws -> UInt16 {
     guard status == 0 else { throw ProfileError("engine") }
     return UInt16(bigEndian:a.sin_port)
 }
-private func sockReady(_ p: UInt16, socks: Bool = true) -> Bool {
+func sockReady(_ p: UInt16, socks: Bool = true) -> Bool {
     let fd = socket(AF_INET,SOCK_STREAM,0)
     guard fd >= 0 else { return false }
     defer { Darwin.close(fd) }
@@ -47,7 +47,7 @@ private func sockReady(_ p: UInt16, socks: Bool = true) -> Bool {
 
 /// Only the exact L2TP child can write its private readiness marker. A
 /// coincidental listener on the reserved port cannot signal authentication.
-private func waitL2tpReady(_ handle:FileHandle)->Bool {
+func waitL2tpReady(_ handle:FileHandle)->Bool {
     let expected=Array("READY\n".utf8)
     var bytes=[UInt8]()
     let deadline=DispatchTime.now().uptimeNanoseconds + 55_000_000_000
@@ -71,6 +71,7 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
     enum State: Equatable { case idle, starting, ready(Int), dns, failed(String) }
     @Published private(set) var state: State = .idle
     @Published private(set) var profile: ClientProfile?
+    @Published private(set) var lanProxy:MacLANProxy?
     private(set) var loadedLink:String?
     @Published var banner: String?
     @Published private(set) var traffic: TrafficSample?
@@ -112,7 +113,14 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
 
     private func cleanAux() {
         try? auxInput?.close();auxInput=nil
-        if let auxChild, auxChild.isRunning {auxChild.terminate()}
+        if let auxChild, auxChild.isRunning {
+            auxChild.terminate()
+            // Give native worker a grace period to close its session and any
+            // owned subprocess; stop hung workers without touching other apps.
+            DispatchQueue.global(qos:.utility).asyncAfter(deadline:.now()+3) {
+                if auxChild.isRunning {Darwin.kill(auxChild.processIdentifier,SIGKILL)}
+            }
+        }
         auxChild=nil
         sshLaunch?.cleanup()
         sshLaunch=nil
@@ -149,10 +157,10 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
     }
 
     func connect(useMacProxy: Bool,manageDNS:Bool=false,credentials:OpenVPNCredentials?=nil,sshFingerprint:String?=nil,ipv4Only:Bool=false,
-                 ports:LocalProxyPorts = .standard, onReady:(() -> Void)?=nil) {
+                 ports:LocalProxyPorts = .standard, lan:MacLANProxy?=nil, onReady:(() -> Void)?=nil) {
         guard child == nil, !locked, let profile else { return }
         guard let target=TunnelMTUProbe.target(profile) else {
-            launch(profile:profile,useMacProxy:useMacProxy,manageDNS:manageDNS,credentials:credentials,sshFingerprint:sshFingerprint,ipv4Only:ipv4Only,ports:ports,mtuLimit:avaTunnelMTU,onReady:onReady)
+            launch(profile:profile,useMacProxy:useMacProxy,manageDNS:manageDNS,credentials:credentials,sshFingerprint:sshFingerprint,ipv4Only:ipv4Only,ports:ports,lan:lan,mtuLimit:avaTunnelMTU,onReady:onReady)
             return
         }
         let id=UUID()
@@ -165,12 +173,12 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
             guard !Task.isCancelled, let self, self.generation==id else {return}
             self.mtuPreparation=nil
             self.launch(profile:profile,useMacProxy:useMacProxy,manageDNS:manageDNS,credentials:credentials,sshFingerprint:sshFingerprint,ipv4Only:ipv4Only,
-                        ports:ports,mtuLimit:measured ?? avaTunnelMTU,onReady:onReady)
+                        ports:ports,lan:lan,mtuLimit:measured ?? avaTunnelMTU,onReady:onReady)
         }
     }
 
     private func launch(profile:ClientProfile,useMacProxy:Bool,manageDNS:Bool,credentials:OpenVPNCredentials?,sshFingerprint:String?,
-                        ipv4Only:Bool,ports:LocalProxyPorts,mtuLimit:Int,onReady:(() -> Void)?) {
+                        ipv4Only:Bool,ports:LocalProxyPorts,lan:MacLANProxy?,mtuLimit:Int,onReady:(() -> Void)?) {
         guard child==nil && !recoveryPending else {return}
         banner=nil
         var process: Process?
@@ -188,9 +196,11 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
             let id=UUID()
             generation=id
             let isSSH=profile.kind == .ssh
+            let isDNSCarrier=profile.kind == .dnsCarrier
+            let isSing=profile.kind == .sing || isDNSCarrier
             let passwordSSH:Bool
             if case let .ssh(ssh)=profile { passwordSSH=ssh.passwordAuthentication } else {passwordSSH=false}
-            let sshLocalToken = passwordSSH ? try SSHProfile.localToken() : nil
+            let sshLocalToken = (passwordSSH || isSing) ? try SSHProfile.localToken() : nil
             let rules=MacRoutingRules.saved()
             if profile.kind == .xray {
                 try rules.validate()
@@ -199,7 +209,7 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
             let packetProfile:WireGuardProfile?
             switch profile {
             case let .amnezia(p): packetProfile=p
-            #if AVA_MONTEREY
+            #if AVA_MONTEREY || AVA_PARITY
             case let .wireguard(p): packetProfile=p
             #endif
             default: packetProfile=nil
@@ -212,8 +222,8 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
             if isL2tp && !L2tpProfile.isAvailable {throw ProfileError("l2tp-engine")}
             let isHTTPS=isOpenConnect || isSSTP
             let pipeHelper=isHTTPS || isIKEv2 || isL2tp
-            let usesHelper=isSSH || packetProfile != nil || isOpenVPN || pipeHelper
-            let helperError:String = isL2tp ? "l2tp-engine" : isIKEv2 ? "ikev2-engine" : isSSTP ? "sstp-engine" : isSSH ? "ssh-engine" :
+            let usesHelper=isSing || isSSH || packetProfile != nil || isOpenVPN || pipeHelper
+            let helperError:String = isDNSCarrier ? "dns-carrier-engine" : isSing ? "sing-engine" : isL2tp ? "l2tp-engine" : isIKEv2 ? "ikev2-engine" : isSSTP ? "sstp-engine" : isSSH ? "ssh-engine" :
                 (isOpenConnect ? "openconnect-engine" :
                   (isOpenVPN ? "openvpn-engine" : (profile.kind == .wireguard ? "wireguard-engine" : "amnezia-engine")))
             let upstreamPort:UInt16?
@@ -249,6 +259,12 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
                         process.environment=prepare.environment
                         process.standardInput=FileHandle.nullDevice
                     }
+                } else if isSing {
+                    let name:String
+                    if case let .dnsCarrier(p)=profile {name=p.executable} else if case let .sing(p)=profile{name=p.executable}else{name="ava-sing"}
+                    guard let executable=Bundle.main.url(forAuxiliaryExecutable:name),FileManager.default.isExecutableFile(atPath:executable.path) else{throw ProfileError(helperError)}
+                    let io=Pipe();process.executableURL=executable;process.standardInput=io;auxInput=io.fileHandleForWriting
+                    process.environment=["PATH":"/usr/bin:/bin","LANG":"C","HOME":"/var/empty"]
                 } else if pipeHelper {
                     guard let executable=Bundle.main.url(forAuxiliaryExecutable:isL2tp ? "ava-l2tpproxy" : isIKEv2 ? "ava-ikeproxy" : isSSTP ? "ava-sstproxy" : "ava-ocproxy"),
                           FileManager.default.isExecutableFile(atPath:executable.path)
@@ -305,6 +321,15 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
                 if case let .ssh(ssh)=profile,ssh.passwordAuthentication {
                     guard let credentials,let fingerprint=ssh.expectedFingerprint ?? sshFingerprint,let token=sshLocalToken else{throw ProfileError("ssh-host-key")}
                     try auxInput?.write(contentsOf:ssh.passwordHelperInput(port:Int(upstream),password:credentials.password,fingerprint:fingerprint,localToken:token))
+                } else if case let .dnsCarrier(p)=profile {
+                    guard let token=sshLocalToken else{throw ProfileError(helperError)}
+                    let resolvers=p.resolvers.isEmpty ? try macProxy.bootstrapResolvers():[]
+                    try auxInput?.write(contentsOf:p.input(port:Int(upstream),token:token,systemResolvers:resolvers))
+                    try auxInput?.close();auxInput=nil
+                } else if case let .sing(p)=profile {
+                    guard let token=sshLocalToken else{throw ProfileError(helperError)}
+                    try auxInput?.write(contentsOf:p.input(port:Int(upstream),token:token))
+                    try auxInput?.close();auxInput=nil
                 } else if let packetProfile {
                     try auxInput?.write(contentsOf:packetProfile.amneziaHelperInput(listen:Int(upstream),allowStandard:profile.kind == .wireguard,mtuLimit:mtuLimit))
                 } else if case let .l2tp(p)=profile {
@@ -326,6 +351,8 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
                                                sshPort:isSSH ? upstreamPort.map(Int.init) : nil,sshLocalToken:sshLocalToken,
                                                amneziaPort:isSSH ? nil : upstreamPort.map(Int.init),ipv4Only:ipv4Only,mtuLimit:mtuLimit)
             if profile.kind == .xray {data=try rules.apply(to:data)}
+            if let lan {data=try lan.apply(to:data)}
+
             let dnsHTTPPort:Int?
             let dnsToken:String?
             if useMacProxy && manageDNS {
@@ -351,7 +378,7 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
             p.terminationHandler={ [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == id else { return }
-                    self.child=nil; self.poll?.cancel(); self.poll=nil; self.stopTraffic(); self.cleanAux()
+                    self.lanProxy=nil;self.child=nil; self.poll?.cancel(); self.poll=nil; self.stopTraffic(); self.cleanAux()
                     do {
                         if self.macProxy.ownsJournal { try self.macProxy.disable() }
                         self.cleanDNS()
@@ -369,11 +396,11 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
                     if isL2tp {
                         guard let marker=l2tpReady,waitL2tpReady(marker) else{return false}
                     }
-                    for _ in 0..<(isL2tp ? 38 : isIKEv2 ? 520 : (isOpenVPN || isHTTPS) ? 320 : upstreamPort == nil ? 38 : 125) {
+                    for _ in 0..<(isL2tp ? 38 : isIKEv2 ? 520 : isDNSCarrier ? 480 : isSing ? 450 : (isOpenVPN || isHTTPS) ? 320 : upstreamPort == nil ? 38 : 125) {
                         if sockReady(port),
                            sockReady(webPort,socks:false),
                            upstreamPort.map({ upstream in
-                               if let token=sshLocalToken {return SSHProfile.helperReady(port:Int(upstream),localToken:token)}
+                               if let token=sshLocalToken {return SSHProfile.helperReady(port:Int(upstream),localToken:token,user:isSing ? MacSingProfile.user:"ava")}
                                return sockReady(upstream,socks:isSSH)
                            }) ?? true {return true}
                         try? await Task.sleep(nanoseconds:100_000_000)
@@ -432,7 +459,7 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
                             return
                         }
                     }
-                    self.state = .ready(Int(port))
+                    self.lanProxy=lan;self.state = .ready(Int(port))
                     onReady?()
                     if let statsPort { self.track(binary:binary,port:statsPort,engine:profile.kind.rawValue,source:self.trafficSource) }
                 } else {
@@ -478,6 +505,7 @@ private func waitL2tpReady(_ handle:FileHandle)->Bool {
     }
 
     private func stopEngine(failure: String? = nil) {
+        lanProxy=nil
         stopTraffic()
         mtuPreparation?.cancel(); mtuPreparation=nil
         generation=UUID()

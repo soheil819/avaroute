@@ -8,7 +8,7 @@ struct XrayProfileProjection {
     let port:Int
     let outbound:[String:Any]
 
-    private static let schemes = ["vmess://", "ss://", "socks://", "socks5://", "hy2://", "hysteria2://", "masque://", "ava-outbound:"]
+    private static let schemes = ["stunnel+tls://", "vmess://", "ss://", "socks://", "socks5://", "hy2://", "hysteria2://", "masque://", "ava-outbound:"]
     static func handles(_ text:String)->Bool { schemes.contains(where:{text.lowercased().hasPrefix($0)}) || text.hasPrefix("{") }
 
     private static func check(_ condition:@autoclosure () throws -> Bool) throws { if try !condition() {throw ProfileError("options")} }
@@ -72,6 +72,11 @@ struct XrayProfileProjection {
         u.fragment.flatMap{$0.isEmpty ? nil : $0} ?? nameKeys.compactMap{q[$0]}.first
     }
 
+    static func validNativeEncryption(_ value:String)->Bool {
+        let bits=value.components(separatedBy:".")
+        guard bits.count==4,bits[0]=="mlkem768x25519plus",bits[1]=="native",["0rtt","1rtt"].contains(bits[2]),bits[3].range(of:#"^(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{1579})$"#,options:.regularExpression) != nil,let data=try? b64(bits[3])else{return false}
+        return [32,1184].contains(data.count)
+    }
     static func parse(_ raw:String) throws ->Self {
         try check(raw.utf8.count<=96_000)
         let lower=raw.lowercased()
@@ -92,6 +97,15 @@ struct XrayProfileProjection {
         let port=u.port ?? (["hy2","hysteria2"].contains(scheme) ? 443 : 0)
         try check((1...65535).contains(port) && (u.path.isEmpty || u.path == "/"))
         switch scheme {
+        case "stunnel+tls":
+            try check(u.user==nil && u.password==nil)
+            let q=try query(u,allowed:["sni","target","inner"])
+            try check(q["inner"]=="socks5")
+            let sni=try host(q["sni"] ?? "")
+            try check(sni.contains(".") && sni.range(of:#"^[0-9.]+$"#,options:.regularExpression)==nil && ![".localhost",".local",".internal"].contains(where:{sni.lowercased().hasSuffix($0)}))
+            if let target=q["target"] {try check(target.hasPrefix("127.0.0.1:") && Int(target.dropFirst(10)).map{(1...65535).contains($0)}==true)}
+            try check(!addr.hasPrefix("127.") && addr != "::1" && !addr.lowercased().hasSuffix(".local") && addr.lowercased() != "localhost")
+            return Self(label:label(u.fragment,address:addr),address:addr,kind:"socks",network:"raw",security:"tls",port:port,outbound:["protocol":"socks","tag":"proxy","settings":["servers":[["address":addr,"port":port]]],"streamSettings":["network":"raw","security":"tls","tlsSettings":["serverName":sni,"allowInsecure":false,"minVersion":"1.2"]]])
         case "socks","socks5":
             let q=try query(u,allowed:nameFields.union(unsafeFields))
             var server:[String:Any]=["address":addr,"port":port]
@@ -294,6 +308,31 @@ struct XrayProfileProjection {
         } else {primary=doc}
         try keys(primary,Set(["protocol","settings","streamSettings","mux"]).union(nameFields))
         let kind=try str(primary["protocol"])
+        if kind=="wireguard" {
+            try check(primary["streamSettings"]==nil && primary["mux"]==nil)
+            let settings=try dict(primary["settings"])
+            try keys(settings,["secretKey","address","peers","mtu","reserved","remoteDNS","noKernelTun"])
+            if let reserved=settings["reserved"] {try check((reserved as? [Int])==[0,0,0])}
+            let peer=try list(settings["peers"],max:1)[0]
+            try keys(peer,["publicKey","preSharedKey","endpoint","allowedIPs","keepAlive"])
+            func text(_ value:Any?)throws->String {
+                let v=try clean(str(value),limit:253);try check(v.rangeOfCharacter(from:.whitespacesAndNewlines)==nil && !v.contains(","));return v
+            }
+            func joined(_ value:Any?,max:Int)throws->String {
+                guard let values=value as? [String],(1...max).contains(values.count)else{throw ProfileError("options")}
+                return try values.map{try text($0)}.joined(separator:", ")
+            }
+            let addresses=try joined(settings["address"],max:16)
+            let addrList=addresses.components(separatedBy:", ").map{$0.contains("/") ? $0:$0+($0.contains(":") ? "/128":"/32")}.joined(separator:", ")
+            var lines=["[Interface]","PrivateKey = "+(try text(settings["secretKey"])),"Address = "+addrList]
+            if let dns=settings["remoteDNS"] {lines.append("DNS = "+(try joined(dns,max:16)))}
+            if let mtu=settings["mtu"]{lines.append("MTU = "+String(try integer(mtu)))}
+            lines += ["[Peer]","PublicKey = "+(try text(peer["publicKey"])),"Endpoint = "+(try text(peer["endpoint"])),"AllowedIPs = "+(try joined(peer["allowedIPs"],max:128))]
+            if let psk=peer["preSharedKey"] {lines.append("PresharedKey = "+(try text(psk)))}
+            if let keep=peer["keepAlive"] {lines.append("PersistentKeepalive = "+String(try integer(keep)))}
+            let wg=try WireGuardProfile(link:lines.joined(separator:"\n"))
+            return Self(label:wg.address,address:wg.address,kind:"wireguard",network:"udp",security:"none",port:wg.port,outbound:wg.outbound)
+        }
         try check(["vless","vmess","trojan","shadowsocks","socks","hysteria","masque"].contains(kind))
         let settings=try dict(primary["settings"])
         var output=[String:Any]()
@@ -309,8 +348,9 @@ struct XrayProfileProjection {
             var u:[String:Any]=["id":id]
             if kind=="vless" {
                 try keys(user,["id","encryption","flow","level","email"])
-                try check(try str(user["encryption"],default:"none")=="none")
-                u["encryption"]="none"
+                let encryption=try str(user["encryption"],default:"none")
+                try check(encryption=="none" || validNativeEncryption(encryption))
+                u["encryption"]=encryption
                 if let flow=user["flow"] as? String,!flow.isEmpty {try check(flow=="xtls-rprx-vision");u["flow"]=flow}
             } else {
                 try keys(user,["id","alterId","security","level","email"])
@@ -346,7 +386,8 @@ struct XrayProfileProjection {
         default:throw ProfileError("options")
         }
         let src=try primary["streamSettings"].map{try dict($0)} ?? [:]
-        let stream=try checkedStream(src,kind:kind,address:addr)
+        let nativeEncrypted=kind=="vless" && validNativeEncryption((((output["vnext"] as? [[String:Any]])?.first?["users"] as? [[String:Any]])?.first?["encryption"] as? String) ?? "")
+        let stream=try checkedStream(src,kind:kind,address:addr,nativeEncrypted:nativeEncrypted)
         // Mux is accepted only as a disabled, explicit fixture; do not silently
         // discard enabled multiplexing or forward arbitrary tuning.
         if let rawMux=primary["mux"] {
@@ -440,11 +481,11 @@ struct XrayProfileProjection {
         return checked
     }
 
-    private static func checkedStream(_ src:[String:Any],kind:String,address:String,allowDownload:Bool=true) throws ->[String:Any] {
+    private static func checkedStream(_ src:[String:Any],kind:String,address:String,allowDownload:Bool=true,nativeEncrypted:Bool=false) throws ->[String:Any] {
         let network=try str(src["network"],default:"raw")
         let sec=try str(src["security"],default:"none")
         try check(["none","tls","reality"].contains(sec))
-        try check(sec != "none" || ["vmess","shadowsocks","socks"].contains(kind))
+        try check(sec != "none" || nativeEncrypted || ["vmess","shadowsocks","socks"].contains(kind))
         let common:Set<String>=["network","security","tlsSettings","realitySettings"]
         let field:String?
         switch network {

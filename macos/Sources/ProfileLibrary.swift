@@ -4,7 +4,9 @@ import Security
 
 struct SavedProfile: Codable, Identifiable {
     let id:UUID
-    let link:String
+    var link:String
+    var originalFeedLink:String? = nil
+    var resolverOverride:[String]? = nil
     let origin:UUID?
     var title:String? = nil
     var feedCredentials:FeedCredentials? = nil
@@ -14,7 +16,7 @@ struct SavedProfile: Codable, Identifiable {
         let profile=parsed
         let url=URLComponents(string:link)
         var secrets=[feedCredentials?.password ?? "",url?.password ?? ""]
-        if profile?.kind == .xray {secrets.append(url?.user ?? "")}
+        if profile?.kind == .xray || profile?.kind == .sing {secrets.append(url?.user ?? "")}
         if isSensitiveInternalLink {
             secrets += (url?.queryItems ?? []).filter{["password","psk"].contains($0.name)}.compactMap(\.value)
         }
@@ -30,6 +32,8 @@ struct SavedFeed: Codable, Identifiable {
     var ignored:Int
     var usage:FeedUsage? = nil
     var allowsHTTP:Bool? = nil
+    var unavailable:[String]? = nil
+    var infoBanners:[String]? = nil
 }
 struct LibrarySnapshot: Codable {
     var profiles:[SavedProfile]=[]
@@ -41,7 +45,9 @@ protocol ProfileVault {
     func write(_ data:Data) throws
 }
 struct KeychainVault: ProfileVault {
-    #if AVA_STAGE
+    #if AVA_PARITY
+    var service = "ir.hostava.avaroute.mac.parity"
+    #elseif AVA_STAGE
     var service = "ir.hostava.avaroute.mac.stage"
     #elseif AVA_PUBLIC
     var service = "ir.hostava.avaroute.mac"
@@ -132,7 +138,7 @@ struct KeychainVault: ProfileVault {
         let link=raw.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !busy else { return false }
         do {
-            guard !link.lowercased().hasPrefix("l2tp-ipsec:") else{throw ProfileError("link")}
+            guard !link.lowercased().hasPrefix("l2tp-ipsec:"),!link.hasPrefix(MacFullXrayProfile.prefix) else{throw ProfileError("link")}
             _=try ClientProfile(link:link)
             var next=data
             let existing=next.profiles.first{$0.link==link && $0.origin==nil}
@@ -203,6 +209,30 @@ struct KeychainVault: ProfileVault {
         var next=data; next.feeds[i].name=clean
         edit(next)
     }
+    @discardableResult
+    func editProfile(_ id:UUID, name:String, link:String, dnsResolvers:[String]?=nil)->Bool {
+        guard !busy,let i=data.profiles.firstIndex(where:{$0.id==id}) else{return false}
+        do {
+            var next=data
+            let before=next.profiles[i]
+            guard !before.isSensitiveInternalLink,let old=before.parsed else{throw ProfileError("link")}
+            let edited=link.trimmingCharacters(in:.whitespacesAndNewlines)
+            let parsed=try ClientProfile(link:edited)
+            guard parsed.kind==old.kind else{throw ProfileError("link")}
+            let cleaned=PanelFeedSupport.safeTitle(name)
+            guard name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || cleaned != nil else{throw ProfileError("link")}
+            if before.origin != nil && before.originalFeedLink==nil {next.profiles[i].originalFeedLink=before.link}
+            next.profiles[i].title=cleaned
+            if case let .dnsCarrier(profile)=parsed,let dnsResolvers {
+                next.profiles[i].link=try profile.withResolvers(dnsResolvers).canonicalLink()
+                next.profiles[i].resolverOverride=dnsResolvers
+            }else{next.profiles[i].link=edited}
+            if before.link != next.profiles[i].link && parsed.kind != .dnsCarrier { next.profiles[i].feedCredentials=nil }
+            try commit(next)
+            if before.link != next.profiles[i].link && parsed.kind == .openconnect {try? openConnectPasswords.forget(id)}
+            return true
+        }catch{feedback=(error as? ProfileError)?.code ?? "keychain";return false}
+    }
     private func edit(_ next:LibrarySnapshot){
         do {try commit(next);message=nil}
         catch {feedback=(error as? ProfileError)?.code ?? "keychain"}
@@ -259,17 +289,27 @@ struct KeychainVault: ProfileVault {
             var next=data
             let feedID=existing?.id ?? UUID()
             let feed=SavedFeed(id:feedID,url:url.absoluteString,name:existing?.name ?? content.name ?? (url.host ?? "Subscription"),
-                               updated:Date(),ignored:content.ignored,usage:content.usage,allowsHTTP:url.scheme?.lowercased()=="http" ? allowHTTP:nil)
+                               updated:Date(),ignored:content.ignored,usage:content.usage,allowsHTTP:url.scheme?.lowercased()=="http" ? allowHTTP:nil,unavailable:content.unavailable,infoBanners:content.infoBanners)
             if let index=next.feeds.firstIndex(where:{$0.id==feedID}) {next.feeds[index]=feed} else {next.feeds.append(feed)}
-            var old=[String:UUID]()
+            var old=[String:SavedProfile]()
+            var oldDNS=[String:[SavedProfile]]()
             for row in next.profiles where row.origin==feedID {
-                let key=PanelFeedSupport.canonicalKey(.init(link:row.link))
-                if old[key]==nil {old[key]=row.id}
+                let key=PanelFeedSupport.canonicalKey(.init(link:row.originalFeedLink ?? row.link))
+                if old[key]==nil {old[key]=row}
+                if case let .dnsCarrier(p)=row.parsed {oldDNS[p.identity,default:[]].append(row)}
             }
             next.profiles.removeAll{$0.origin==feedID}
             let rows=content.links.map{ link in
-                SavedProfile(id:old[PanelFeedSupport.canonicalKey(.init(link:link))] ?? UUID(),link:link,origin:feedID,
-                             title:content.details[link]?.title,feedCredentials:content.details[link]?.credentials)
+                let previous=old[PanelFeedSupport.canonicalKey(.init(link:link))]
+                var row=SavedProfile(id:previous?.id ?? UUID(),link:link,origin:feedID,title:content.details[link]?.title,feedCredentials:content.details[link]?.credentials)
+                if let profile=try? ClientProfile(link:link),case let .dnsCarrier(p)=profile {
+                    let aliases=oldDNS[p.identity] ?? []
+                    if let old=previous ?? (aliases.count==1 ? aliases.first:nil),let override=old.resolverOverride,
+                       let new=try? p.withResolvers(override).canonicalLink() {
+                        row.originalFeedLink=link;row.link=new;row.resolverOverride=override
+                    }
+                }
+                return row
             }
             next.profiles.append(contentsOf:rows)
             if !next.profiles.contains(where:{$0.id==next.selected}) {

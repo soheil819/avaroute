@@ -45,7 +45,7 @@ enum TunnelMTUProbe {
 
     static func target(_ profile:ClientProfile) -> Target? {
         switch profile {
-        case .xray,.ssh,.l2tp: return nil
+        case .dnsCarrier,.sing,.xray,.ssh,.l2tp: return nil
         case .openconnect,.sstp: return Target(host:profile.address,v4:0,v6:0)
         case .wireguard: return Target(host:profile.address,v4:80,v6:100)
         case let .amnezia(p):

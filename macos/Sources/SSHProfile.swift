@@ -124,8 +124,8 @@ struct SSHProfile {
 
     /// Confirm the actual private SOCKS listener, not merely an open TCP
     /// port. This does not transmit a remote request or probe the server.
-    static func helperReady(port:Int,localToken:String)->Bool {
-        guard (1024...65535).contains(port),localToken.utf8.count==43 else {return false}
+    static func helperReady(port:Int,localToken:String,user:String="ava")->Bool {
+        guard (1024...65535).contains(port),localToken.utf8.count==43,(1...255).contains(user.utf8.count) else {return false}
         let fd=socket(AF_INET,SOCK_STREAM,0)
         guard fd>=0 else {return false}
         defer {Darwin.close(fd)}
@@ -152,7 +152,7 @@ struct SSHProfile {
             return response==expected
         }
         return exchange([5,1,2],[5,2]) &&
-               exchange([1,3,97,118,97,UInt8(localToken.utf8.count)]+Array(localToken.utf8),[1,0])
+               exchange([1,UInt8(user.utf8.count)]+Array(user.utf8)+[UInt8(localToken.utf8.count)]+Array(localToken.utf8),[1,0])
     }
 
     /// Probe before authentication. Returned fingerprint is not trusted until
