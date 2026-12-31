@@ -70,28 +70,33 @@ export function useAvaAppUpdates(visible: boolean) {
     setDismissed(release.version);
     void AsyncStorage.setItem(skipKey, release.version).catch(() => undefined);
   };
-  const download = async () => {
+  // One explicit tap downloads, verifies, then opens the normal Android installer.
+  // If the app is no longer foreground, retain the verified file for a later tap.
+  const update = async () => {
     if (!updater || !release?.canDownload || underway.current) return;
     underway.current = true;
-    setStatus('downloading');
+    setErrorCode('');
+    let prepared = release.prepared;
     try {
-      await updater.download();
-      if (mounted.current) {
+      if (!prepared) {
+        setStatus('downloading');
+        if (!await updater.download()) throw {code:'E_NO_ASSET'};
+        prepared = true;
+        if (!mounted.current) return;
         setRelease(current => current ? {...current, prepared:true} : current);
         setStatus('ready');
       }
-    } catch (err) { if (mounted.current) rememberError(err); }
-    finally {underway.current = false;}
-  };
-  const install = async () => {
-    if (!updater || !release?.prepared || underway.current) return;
-    underway.current = true;
-    setStatus('opening');
-    try {
+      if (!mounted.current || AppState.currentState !== 'active') return;
+      setStatus('opening');
       const next = await updater.installPrepared();
       if (mounted.current) setStatus(next === 'opened' ? 'opened' : 'permission');
-    } catch (err) { if (mounted.current) rememberError(err); }
-    finally {underway.current = false;}
+    } catch (err) {
+      if (mounted.current) {
+        // A background transition after verification is not a failed download.
+        if (prepared && (err as {code?:string})?.code === 'E_INACTIVE') setStatus('ready');
+        else rememberError(err);
+      }
+    } finally {underway.current = false;}
   };
   const openRelease = async () => {
     if (!updater) return;
@@ -99,7 +104,7 @@ export function useAvaAppUpdates(visible: boolean) {
     catch (err) { if (mounted.current) rememberError(err); }
   };
   return {
-    enabled: !!updater, release, status, errorCode, check, download, install, openRelease, dismiss,
+    enabled: !!updater, release, status, errorCode, check, update, openRelease, dismiss,
     banner: !!release && dismissed !== undefined && dismissed !== release.version,
     busy: status === 'checking' || status === 'downloading' || status === 'opening',
   };
@@ -150,6 +155,7 @@ export function AvaAppUpdateSettings({updater,language,palette}: DisplayProps) {
   const note: Partial<Record<Status,string>> = {
     checking: tr('در حال بررسی GitHub…', 'Checking GitHub…'),
     none: tr('نسخهٔ پایدار جدیدتری پیدا نشد.', 'No newer stable release was found.'),
+    available: tr('پس از دانلود، در صورت نیاز مجوز نصب را از اندروید بده و نصب را تأیید کن. نصب اتصال فعال را قطع می‌کند.', 'After download, allow installation in Android if asked, then confirm. Updating interrupts an active connection.'),
     downloading: tr('در حال دانلود و بررسی فایل…', 'Downloading and verifying…'),
     ready: tr('فایل تأیید شد. نصب اتصال فعال آواروت را قطع می‌کند.', 'APK verified. Updating interrupts an active AvaRoute connection.'),
     permission: tr('مجوز نصب داده نشد. برای تلاش دوباره، «نصب به‌روزرسانی» را بزن.', 'Installation permission was not granted. Tap Install update to try again.'),
@@ -165,9 +171,9 @@ export function AvaAppUpdateSettings({updater,language,palette}: DisplayProps) {
     {note[updater.status] ? <Text accessibilityLiveRegion="polite" style={[styles.note,{color:updater.status==='error'?palette.danger:palette.muted},rtl&&styles.rtl]}>{note[updater.status]}</Text> : null}
     <View style={[styles.row,rtl&&styles.rowRtl]}>
       {updater.release?.prepared ?
-        <Action primary name={tr('نصب به‌روزرسانی','Install update')} palette={palette} disabled={updater.busy} onPress={()=>void updater.install()} /> :
+        <Action primary name={tr('نصب به‌روزرسانی','Install update')} palette={palette} disabled={updater.busy} onPress={()=>void updater.update()} /> :
         updater.release?.canDownload ?
-        <Action primary name={tr('دانلود به‌روزرسانی','Download update')} palette={palette} disabled={updater.busy} onPress={()=>void updater.download()} /> : null}
+        <Action primary name={tr('دانلود و نصب','Download & install')} palette={palette} disabled={updater.busy} onPress={()=>void updater.update()} /> : null}
       <Action primary={!updater.release?.prepared && !updater.release?.canDownload} name={tr('بررسی نسخهٔ جدید','Check for updates')} palette={palette} disabled={updater.busy} onPress={()=>void updater.check(true)} />
       <Action name={tr('صفحهٔ GitHub','GitHub releases')} palette={palette} disabled={updater.busy} onPress={()=>void updater.openRelease()} />
     </View>

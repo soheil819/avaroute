@@ -33,10 +33,13 @@ asset CDNs, streams into its private cache with capped time/size, verifies the G
 digest, requires the current package name, matching release name and strictly higher Android
 version code, and checks that APK signers match the installed app's current signers. GitHub's
 digest checks asset integrity but is not a second signing identity. Android still controls
-whether installation from this source is permitted. On Android 8 and newer, tapping
-Install update opens AvaRoute’s system permission page if needed. Returning with permission
-granted continues the same verified APK into the normal Android installer; returning without
-permission leaves the download ready without repeatedly opening settings. The Android installer
+whether installation from this source is permitted. Tap **Download & install** once to
+download, verify and continue to the installer while AvaRoute remains foreground. On Android
+8 and newer, AvaRoute opens its system per-app installation permission page if needed. Returning with permission
+granted continues the same verified APK into the normal Android installer, including on
+devices that resume AvaRoute without reporting a Settings activity result; returning without
+permission leaves the download ready without repeatedly opening settings. If AvaRoute is sent
+to the background before the download completes, it keeps the verified APK ready for the next tap. The Android installer
 still verifies the APK and requires confirmation. An update can stop any active AvaRoute VPN connection. Missing or invalid digest
 disables automatic download; the official release page remains available.
 
@@ -46,15 +49,18 @@ the same signing identity is required for a live update and installer test.
 
 ### Device smoke test for install permission
 
-With a same-signer APK from a higher stable version ready to install:
+With a same-signer APK from a higher stable version available:
 
-1. Turn off **Allow from this source** for AvaRoute. Tap **Install update** and confirm the
+1. Tap **Download & install** with AvaRoute foreground; after verification the permission
+   page or installer opens without a second app tap. If the permission is already granted,
+   cancel the normal installer confirmation and return.
+2. Turn off **Allow from this source** for AvaRoute. Tap **Install update** and confirm the
    Android settings page names AvaRoute. Go back without granting access; the APK stays ready
    and neither settings nor the installer opens again.
-2. Tap **Install update** again, enable **Allow from this source**, and return. Confirm Android
+3. Tap **Install update** again, enable **Allow from this source**, and return. Confirm Android
    asks to install without downloading the APK again. Cancel this system confirmation and
    verify the installed version is unchanged.
-3. With permission still enabled, tap **Install update** again. The system installer should
+4. With permission still enabled, tap **Install update** again. The system installer should
    open directly, without the settings page.
-4. Force-stop AvaRoute while its settings page is open, then relaunch. No install prompt
+5. Force-stop AvaRoute while its settings page is open, then relaunch. No install prompt
    should open automatically because there is no longer an active install request.

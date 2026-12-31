@@ -6,6 +6,11 @@
             <action android:name="android.intent.action.INSTALL_PACKAGE" />
             <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
         </intent>
+        <!-- OEM system package installers may instead accept the APK via VIEW. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+        </intent>
     </queries>
     <application>
         <provider

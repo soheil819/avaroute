@@ -15,12 +15,14 @@ import androidx.core.content.FileProvider
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.BaseActivityEventListener
+import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.uimanager.ViewManager
+import com.facebook.react.common.LifecycleState
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -38,7 +40,7 @@ class AvaUpdatePackage : ReactPackage {
 }
 
 /** Advances only on explicit user action; the device's system installer still verifies and asks. */
-private class AvaUpdateModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+private class AvaUpdateModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context), LifecycleEventListener {
     override fun getName() = "AvaAppUpdates"
     private companion object { const val INSTALL_SOURCE_REQUEST = 6768 }
 
@@ -53,40 +55,71 @@ private class AvaUpdateModule(private val context: ReactApplicationContext) : Re
     private class UpdateFailure(val code: String) : Exception()
     private data class Prepared(val file: File, val release: AvaReleasePolicy.Release)
 
-    private data class PendingInstall(val apk: Prepared, val promise: Promise)
+    private data class PendingInstall(
+        val apk: Prepared,
+        val promise: Promise,
+        val requestCode: Int,
+        val returnGate: AvaInstallPermissionReturn = AvaInstallPermissionReturn(),
+    )
     private var waitingForSourcePermission: PendingInstall? = null // main-thread only
+    private var nextRequestCode = INSTALL_SOURCE_REQUEST
     private val installSourceListener = object : BaseActivityEventListener() {
         override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-            if (requestCode != INSTALL_SOURCE_REQUEST) return
             main.post {
                 val pending = waitingForSourcePermission ?: return@post
-                waitingForSourcePermission = null
-                // The Settings activity does not define a result code. Read the actual grant.
-                if (context.currentActivity !== activity || activity.isFinishing || activity.isDestroyed ||
-                    !canInstallFromAvaRoute()) {
-                    pending.promise.resolve("permission_denied")
-                    return@post
-                }
-                launch(pending.promise) {
-                    val ready = checkedPrepared(pending.apk)
-                    openInstaller(ready, pending.promise)
-                }
+                if (requestCode != pending.requestCode) return@post
+                pending.returnGate.onResult()
+                completeSourcePermissionReturn()
             }
         }
     }
 
     init {
         context.addActivityEventListener(installSourceListener)
+        context.addLifecycleEventListener(this)
         worker.execute { prune() }
+    }
+
+    // OEM Settings screens need not return a useful result or even dispatch it. Resume
+    // after leaving for Settings is a fallback; a process death never resumes an install.
+    override fun onHostPause() {
+        waitingForSourcePermission?.returnGate?.onPause()
+    }
+
+    override fun onHostResume() {
+        waitingForSourcePermission?.returnGate?.onResume()
+        main.post { completeSourcePermissionReturn() }
+    }
+
+    override fun onHostDestroy() {
+        cancelPendingInstall()
+    }
+
+    private fun cancelPendingInstall() {
+        val pending = waitingForSourcePermission
+        waitingForSourcePermission = null
+        pending?.promise?.resolve("permission_denied")
+    }
+
+    private fun completeSourcePermissionReturn() {
+        val pending = waitingForSourcePermission ?: return
+        if (!pending.returnGate.consume(context.lifecycleState == LifecycleState.RESUMED)) return
+        waitingForSourcePermission = null
+        // The Settings activity does not define a result code. Read the actual grant.
+        if (!canInstallFromAvaRoute()) {
+            pending.promise.resolve("permission_denied")
+            return
+        }
+        launch(pending.promise) {
+            val ready = checkedPrepared(pending.apk)
+            openInstaller(ready, pending.promise)
+        }
     }
 
     override fun invalidate() {
         context.removeActivityEventListener(installSourceListener)
-        main.post {
-            val pending = waitingForSourcePermission
-            waitingForSourcePermission = null
-            pending?.promise?.resolve("permission_denied")
-        }
+        context.removeLifecycleEventListener(this)
+        main.post { cancelPendingInstall() }
         super.invalidate()
     }
 
@@ -112,7 +145,8 @@ private class AvaUpdateModule(private val context: ReactApplicationContext) : Re
         val activity = context.currentActivity
         if (activity == null) { promise.reject("E_INACTIVE", "Open AvaRoute first."); return }
         activity.runOnUiThread {
-            if (activity.isFinishing || activity.isDestroyed || context.currentActivity !== activity) {
+            if (activity.isFinishing || activity.isDestroyed || context.currentActivity !== activity ||
+                context.lifecycleState != LifecycleState.RESUMED) {
                 promise.reject("E_INACTIVE", "Open AvaRoute first.")
             } else {
                 try { block(activity) }
@@ -210,12 +244,14 @@ private class AvaUpdateModule(private val context: ReactApplicationContext) : Re
             } else if (canInstallFromAvaRoute()) {
                 startInstaller(activity, ready, promise)
             } else {
-                waitingForSourcePermission = PendingInstall(ready, promise)
+                val requestCode = nextRequestCode
+                nextRequestCode = INSTALL_SOURCE_REQUEST + (nextRequestCode - INSTALL_SOURCE_REQUEST + 1) % 256
+                waitingForSourcePermission = PendingInstall(ready, promise, requestCode)
                 try {
                     @Suppress("DEPRECATION") // ReactActivity forwards the Settings activity result to the module.
                     activity.startActivityForResult(
                         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null)),
-                        INSTALL_SOURCE_REQUEST,
+                        requestCode,
                     )
                 } catch (e: Exception) {
                     waitingForSourcePermission = null
@@ -233,20 +269,26 @@ private class AvaUpdateModule(private val context: ReactApplicationContext) : Re
 
     private fun startInstaller(activity: Activity, ready: Prepared, promise: Promise) {
         val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.updates", ready.file)
-        @Suppress("DEPRECATION") // The standard confirmation UI, including Play Protect, remains in charge.
-        val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-            setDataAndType(apkUri, "application/vnd.android.package-archive")
-            clipData = ClipData.newRawUri("AvaRoute update", apkUri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        // AOSP supports INSTALL_PACKAGE. Some OEM installers only expose ACTION_VIEW
+        // for an APK MIME type. Both must resolve to a system activity, and neither
+        // bypasses the platform's normal user-confirmation screen.
         @Suppress("DEPRECATION")
-        val installer = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY)
-        if (installer == null) {
+        val launchIntent = listOf(Intent.ACTION_INSTALL_PACKAGE, Intent.ACTION_VIEW).firstNotNullOfOrNull { action ->
+            val intent = Intent(action).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                clipData = ClipData.newRawUri("AvaRoute update", apkUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            @Suppress("DEPRECATION")
+            val installer = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY)
+                ?: return@firstNotNullOfOrNull null
+            intent.setClassName(installer.activityInfo.packageName, installer.activityInfo.name)
+        }
+        if (launchIntent == null) {
             promise.reject("E_ACTION", "The Android package installer is unavailable.")
             return
         }
-        intent.setClassName(installer.activityInfo.packageName, installer.activityInfo.name)
-        activity.startActivity(intent)
+        activity.startActivity(launchIntent)
         promise.resolve("opened")
     }
 

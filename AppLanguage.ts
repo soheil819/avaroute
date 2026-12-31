@@ -16,6 +16,8 @@ const translations: Record<string, Partial<Record<Extra,string>>> = {
   'New version': {tr:'Yeni sürüm',lrc:'نسخهٔ تازه',ckb:'وەشانی نوێ',ru:'Новая версия','zh-Hans':'新版本'},
   'Install update': {tr:'Güncellemeyi kur',lrc:'نصب آپدیت',ckb:'دامەزراندنی نوێکردنەوە',ru:'Установить обновление','zh-Hans':'安装更新'},
   'Download update': {tr:'Güncellemeyi indir',lrc:'دانلود آپدیت',ckb:'داگرتنی نوێکردنەوە',ru:'Скачать обновление','zh-Hans':'下载更新'},
+  'Download & install': {tr:'İndir ve kur',lrc:'دانلود و نصب',ckb:'داگرتن و دامەزراندن',ru:'Скачать и установить','zh-Hans':'下载并安装'},
+  'After download, allow installation in Android if asked, then confirm. Updating interrupts an active connection.': {tr:'İndirdikten sonra Android isterse kurulum izni verin ve onaylayın. Güncelleme etkin bağlantıyı keser.',lrc:'بعد اَ دانلود، اگه اندروید خواس اجازهٔ نصب بده و تایید کو. آپدیت اتصالِ فعال رو قطع مِکنه.',ckb:'دوای داگرتن، ئەگەر ئەندرۆید داوای کرد ڕێگەی دامەزراندن بدە و پشتڕاستی بکەوە. نوێکردنەوە پەیوەندی چالاک دەبڕێت.',ru:'После загрузки разрешите установку в Android, если потребуется, и подтвердите её. Обновление прерывает активное подключение.','zh-Hans':'下载后，如 Android 要求，请允许安装并确认。更新会中断活动连接。'},
   'Check for updates': {tr:'Güncellemeleri denetle',lrc:'چِک آپدیت',ckb:'پشکنینی نوێکردنەوە',ru:'Проверить обновления','zh-Hans':'检查更新'},
   'GitHub releases': {tr:'GitHub sürümleri',lrc:'صفحهٔ GitHub',ckb:'بڵاوکراوەکانی GitHub',ru:'Релизы GitHub','zh-Hans':'GitHub 发布页'},
   'Checking GitHub…': {tr:'GitHub kontrol ediliyor…',lrc:'داره GitHub چِک مِبو…',ckb:'خەریکە GitHub دەپشکنێ…',ru:'Проверка GitHub…','zh-Hans':'正在检查 GitHub…'},
