@@ -1,10 +1,10 @@
 <img src="assets/avatun-logo.png" alt="AvaRoute" width="104">
 
-# ئاڤاڕوت 3.0.2 — VPNی ئەندرۆید، تونێلی DNS و پرۆکسی
+# ئاڤاڕوت 3.0.3 — VPNی ئەندرۆید، تونێلی DNS و پرۆکسی
 
 [English](README.md) · [فارسی](README.fa.md) · [Türkçe](README.tr.md) · [لری خرم‌آبادی](README.lrc.md) · **کوردیی موکریانی** · [Русский](README.ru.md) · [简体中文](README.zh-Hans.md) · [داگرتنی APK](https://github.com/soheil819/avaroute/releases/latest) · [ماڵپەڕی فەرمی](https://soheil819.github.io/avaroute/ckb/)
 
-> چاکسازی جێگیری 3.0.2: پشکنینی دۆخ ئیتر موتۆڕە ناچالاکەکان دەست پێ ناکات. پەیوەندی دووبارە و ترافیکی VLESS لەسەر Daria تاقی کرایەوە؛ مۆدێلی Xiaomi هێشتا دووبارە تاقی نەکراوەتەوە. [3.0.2](RELEASE-3.0.2.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.2).
+> 3.0.3: جووڵەی دەستپێک و قەبارەی جێگیری گۆ، چاککردنی بازدانی کارتی ئابوونە، باشترکردنی Test All و نوێکردنەوەی ناو بەرنامە بە یەک دوگمە. [3.0.3](RELEASE-3.0.3.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.3).
 
 ئاڤاڕوت (AvaRoute، ناوی پێشووی Avaclient) کلایەنتێکی بەخۆڕایی و سەرچاوەکراوەی VPN و پرۆکسییە بۆ ئەندرۆید، بە چەند موتۆڕی سەربەخۆ. کۆنفگی خۆت یان لینکی بەشداریت بەکاربهێنە؛ بەرنامە ئەکاونت، سابسکریپشن یان سێرڤەری VPN نادات. بەڕێوەبردنی پەنێڵی [AvaMeshSystem](https://github.com/soheil819/avameshsystem) ئارەزوومەندانەیە.
 
@@ -42,7 +42,7 @@
 
 ## دامەزراندن و نوێکردنەوە
 
-Android 7+ (API 24)، هەندێک موتۆڕ پێداویستی زیاتر هەیە. [3.0.2 (45)](https://github.com/soheil819/avaroute/releases/tag/v3.0.2) بۆ ARM/armeabi-v7a، ARM64/arm64-v8a، x86، x86_64 یان Universal دابگرە؛ SHA256SUMS.txt بپشکنە. کۆنفگ یان بەشداریی متمانەپێکراو هاوردە بکە و مۆڵەتی VPNی ئەندرۆید پشتڕاست بکە. 1.6.23/2.1.1 ڕاستەوخۆ نوێ دەکرێنەوە. بۆ 1.6.22 و کۆنتر سەرەتا لینک، کۆنفگ، زانیاری چوونەژوورەوە و ڕێکخستنەکان بە ئاسایشی پاشەکەوت بکە، ئینجا بەرنامەی کۆن بسڕەوە و نوێیەکە دابمەزرێنە.
+Android 7+ (API 24)، هەندێک موتۆڕ پێداویستی زیاتر هەیە. [3.0.3 (46)](https://github.com/soheil819/avaroute/releases/tag/v3.0.3) بۆ ARM/armeabi-v7a، ARM64/arm64-v8a، x86، x86_64 یان Universal دابگرە؛ SHA256SUMS.txt بپشکنە. کۆنفگ یان بەشداریی متمانەپێکراو هاوردە بکە و مۆڵەتی VPNی ئەندرۆید پشتڕاست بکە. 1.6.23/2.1.1 ڕاستەوخۆ نوێ دەکرێنەوە. بۆ 1.6.22 و کۆنتر سەرەتا لینک، کۆنفگ، زانیاری چوونەژوورەوە و ڕێکخستنەکان بە ئاسایشی پاشەکەوت بکە، ئینجا بەرنامەی کۆن بسڕەوە و نوێیەکە دابمەزرێنە.
 
 [macOS 0.13.5 Preview](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5) جیاوازە؛ بۆ macOS 13+ و Intel/Apple Silicon، پرۆکسیی ناوخۆ بەکاردێنێت نە VPN بۆ هەموو ئامێر. [ڕێبەری Mac](macos/README.md).
 

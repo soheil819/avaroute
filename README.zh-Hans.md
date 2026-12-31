@@ -1,10 +1,10 @@
 <img src="assets/avatun-logo.png" alt="AvaRoute" width="104">
 
-# AvaRoute 3.0.2 — Android VPN、DNS 隧道、分应用路由与代理
+# AvaRoute 3.0.3 — Android VPN、DNS 隧道、分应用路由与代理
 
 [English](README.md) · [فارسی](README.fa.md) · [Türkçe](README.tr.md) · [لری خرم‌آبادی](README.lrc.md) · [کوردیی موکریانی](README.ckb.md) · [Русский](README.ru.md) · **简体中文** · [下载 APK](https://github.com/soheil819/avaroute/releases/latest) · [官方网站](https://soheil819.github.io/avaroute/zh-Hans/)
 
-> 3.0.2 稳定性修复：状态轮询不再启动未启用的 VPN 引擎。已在 Daria 上验证 VLESS 重连和流量；尚未在出现问题的 Xiaomi 机型上复测。 [3.0.2](RELEASE-3.0.2.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.2).
+> 3.0.3：启动标志动画、稳定的地球尺寸、订阅刷新无布局跳动、改进 Test All，以及一键下载并调用 Android 安装程序。 [3.0.3](RELEASE-3.0.3.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.3).
 
 AvaRoute（原名 Avaclient）是免费、开源的 Android 多引擎 VPN 与代理客户端。请使用自己的连接配置或订阅链接；应用不附带 VPN 账号、订阅或中转服务器。也可选择管理自己的 [AvaMeshSystem](https://github.com/soheil819/avameshsystem) 面板。
 
@@ -42,7 +42,7 @@ AvaRoute（原名 Avaclient）是免费、开源的 Android 多引擎 VPN 与代
 
 ## 安装与更新
 
-Android 7+（API 24），部分引擎有额外要求。[3.0.2 (45)](https://github.com/soheil819/avaroute/releases/tag/v3.0.2) 提供 ARM/armeabi-v7a、ARM64/arm64-v8a、x86、x86_64 和 Universal APK，按 Android 系统 ABI 选择，检查 SHA256SUMS.txt。导入可信配置/订阅并确认 Android VPN 授权。1.6.23/2.1.1 可直接更新；1.6.22 及更旧版本需先安全备份订阅链接、配置、凭据、设置，再卸载安装新 APK 并重新导入。
+Android 7+（API 24），部分引擎有额外要求。[3.0.3 (46)](https://github.com/soheil819/avaroute/releases/tag/v3.0.3) 提供 ARM/armeabi-v7a、ARM64/arm64-v8a、x86、x86_64 和 Universal APK，按 Android 系统 ABI 选择，检查 SHA256SUMS.txt。导入可信配置/订阅并确认 Android VPN 授权。1.6.23/2.1.1 可直接更新；1.6.22 及更旧版本需先安全备份订阅链接、配置、凭据、设置，再卸载安装新 APK 并重新导入。
 
 另有适用于 macOS 13+、Intel 与 Apple Silicon 的 [macOS 0.13.5 预览版](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5)；使用本地代理引擎，不是 Android 式全设备 VPN。[Mac 文档](macos/README.md)。
 

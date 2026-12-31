@@ -1,10 +1,10 @@
 <img src="assets/avatun-logo.png" alt="AvaRoute" width="104">
 
-# AvaRoute 3.0.2 — Android VPN, DNS tünelleri, bölünmüş tünelleme ve proxy
+# AvaRoute 3.0.3 — Android VPN, DNS tünelleri, bölünmüş tünelleme ve proxy
 
 [English](README.md) · [فارسی](README.fa.md) · **Türkçe** · [لری خرم‌آبادی](README.lrc.md) · [کوردیی موکریانی](README.ckb.md) · [Русский](README.ru.md) · [简体中文](README.zh-Hans.md) · [APK indir](https://github.com/soheil819/avaroute/releases/latest) · [Resmî web sitesi](https://soheil819.github.io/avaroute/tr/)
 
-> 3.0.2 kararlılık düzeltmesi: durum sorguları artık etkin olmayan VPN motorlarını başlatmıyor. Daria’da VLESS yeniden bağlantısı ve trafik doğrulandı; ilgili Xiaomi modeli yeniden test edilmedi. [3.0.2](RELEASE-3.0.2.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.2).
+> 3.0.3: açılış logosu animasyonu, sabit küre boyutu, abonelik yenilemesinde düzen sıçraması olmaması, geliştirilmiş Test All ve tek dokunuşla Android güncelleme kurulumu. [3.0.3](RELEASE-3.0.3.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.3).
 
 AvaRoute (eski adıyla Avaclient), bağımsız bağlantı motorlarına sahip ücretsiz ve açık kaynaklı bir Android VPN/proxy istemcisidir. Kendi profilinizi veya abonelik bağlantınızı kullanın; uygulama VPN hesabı, abonelik veya aktarma sunucusu sağlamaz. [AvaMeshSystem](https://github.com/soheil819/avameshsystem) yönetimi isteğe bağlıdır.
 
@@ -42,7 +42,7 @@ AvaRoute (eski adıyla Avaclient), bağımsız bağlantı motorlarına sahip üc
 
 ## Kurulum ve güncellemeler
 
-Android 7+ (API 24); motorların ek gereksinimleri olabilir. [3.0.2 (45)](https://github.com/soheil819/avaroute/releases/tag/v3.0.2) için ARM/armeabi-v7a, ARM64/arm64-v8a, x86, x86_64 veya Universal APK seçin; SHA256SUMS.txt'yi kontrol edin. Güvenilir profil/abonelik içe aktarın, Android VPN iznini onaylayın. 1.6.23/2.1.1 sürümleri doğrudan güncellenebilir. 1.6.22 veya daha eski sürümde uygulama kimliği değiştiğinden silmeden önce link, profil, ayar ve kimlik bilgilerini güvenli şekilde yedekleyin; sonra yeni APK'yı kurup aboneliği tekrar ekleyin.
+Android 7+ (API 24); motorların ek gereksinimleri olabilir. [3.0.3 (46)](https://github.com/soheil819/avaroute/releases/tag/v3.0.3) için ARM/armeabi-v7a, ARM64/arm64-v8a, x86, x86_64 veya Universal APK seçin; SHA256SUMS.txt'yi kontrol edin. Güvenilir profil/abonelik içe aktarın, Android VPN iznini onaylayın. 1.6.23/2.1.1 sürümleri doğrudan güncellenebilir. 1.6.22 veya daha eski sürümde uygulama kimliği değiştiğinden silmeden önce link, profil, ayar ve kimlik bilgilerini güvenli şekilde yedekleyin; sonra yeni APK'yı kurup aboneliği tekrar ekleyin.
 
 macOS 13+ Intel ve Apple Silicon için ayrı [macOS 0.13.5 önizleme](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5) yerel proxy kullanır; cihaz çapında Android VPN değildir. [Mac belgeleri](macos/README.md).
 

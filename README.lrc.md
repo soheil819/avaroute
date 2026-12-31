@@ -1,10 +1,10 @@
 <img src="assets/avatun-logo.png" alt="AvaRoute" width="104">
 
-# آواروت 3.0.2 — VPN اندروید، تونل DNS وَ پروکسی
+# آواروت 3.0.3 — VPN اندروید، تونل DNS وَ پروکسی
 
 [English](README.md) · [فارسی](README.fa.md) · [Türkçe](README.tr.md) · **لری خرم‌آبادی** · [کوردیی موکریانی](README.ckb.md) · [Русский](README.ru.md) · [简体中文](README.zh-Hans.md) · [گرفتنِ APK](https://github.com/soheil819/avaroute/releases/latest) · [سایت رسمی](https://soheil819.github.io/avaroute/lrc/)
 
-> اصلاح پایداری 3.0.2: بررسی وضعیت دیگه موتورای غیرفعال ره روشن نمی‌کنه. وصل شدن دوباره و ترافیک VLESS رو داریا تست شد؛ گوشی شیائومی هنوز دوباره تست نشده. [3.0.2](RELEASE-3.0.2.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.2).
+> 3.0.3: موشن شروع و اندازهٔ ثابت کره، رفع پرش کارت اشتراک، بهتر شدن Test All و نصب آپدیت توی برنامه با یه دکمه. [3.0.3](RELEASE-3.0.3.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.3).
 
 آواروت (AvaRoute، نوم قبلیش آواکلاینت)، یه برنامهٔ رایگان و متن‌باز سی VPN و پروکسی اندرویده، با چند موتور اتصال جدا. کانفیگ یا لینک اشتراک خوتو وارد کو؛ برنامه حساب VPN، اشتراک یا سرور بهت نِمِده. اِگر پنل [AvaMeshSystem](https://github.com/soheil819/avameshsystem) داری، مِتونی از گوشی مدیریتش کنی.
 
@@ -42,7 +42,7 @@
 
 ## نصب و آپدیت
 
-اندروید ۷ به بالا (API 24)؛ بعضی موتورا اندروید تازه‌تر مِخوان. [3.0.2 (45)](https://github.com/soheil819/avaroute/releases/tag/v3.0.2) ره با ARM/armeabi-v7a، ARM64/arm64-v8a، x86، x86_64 یا Universal بگیر؛ SHA256SUMS.txt ره چِک کو. کانفیگ یا لینک اشتراک مطمئن ره وارد و مجوز VPN اندروید ره تأیید کو. نسخه‌های 1.6.23/2.1.1 مستقیم آپدیت مِبن. اَ نسخه 1.6.22 و قدیمی‌تر، اول لینک و کانفیگ و رمز و تنظیماتتو سیف کو، بعد برنامهٔ قبلی ره پاک، تازه ره نصب و اشتراک ره وارد کو.
+اندروید ۷ به بالا (API 24)؛ بعضی موتورا اندروید تازه‌تر مِخوان. [3.0.3 (46)](https://github.com/soheil819/avaroute/releases/tag/v3.0.3) ره با ARM/armeabi-v7a، ARM64/arm64-v8a، x86، x86_64 یا Universal بگیر؛ SHA256SUMS.txt ره چِک کو. کانفیگ یا لینک اشتراک مطمئن ره وارد و مجوز VPN اندروید ره تأیید کو. نسخه‌های 1.6.23/2.1.1 مستقیم آپدیت مِبن. اَ نسخه 1.6.22 و قدیمی‌تر، اول لینک و کانفیگ و رمز و تنظیماتتو سیف کو، بعد برنامهٔ قبلی ره پاک، تازه ره نصب و اشتراک ره وارد کو.
 
 [نسخهٔ آزمایشی macOS 0.13.5](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5) جداست؛ سی macOS 13 به بالا، Intel و Apple Silicon، با پروکسی محلی نه VPN همهٔ مک. [راهنمای مک](macos/README.md).
 

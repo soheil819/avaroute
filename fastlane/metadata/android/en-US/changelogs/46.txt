@@ -1,0 +1,1 @@
+Smooth startup logo motion and stable globe; subscription refresh no longer shifts layout; improved Test All queue and one-tap in-app Android update flow.

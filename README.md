@@ -1,10 +1,10 @@
 <img src="assets/avatun-logo.png" alt="AvaRoute logo, Android VPN with per-app split tunneling and SOCKS5 proxy" width="104">
 
-# AvaRoute 3.0.2 — Android VPN, DNS tunnels, Split Tunneling & Proxy
+# AvaRoute 3.0.3 — Android VPN, DNS tunnels, Split Tunneling & Proxy
 
 **English** · [فارسی](README.fa.md) · [Türkçe](README.tr.md) · [لری خرم‌آبادی](README.lrc.md) · [کوردیی موکریانی](README.ckb.md) · [Русский](README.ru.md) · [简体中文](README.zh-Hans.md) · [Download APK](https://github.com/soheil819/avaroute/releases/latest) · [Official website](https://soheil819.github.io/avaroute/)
 
-> Stability hotfix 3.0.2: idle status polling no longer starts inactive VPN engines. VLESS reconnect and traffic verified on Daria; the affected Xiaomi model has not yet been retested. [3.0.2](RELEASE-3.0.2.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.2).
+> 3.0.3: stable startup globe, logo motion, no subscription-refresh layout jump, bounded Test All probes, and one-tap Android APK installer flow. [3.0.3](RELEASE-3.0.3.md) · [APK](https://github.com/soheil819/avaroute/releases/tag/v3.0.3).
 
 AvaRoute (formerly Avaclient) is a free, open-source Android VPN and proxy client with multiple independent engines, DNS tunnels, per-app split tunneling, a built-in SOCKS5 and HTTP proxy, and optional mobile management for [AvaMeshSystem](https://github.com/soheil819/avameshsystem). Use your own VPN or proxy configuration, or sign in to a compatible AvaMeshSystem panel you operate. No VPN accounts, subscriptions, or relay servers are included.
 
@@ -14,7 +14,7 @@ The separate [macOS client](https://github.com/soheil819/avaroute/blob/macos-v0.
 
 ## Important: update from Android 1.6.22 or older
 
-**Android releases up to 1.6.22 use the retired signing key.** Back up or write down your subscription URLs, profiles, credentials and settings **before uninstalling** the old AvaRoute/Avaclient Android app. Uninstall the old app, download the matching APK below, install the current 3.0.1 APK and import your subscriptions again. A direct update across the signing-key change is not possible. Later releases using the new signing identity can update normally. The macOS application is unaffected.
+**Android releases up to 1.6.22 use the retired signing key.** Back up or write down your subscription URLs, profiles, credentials and settings **before uninstalling** the old AvaRoute/Avaclient Android app. Uninstall the old app, download the matching APK below, install the current 3.0.3 APK and import your subscriptions again. A direct update across the signing-key change is not possible. Later releases using the new signing identity can update normally. The macOS application is unaffected.
 
 ## What’s new in 3.0.1
 
@@ -87,7 +87,7 @@ AvaRoute 1.6.22 includes the following updates. L2TP/IPsec remains experimental.
 
 ## Install on Android
 
-1. Download a matching APK (ARM/armeabi-v7a, ARM64/arm64-v8a, x86, x86_64) or Universal from [GitHub Releases](https://github.com/soheil819/avaroute/releases/latest), version 3.0.2 (45); check SHA256SUMS.txt. Existing 1.6.23/2.1.1 release installations can update normally. Android 7.0 (API 24) or newer is required; individual engines can have additional requirements. See the [Android compatibility matrix](docs/ANDROID-COMPATIBILITY.md).
+1. Download a matching APK (ARM/armeabi-v7a, ARM64/arm64-v8a, x86, x86_64) or Universal from [GitHub Releases](https://github.com/soheil819/avaroute/releases/latest), version 3.0.3 (46); check SHA256SUMS.txt. Existing 1.6.23/2.1.1 release installations can update normally. Android 7.0 (API 24) or newer is required; individual engines can have additional requirements. See the [Android compatibility matrix](docs/ANDROID-COMPATIBILITY.md).
 2. Open AvaRoute and import a profile or HTTPS subscription from a provider you trust. Choose a supported connection and accept Android's VPN prompt.
 3. For per-app routing or the loopback proxy, open settings in the app. For panel administration, open **Manager** and sign in to your AvaMeshSystem instance.
 
