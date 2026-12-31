@@ -137,8 +137,8 @@ android {
         applicationId (findProperty('avaLab') == 'true' ? 'com.avatun.mobile.lab' : 'com.avatun.mobile')
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 45
-        versionName (findProperty('avaLab') == 'true' ? "3.0.2-protocol-lab" : "3.0.2")
+        versionCode 46
+        versionName (findProperty('avaLab') == 'true' ? "3.0.3-protocol-lab" : "3.0.3")
         manifestPlaceholders.avaAppLabel = findProperty('avaLab') == 'true' ? "AvaRoute Lab" : "@string/app_name"
 
         buildConfigField "boolean", "AVA_NAIVE", avaNaive.toString()
