@@ -25,3 +25,23 @@ assert.ok(labels(report).includes('Time left: Expired'));
 assert.ok(labels({...report,header:'total=0;expire=0'}).includes('Time left: No expiry'));
 assert.ok(labels({...report,header:'total=100'}).includes('Time left: Unknown'));
 console.log('Subscription card: live countdown, expiry, unlimited and unknown time verified');
+
+// Background refresh must not add another row or replace the last successful time.
+function renderFooter(ordinary,language='en'){
+ const nodes=flatten(card.default({url:'https://example.test/sub',language,palette:{},ordinary}));
+ const footer=nodes.find(n=>n.props?.testID==='subscription-refresh-footer');
+ const label=nodes.find(n=>n.props?.testID==='subscription-refresh-label');
+ return {footer,label,spinner:flatten(footer).find(n=>n.type==='ActivityIndicator')};
+}
+for(const lang of ['en','fa','tr','lrc','ckb','ru','zh-Hans']){
+ const stable=renderFooter(report,lang), pending=renderFooter({...report,checking:true},lang);
+ assert.equal(stable.label.children.join(''),pending.label.children.join(''),'Keep previous timestamp on refresh');
+ assert.equal(stable.footer.children.length,pending.footer.children.length,'One fixed footer row');
+ assert.equal(stable.footer.props.style[0].minHeight,24);
+ assert.equal(stable.label.props.numberOfLines,1);
+ assert.equal(stable.spinner.props.animating,false);
+ assert.equal(pending.spinner.props.animating,true);
+ assert.equal(renderFooter({...report,checkedAt:null,checking:true},lang).footer.children.length,stable.footer.children.length);
+ assert.equal(renderFooter({...report,checkedAt:null,checking:false,failed:true},lang).footer.children.length,stable.footer.children.length);
+}
+console.log('Subscription refresh footer stays mounted and stable across checking, cached and failed states in all seven languages');

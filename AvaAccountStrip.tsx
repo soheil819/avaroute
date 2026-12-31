@@ -129,13 +129,17 @@ export default function AvaAccountStrip({url,language,palette,ordinary,transluce
         {metric('data',data,bytes,ratio===0?palette.danger:palette.accent)}
       </View>}
       {!!ordinary?.hwidError&&<Text accessibilityLiveRegion="polite" style={[styles.label,{color:palette.danger,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>{hwidErrorMessage(ordinary.hwidError,language)}</Text>}
-      {!!checkedAt&&<Text style={[styles.label,{color:palette.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>
-        {updatedLabel}: {new Date(checkedAt).toLocaleTimeString(formatLocale(language),{hour:'2-digit',minute:'2-digit'})}
-      </Text>}
-      {checking&&<View style={[styles.loadingRow,{flexDirection:row}]} accessibilityLiveRegion="polite">
-        <ActivityIndicator size="small" color={palette.accent}/>
-        <Text style={[styles.label,{color:palette.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>{looking}</Text>
-      </View>}
+      {/* Keep the footer mounted with one reserved line. Adding a second busy row
+          moves the dashboard underneath the card during every background refresh. */}
+      <View testID="subscription-refresh-footer" style={[styles.refreshFooter,{flexDirection:row}]} accessibilityLiveRegion="polite">
+        <Text testID="subscription-refresh-label" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.8}
+          style={[styles.label,styles.refreshLabel,{color:palette.muted,textAlign:align,writingDirection:rtl?'rtl':'ltr'}]}>
+          {checkedAt?`${updatedLabel}: ${new Date(checkedAt).toLocaleTimeString(formatLocale(language),{hour:'2-digit',minute:'2-digit'})}`:checking?looking:failed?unavailable:updatedLabel+': —'}
+        </Text>
+        <View style={styles.refreshIndicatorSlot} accessibilityLabel={checking?looking:undefined} accessible={checking}>
+          <ActivityIndicator size="small" color={palette.accent} animating={checking} hidesWhenStopped style={{opacity:checking?1:0}}/>
+        </View>
+      </View>
     </View>
   </View>;
 }
@@ -152,7 +156,9 @@ const styles=StyleSheet.create({
   status:{flexShrink:1,maxWidth:'100%',alignItems:'center',gap:6,borderWidth:1,borderRadius:10,paddingHorizontal:8,paddingVertical:4},
   dot:{width:6,height:6,borderRadius:3},
   statusText:{fontSize:12,lineHeight:16,fontWeight:'600',flexShrink:1},
-  loadingRow:{alignItems:'center',gap:8,paddingVertical:4},
+  refreshFooter:{alignItems:'center',gap:8,minHeight:24},
+  refreshLabel:{flex:1,minWidth:0,fontVariant:['tabular-nums']},
+  refreshIndicatorSlot:{width:24,height:24,alignItems:'center',justifyContent:'center'},
   metrics:{gap:8},
   metric:{flex:1,minWidth:0,gap:8,paddingHorizontal:12,paddingVertical:10,alignItems:'flex-start',borderWidth:StyleSheet.hairlineWidth},
   stackedMetric:{flex:0},
