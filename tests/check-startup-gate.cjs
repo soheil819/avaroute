@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const ts=require('typescript');
+const vm=require('node:vm');
+const gate={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('AvaStartupGate.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:gate});
+const ready={elapsed:true,checking:false,home:true,viewport:640,preludeMeasured:true};
+assert.equal(gate.STARTUP_MOTION_MS,1000);
+assert.ok(gate.STARTUP_FAILSAFE_MS>gate.STARTUP_MOTION_MS);
+for(const change of [{elapsed:false},{checking:true},{viewport:0},{preludeMeasured:false}])assert.equal(gate.startupLayoutReady({...ready,...change}),false);
+assert.equal(gate.startupLayoutReady(ready),true,'Reveal only when the restored subscription layout was measured');
+assert.equal(gate.startupLayoutReady({...ready,home:false,viewport:0,preludeMeasured:false}),true,'Saved DNS/library destinations do not wait for home layout');
+const source=fs.readFileSync('VpnWorkspace.tsx','utf8');
+assert.match(source,/key=\{checking\?'initial-prelude':'restored-prelude'\}/);
+assert.match(source,/if\(!checking\)setDashboardPreludeMeasured\(true\)/);
+assert.match(source,/requestAnimationFrame\(\(\)=>\{next=requestAnimationFrame/);
+assert.match(source,/visible&&startupVisible&&<View testID="ava-startup-cover"/);
+console.log('Startup gate: covers unmeasured dashboard, local restore, initial motion, alternate routes and bounded fallback');

@@ -5,6 +5,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Image, Linking, Modal, NativeModules, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AvaNeonDashboard from './AvaNeonDashboard';
+import AvaStartupMotion from './AvaStartupMotion';
+import {STARTUP_MOTION_MS,STARTUP_FAILSAFE_MS,startupLayoutReady} from './AvaStartupGate';
 import {useReduceMotion} from './AvaConnectionOrb';
 import {exitLocationPreference,flagCountry,profileFragment} from './AvaMapHints';
 import {HomeMap,mappableCountry,serverCountryName,useExitCountry} from './AvaHomeMap';
@@ -484,6 +486,17 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const exitSequence=useRef(0);
   const [dashboardViewport,setDashboardViewport]=useState(0);
   const [dashboardPreludeHeight,setDashboardPreludeHeight]=useState(0);
+  const [dashboardPreludeMeasured,setDashboardPreludeMeasured]=useState(false);
+  // Cold entry: cover the initial fallback layout until the locally restored selection
+  // and its real prelude/viewport dimensions have been laid out. Do not wait on HTTP.
+  const [startupVisible,setStartupVisible]=useState(true);
+  const [startupElapsed,setStartupElapsed]=useState(false);
+  useEffect(()=>{
+    const motion=setTimeout(()=>setStartupElapsed(true),STARTUP_MOTION_MS);
+    // Never permanently lock the UI if a native status bridge fails to complete.
+    const failsafe=setTimeout(()=>setStartupVisible(false),STARTUP_FAILSAFE_MS);
+    return()=>{clearTimeout(motion);clearTimeout(failsafe);};
+  },[]);
   useEffect(()=>{
     let live=true;
     void AsyncStorage.multiGet(['avatun.homeMap.v1','avatun.exitLocation.v1']).then(rows=>{
@@ -528,6 +541,13 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
   const viewport = useRef<ScrollView>(null);
   const [cap, setCap] = useState<Record<RuntimeEngine, boolean>>(initialCaps);
   const [checking, setChecking] = useState(true);
+  // Two frames allow native layout to apply the measured size before the cover leaves.
+  useEffect(()=>{
+    if(!startupVisible||!startupLayoutReady({elapsed:startupElapsed,checking,home:screen==='home',viewport:dashboardViewport,preludeMeasured:dashboardPreludeMeasured}))return;
+    let next=0;
+    const first=requestAnimationFrame(()=>{next=requestAnimationFrame(()=>setStartupVisible(false));});
+    return()=>{cancelAnimationFrame(first);if(next)cancelAnimationFrame(next);};
+  },[startupVisible,startupElapsed,checking,screen,dashboardViewport,dashboardPreludeMeasured]);
   const [engine, setEngine] = useState<Engine>('wireguard');
   const [states, setStates] = useState<Record<RuntimeEngine, Phase>>(initialStates);
   const [pending, setPending] = useState(false);
@@ -1995,7 +2015,7 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
       </View>}
       {screen === 'dns' && <JustDns language={language} palette={palette} status={dns} host={dnsDraft} setHost={setDnsDraft} blocked={!!activeEngine || !!recentlySubmitted.current} busy={pending||checking} toggle={toggleDns}/>}
       {dashboardHome&&<>
-        <View onLayout={e=>{const h=Math.round(e.nativeEvent.layout.height);setDashboardPreludeHeight(prev=>Math.abs(prev-h)<1?prev:h);}}>
+        <View key={checking?'initial-prelude':'restored-prelude'} onLayout={e=>{const h=Math.round(e.nativeEvent.layout.height);setDashboardPreludeHeight(prev=>Math.abs(prev-h)<1?prev:h);if(!checking)setDashboardPreludeMeasured(true);}}>
           {!!refetchUrl&&source==='subscription'&&<View testID="ava-dashboard-top-account">
             <AvaAccountStrip key={activeSaved||'subscription'} url={refetchUrl} language={language} palette={palette} translucent={mapBackground} enabled={visible}
               ordinary={!isAvaIssuedLink(refetchUrl)?ordinaryUsage:undefined}/>
@@ -2483,6 +2503,10 @@ export default function VpnWorkspace({ visible = true, onOpenManager, layoutThem
         <XraySettingsPanel language={language} layoutTheme={layoutTheme} colorScheme={colorScheme} />
         <AvaAppUpdateSettings updater={updates} palette={palette} language={language} />
     </SharedSettings>
+    {visible&&startupVisible&&<View testID="ava-startup-cover" style={[styles.startupCover,{backgroundColor:palette.homeVisual.dashboardBg}]}
+      accessibilityViewIsModal accessibilityLabel={tx('در حال بارگذاری…','Loading…')} accessibilityRole="progressbar">
+      <AvaStartupMotion palette={palette}/>
+    </View>}
   </SafeAreaView></VpnStyles.Provider>;
 }
 
@@ -2520,6 +2544,7 @@ return StyleSheet.create({
   screenHeading:{flexDirection:rtl?'row-reverse':'row',direction:'ltr',gap:12,alignItems:'flex-start'},
   modalHeader:{paddingHorizontal:16,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:navBorder,backgroundColor:navBg,alignItems:'center'},
   dashboardSafe:{backgroundColor:p.homeVisual.dashboardBg},
+  startupCover:{...StyleSheet.absoluteFillObject,zIndex:1000,elevation:20,alignItems:'center',justifyContent:'center'},
   dashboardScroll:{paddingHorizontal:0,paddingVertical:0,gap:0},
   dashboardTools:{width:'100%',maxWidth:540,alignSelf:'center',paddingHorizontal:20,paddingBottom:24,gap:10},
   dashboardToolsNarrow:{paddingHorizontal:16},
