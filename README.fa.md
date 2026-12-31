@@ -10,7 +10,7 @@
 
 ## نسخه آزمایشی مک
 
-[راهنمای نسخه macOS](macos/README.md) و [دانلود ۰.۱۳.۵](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5) برای مک‌های Intel و Apple Silicon با macOS 13 یا بالاتر. نسخهٔ مک از موتورهای پروکسی محلی استفاده می‌کند، نه VPN کل دستگاه؛ مسیر انتشار اندروید جداست.
+[راهنمای نسخه macOS](https://github.com/soheil819/avaroute/blob/macos-v0.14.1/macos/README.md) و [دانلود ۰.۱۴.۱](https://github.com/soheil819/avaroute/releases/tag/macos-v0.14.1) برای مک‌های Intel و Apple Silicon با macOS 13 یا بالاتر. نسخهٔ مک از موتورهای پروکسی محلی استفاده می‌کند، نه VPN کل دستگاه؛ مسیر انتشار اندروید جداست.
 
 ## مهم: مهاجرت از نسخهٔ اندروید ۱.۶.۲۲ و قدیمی‌تر
 

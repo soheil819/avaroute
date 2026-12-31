@@ -10,7 +10,7 @@ AvaRoute (formerly Avaclient) is a free, open-source Android VPN and proxy clien
 
 ## macOS preview
 
-The separate [macOS client](macos/README.md) supports Apple Silicon and Intel Macs running macOS 13 or later. [Download the macOS 0.13.5 preview](https://github.com/soheil819/avaroute/releases/tag/macos-v0.13.5). The Mac client uses local proxy engines rather than a full-device VPN; Android releases remain separate.
+The separate [macOS client](https://github.com/soheil819/avaroute/blob/macos-v0.14.1/macos/README.md) supports Apple Silicon and Intel Macs running macOS 13 or later. [Download the macOS 0.14.1 preview](https://github.com/soheil819/avaroute/releases/tag/macos-v0.14.1). The Mac client uses local proxy engines rather than a full-device VPN; Android releases remain separate.
 
 ## Important: update from Android 1.6.22 or older
 
